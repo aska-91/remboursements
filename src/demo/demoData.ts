@@ -8,7 +8,7 @@ import type { Category, Claim, Doc, RefundMode, Source, Ymd } from "../domain/ty
 import type { ClaimInput } from "../domain/actions";
 import * as A from "../domain/actions";
 import { addDays } from "../domain/dates";
-import { toCents } from "../domain/money";
+import { formatMoney, toCents } from "../domain/money";
 import { getLang } from "../domain/locale";
 
 type Line = [Source, number, Ymd];
@@ -106,7 +106,7 @@ export function buildDemoDoc(today: Ymd): Doc {
       date: d(-45), label: L("Glasses", "Lunettes"), category: "dental_optical", amount: 349, ref: "OPT-2291",
       lines: [[SS, 12.5, d(-38)], [MU, 150, d(-31)]],
     }), 0, 12.5, d(-37)), 1, 60, d(-24));
-    c = A.recordChase(c, c.items[1]!.id, d(-10), L("Asked for the missing 90 €", "Demande du solde de 90 €"), "", at(d(-10), 15));
+    c = A.recordChase(c, c.items[1]!.id, d(-10), L(`Asked for the missing ${formatMoney(9000)}`, `Demande du solde de ${formatMoney(9000)}`), "", at(d(-10), 15));
     claims.push(c);
   }
 
@@ -155,7 +155,7 @@ export function buildDemoDoc(today: Ymd): Doc {
   {
     let c = create({
       date: d(-25), label: L("Backpack", "Sac à dos"), category: "item_return", store: "DECATHLON", subcategory: L("Sport", "Sport"),
-      amount: 49, returnBy: d(-14), lines: [[RT, 49, ""]],
+      amount: 49, returnBy: d(-10), lines: [[RT, 49, ""]],
     });
     c = A.markReturned(c, d(-12), "FR-519044", d(-5), at(d(-12), 16));
     claims.push(A.recordChase(c, c.items[0]!.id, d(-2), L("E-mailed customer service", "E-mail au service client"), "", at(d(-2), 9)));

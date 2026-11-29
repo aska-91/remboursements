@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
-import { indexedDbStorage, openDatabase } from "../src/storage/indexedDb";
+import { indexedDbStorage, openDatabase, seedOnce } from "../src/storage/indexedDb";
 import { memoryStorage } from "../src/storage/memory";
 import { migratePrototype, PROTOTYPE_KEYS } from "../src/storage/startup";
 import type { Storage } from "../src/storage/Storage";
@@ -171,5 +171,25 @@ describe("erasing everything", () => {
     const kind = new Promise<string>((resolve) => reader.onExternalChange((k) => resolve(k)));
     await writer.erase();
     expect(await kind).toBe("erased");
+  });
+});
+
+describe("seeding the demo database", () => {
+  it("two tabs opening it at the same moment seed it only once", async () => {
+    const name = `seed-${++n}`;
+    const tab1 = await openDatabase(name);
+    const tab2 = await openDatabase(name);
+    // Each tab builds its own sample data, with its own random ids.
+    const sample = () => [claim({ id: `${Math.random()}` }), claim({ id: `${Math.random()}` })];
+    const results = await Promise.all([seedOnce(tab1, "seeded", sample()), seedOnce(tab2, "seeded", sample())]);
+    expect(results.sort()).toEqual([false, true]);
+    expect((await indexedDbStorage(tab1).load()).claims).toHaveLength(2);
+  });
+  it("seeds again only on a new database, and keeps what the user did in it", async () => {
+    const db = await freshDb();
+    expect(await seedOnce(db, "seeded", [claim({ id: "x" })])).toBe(true);
+    await indexedDbStorage(db).save(doc([claim({ id: "mine" })]));
+    expect(await seedOnce(db, "seeded", [claim({ id: "y" })])).toBe(false);
+    expect((await indexedDbStorage(db).load()).claims.map((c) => c.id).sort()).toEqual(["mine", "x"]);
   });
 });

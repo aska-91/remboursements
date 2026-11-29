@@ -2,7 +2,7 @@ import type { Doc } from "../domain/types";
 import { readDoc } from "../domain/data";
 import { today } from "../domain/dates";
 import type { Storage } from "./Storage";
-import { getMeta, indexedDbStorage, openDatabase, setMeta, type Db } from "./indexedDb";
+import { getMeta, indexedDbStorage, openDatabase, seedOnce, setMeta, type Db } from "./indexedDb";
 import { memoryStorage } from "./memory";
 import { FileMirror, type FileHandleLike } from "./fileMirror";
 import { buildBackup } from "../export/json";
@@ -61,12 +61,10 @@ const DEMO_SEEDED = "demoSeeded";
 
 async function openDemo(): Promise<OpenedStorage> {
   try {
-    const db = await openDatabase(DEMO_DB);
+    // If another tab leaves the demo (deleting this database), close and reload instead of blocking it.
+    const db = await openDatabase(DEMO_DB, { onBlocking: (conn) => { conn.close(); window.location.reload(); } });
     const storage = indexedDbStorage(db);
-    if (!(await getMeta(db, DEMO_SEEDED))) {
-      await storage.save(buildDemoDoc(today()));
-      await setMeta(db, DEMO_SEEDED, 1);
-    }
+    await seedOnce(db, DEMO_SEEDED, buildDemoDoc(today()).claims);
     return { storage, doc: await storage.load(), persistent: true, migrated: 0, demo: true };
   } catch {
     const storage = memoryStorage();

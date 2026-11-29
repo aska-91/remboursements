@@ -58,6 +58,24 @@ describe("demo data", () => {
     expect(all.totals.outOfPocket).toBeGreaterThan(0);
   });
 
+  it("never returns an item after its return deadline, and writes amounts the way of the language", () => {
+    for (const c of doc.claims) if (c.returnBy && c.returnedDate) expect(c.returnedDate <= c.returnBy, c.label).toBe(true);
+    const chase = (d: typeof doc) => d.claims.flatMap((c) => c.log.map((l) => l.text)).find((t) => /missing|solde/.test(t));
+    expect(chase(doc)).toContain("Asked for the missing €90.00");
+    setLang("fr");
+    expect(chase(buildDemoDoc(TODAY))).toContain("Demande du solde de 90,00 €");
+  });
+
+  it("works whatever the day, including 29 February and 1 January", () => {
+    for (const day of ["2028-02-29", "2027-01-01", "2026-12-31", "2027-03-01"]) {
+      const d = buildDemoDoc(day);
+      expect(d.claims.length).toBeGreaterThanOrEqual(24);
+      expect(d.claims.every((c) => c.date <= day && c.log.every((l) => l.t <= Date.UTC(2100, 0, 1)))).toBe(true);
+      const statuses = new Set(d.claims.map((c) => claimStatus(c, day)));
+      expect(statuses.size).toBeGreaterThanOrEqual(9);
+    }
+  });
+
   it("is written in French when the language is French", () => {
     setLang("fr");
     const fr = buildDemoDoc(TODAY);

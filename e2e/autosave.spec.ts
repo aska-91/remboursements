@@ -79,3 +79,24 @@ test("browsers without file access show the manual backup instead", async ({ pag
   await expect(page.getByText("needs Chrome or Edge on a computer")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save automatically to a file…" })).toHaveCount(0);
 });
+
+test("erasing right after a change still leaves that change in the file", async ({ page }) => {
+  await fakePicker(page);
+  await start(page, { demo: true });
+  await writeFile(page, "");
+  await openMenu(page);
+  await page.getByRole("button", { name: "Save automatically to a file…" }).click();
+  await expect.poll(async () => JSON.parse((await readFile(page)) || "{}").claims?.length).toBe(8);
+  // Add a note and erase at once: the debounced write has not happened yet.
+  const card = page.locator("article", { hasText: "Dr Martin" });
+  await card.getByRole("button", { name: "Add note" }).click();
+  await page.getByRole("dialog").getByLabel("Note").fill("Last change before erasing");
+  await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+  await openMenu(page);
+  await page.getByRole("button", { name: "Erase all my data…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Erase everything" }).click();
+  await expect(page.locator(".empty")).toBeVisible();
+  const text = await readFile(page);
+  expect(JSON.parse(text).claims).toHaveLength(8); // the file was not emptied
+  expect(text).toContain("Last change before erasing");
+});

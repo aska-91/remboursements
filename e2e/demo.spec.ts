@@ -1,4 +1,5 @@
 import type { Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
 import { expect, saved, start, test } from "./fixtures";
 import { historyData } from "./historyData";
 
@@ -85,14 +86,96 @@ test.describe("demo mode", () => {
     await expect(card.locator(".logrow").first()).toContainText("Demande du solde de 90");
   });
 
-  test("the demo has no accessibility violations", async ({ page }) => {
+  test("a backup exported in the demo is named and marked as a demo, and real data refuses it", async ({ page }, info) => {
+    await start(page, { data: mine });
+    await openMenu(page);
+    await page.getByRole("button", { name: "Try with sample data" }).click();
+    await expect(page.locator(".banner.demo")).toBeVisible();
+    await openMenu(page);
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export a full backup" }).click()]);
+    expect(dl.suggestedFilename()).toMatch(/^demo-refund-tracker-backup-/);
+    const file = info.outputPath("demo-backup.json");
+    await dl.saveAs(file);
+    expect(JSON.parse(await readFile(file, "utf8")).demo).toBe(true);
+    const [csv] = await Promise.all([page.waitForEvent("download"), (async () => { await openMenu(page); await page.getByRole("button", { name: "Export to CSV (spreadsheet)" }).click(); })()]);
+    expect(csv.suggestedFilename()).toMatch(/^demo-refund-tracker-/);
+    // Real data refuses it, whatever the confirmation: nothing is added.
+    await page.getByRole("button", { name: "Leave the demo" }).first().click();
+    await expect(page.locator(".banner.demo")).toHaveCount(0);
+    await openMenu(page);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Import a backup" }).click()]);
+    await chooser.setFiles(file);
+    await expect(page.locator(".toast")).toContainText("exported from the demo");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await allView(page);
+    await expect(page.locator(".card")).toHaveCount(1);
+  });
+
+  test("two tabs opening the demo at the same moment do not double the sample data", async ({ context, page }) => {
+    await start(page);
+    const a = await context.newPage();
+    const b = await context.newPage();
+    await Promise.all([a.goto("/?demo"), b.goto("/?demo")]);
+    for (const p of [a, b]) {
+      await p.locator(".banner.demo").waitFor();
+      await allView(p);
+    }
+    const countA = await a.locator(".card").count();
+    expect(countA).toBeGreaterThanOrEqual(24);
+    expect(countA).toBeLessThan(40);
+    await a.reload();
+    await allView(a);
+    expect(await a.locator(".card").count()).toBe(countA);
+  });
+
+  test("leaving the demo in one tab while another is still in it does not block starting it again", async ({ context, page }) => {
+    await start(page);
+    const t1 = await context.newPage();
+    const t2 = await context.newPage();
+    await t1.goto("/?demo");
+    await t2.goto("/?demo");
+    await t1.locator(".banner.demo").waitFor();
+    await t2.locator(".banner.demo").waitFor();
+    await t1.getByRole("button", { name: "Leave the demo" }).first().click();
+    await expect(t1.locator(".empty")).toBeVisible();
+    await t1.getByRole("button", { name: "See the app with sample data" }).click();
+    await expect(t1.locator(".banner.demo")).toBeVisible({ timeout: 10_000 });
+    await allView(t1);
+    expect(await t1.locator(".card").count()).toBeGreaterThanOrEqual(24);
+  });
+
+  test("the address ?demo always starts with fresh sample data; ?demo=0 does not start it", async ({ context, page }) => {
+    await start(page);
+    await page.goto("/?demo");
+    await page.getByRole("button", { name: "+ New expense" }).click();
+    await page.getByRole("dialog").getByLabel("Description (who, what)").fill("Stale demo expense");
+    await page.getByRole("dialog").getByLabel("Amount paid (€)").fill("5");
+    await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+    await saved(page);
+    // A new tab opened on ?demo does not inherit it.
+    const fresh = await context.newPage();
+    await fresh.goto("/?demo");
+    await fresh.locator(".banner.demo").waitFor();
+    await allView(fresh);
+    await expect(fresh.locator("article", { hasText: "Stale demo expense" })).toHaveCount(0);
+    // ?demo=0 stays on the real data.
+    const off = await context.newPage();
+    await off.goto("/?demo=0");
+    await expect(off.locator(".banner.demo")).toHaveCount(0);
+    expect(new URL(off.url()).search).toBe("");
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+  test(`the demo has no accessibility violations (${scheme})`, async ({ page }) => {
     const { default: AxeBuilder } = await import("@axe-core/playwright");
+    await page.emulateMedia({ colorScheme: scheme });
     await start(page);
     await page.getByRole("button", { name: "See the app with sample data" }).click();
     await allView(page);
     const r = await new AxeBuilder({ page }).analyze();
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`)).toEqual([]);
   });
+  }
 });
 
 test.describe("erase all my data", () => {

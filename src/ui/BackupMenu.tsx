@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "preact/hooks";
 import { buildCsv } from "../export/csv";
-import { buildBackup, parseBackup } from "../export/json";
+import { buildBackup, isDemoBackup, parseBackup } from "../export/json";
 import { importBackup } from "../domain/data";
 import type { AppData } from "./useAppData";
 import type { ConfirmConfig } from "./dialogs/ConfirmDialog";
@@ -58,14 +58,17 @@ export function BackupMenu({ data, toast, confirm, autosave, demo }: Props) {
   };
   const exportJson = () => {
     close();
-    download(strings.backup.jsonFile(data.today), buildBackup(data.doc, Date.now()), "application/json");
+    download(strings.backup.jsonFile(data.today), buildBackup(data.doc, Date.now(), demo), "application/json");
     toast(strings.backup.exported);
   };
   const onFile = async () => {
     const f = file.current?.files?.[0];
     if (!f) return;
     try {
-      const incoming = parseBackup(await f.text(), data.today);
+      const text = await f.text();
+      // A file exported from the demo holds sample data: never mix it into the user's own data.
+      if (!demo && isDemoBackup(text)) return toast(strings.backup.demoFile);
+      const incoming = parseBackup(text, data.today);
       // Ask first, as the prototype did: the merge loses nothing but changes the data.
       confirm({
         title: strings.backup.confirmTitle,
@@ -126,7 +129,7 @@ export function BackupMenu({ data, toast, confirm, autosave, demo }: Props) {
           )}
         </div>
         <div class="menu-section" role="group" aria-label={strings.demo.try}>
-          <button type="button" onClick={() => { close(); void startDemo(); }}>{strings.demo.try}</button>
+          <button type="button" onClick={() => { close(); void startDemo().then((ok) => { if (!ok) toast(strings.demo.unavailable); }); }}>{strings.demo.try}</button>
           <p class="hint">{strings.demo.tryHint}</p>
           <button type="button" class="danger" onClick={askErase}>{strings.erase.menu}</button>
         </div>

@@ -10,7 +10,6 @@ import { consumeDemoParam } from "./demo/mode";
 import "./ui/styles.css";
 
 // An address ending in ?demo opens the demo.
-consumeDemoParam();
 // Language first, so the very first render is already in the right language.
 applyLang(initialLang(), false);
-render(<App />, document.getElementById("app")!);
+void consumeDemoParam().then(() => render(<App />, document.getElementById("app")!));

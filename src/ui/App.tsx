@@ -105,7 +105,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
               <YearTotals claims={data.doc.claims} today={data.today} />
             </aside>
             <main class="main">
-              <ClaimList lang={lang} claims={data.doc.claims} today={data.today} actions={actions} onAdd={() => setDialog({ kind: "form" })} onDemo={opened.demo ? undefined : () => void startDemo()} />
+              <ClaimList lang={lang} claims={data.doc.claims} today={data.today} actions={actions} onAdd={() => setDialog({ kind: "form" })} onDemo={opened.demo ? undefined : () => void startDemo().then((ok) => { if (!ok) toast(strings.demo.unavailable); })} />
             </main>
           </div>
         )}

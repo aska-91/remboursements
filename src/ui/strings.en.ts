@@ -240,6 +240,7 @@ export const en = {
     csvFile: (date: string) => `refund-tracker-${date}.csv`,
     jsonFile: (date: string) => `refund-tracker-backup-${date}.json`,
     exported: "File saved",
+    demoFile: "This file was exported from the demo (sample data). It cannot be imported into your own data.",
     invalidFile: "This file is not a valid backup",
     confirmTitle: "Import a backup",
     confirmMessage: (n: number) => `Merge the ${plural(n, "expense")} from this file with your data? Nothing is lost: for each expense, the most recent version is kept.`,
@@ -391,6 +392,7 @@ export const en = {
     try: "Try with sample data",
     tryHint: "Opens a separate demo with sample expenses covering every case. Your own data is not touched.",
     seeSample: "See the app with sample data",
+    unavailable: "The demo needs a browser that allows session storage. It cannot start here.",
     titlePrefix: "Demo",
   },
   erase: {
@@ -398,7 +400,7 @@ export const en = {
     title: "Erase all my data",
     message: (n: number) =>
       `Erase ${n === 1 ? "the 1 expense" : `all ${n} expenses`} and their whole history from this device? This cannot be undone. If you want to keep a copy, export a full backup first.`,
-    messageAutosave: (file: string) => ` Automatic saving to “${file}” will be stopped; that file is not changed and keeps your last data.`,
+    messageAutosave: (file: string) => ` Automatic saving to “${file}” will be stopped; that file is not changed and keeps your last data. If you choose it again later, that data will come back.`,
     ok: "Erase everything",
     nothing: "There is nothing to erase.",
   },

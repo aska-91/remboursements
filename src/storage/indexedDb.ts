@@ -14,8 +14,16 @@ interface Schema extends DBSchema {
 
 export type Db = IDBPDatabase<Schema>;
 
-export function openDatabase(name = "refund-tracker"): Promise<Db> {
+export interface OpenOptions {
+  /** Another connection wants to delete or upgrade this database: called with this connection. */
+  onBlocking?: (db: IDBDatabase) => void;
+}
+
+export function openDatabase(name = "refund-tracker", opts: OpenOptions = {}): Promise<Db> {
   return openDB<Schema>(name, DB_VERSION, {
+    blocking(_current, _blocked, event) {
+      opts.onBlocking?.(event.target as IDBDatabase);
+    },
     upgrade(db) {
       db.createObjectStore("claims", { keyPath: "id" });
       db.createObjectStore("meta");
@@ -92,6 +100,22 @@ function stableJson(v: unknown): string {
 
 function sameClaim(a: Claim, b: Claim): boolean {
   return stableJson(a) === stableJson(b);
+}
+
+/**
+ * Seeds the database once, whatever the number of tabs opening it at the same time:
+ * the check, the writes and the flag are one transaction, and transactions on the same
+ * stores run one after the other, so the second tab finds the flag and does nothing.
+ */
+export async function seedOnce(db: Db, flag: string, claims: Claim[]): Promise<boolean> {
+  const tx = db.transaction(["claims", "meta"], "readwrite");
+  const meta = tx.objectStore("meta");
+  if (await meta.get(flag)) {
+    await tx.done;
+    return false;
+  }
+  await Promise.all([...claims.map((c) => tx.objectStore("claims").put(c)), meta.put(Date.now(), flag), tx.done]);
+  return true;
 }
 
 export async function getMeta(db: Db, key: string): Promise<unknown> {

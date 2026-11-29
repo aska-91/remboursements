@@ -14,14 +14,21 @@ export function isDemo(): boolean {
   }
 }
 
-/** The address ?demo opens the demo directly (handy to show the app on a phone). */
-export function consumeDemoParam(): void {
+/**
+ * The address ?demo opens a fresh demo directly (handy to show the app on a phone).
+ * ?demo=0 or ?demo=false do not. Done before the app starts, because the old demo
+ * data (from a tab closed without leaving) is deleted first.
+ */
+export async function consumeDemoParam(): Promise<void> {
   try {
     const url = new URL(window.location.href);
     if (!url.searchParams.has("demo")) return;
-    sessionStorage.setItem(KEY, "1");
+    const wanted = !["0", "false", "no", "off"].includes((url.searchParams.get("demo") ?? "").toLowerCase());
     url.searchParams.delete("demo");
     window.history.replaceState(null, "", url.pathname + (url.search || "") + url.hash);
+    if (!wanted) return;
+    sessionStorage.setItem(KEY, "1");
+    await deleteDemoData();
   } catch {
     // no sessionStorage: the demo cannot be started this way
   }
@@ -31,20 +38,24 @@ export function consumeDemoParam(): void {
 export function deleteDemoData(): Promise<void> {
   return new Promise((resolve) => {
     const req = indexedDB.deleteDatabase(DEMO_DB);
-    // Blocked means another open connection will close shortly (the page is about to reload).
-    req.onsuccess = req.onerror = req.onblocked = () => resolve();
+    // Blocked means another tab still has the demo open: it is told to close (see openDemo).
+    // Do not wait for ever: the delete goes ahead as soon as that connection is closed.
+    req.onsuccess = req.onerror = () => resolve();
+    req.onblocked = () => setTimeout(resolve, 1500);
+    setTimeout(resolve, 4000);
   });
 }
 
-/** Starts a fresh demo in this tab. */
-export async function startDemo(): Promise<void> {
-  await deleteDemoData();
+/** Starts a fresh demo in this tab. False if the browser does not allow it (no session storage). */
+export async function startDemo(): Promise<boolean> {
   try {
     sessionStorage.setItem(KEY, "1");
   } catch {
-    return;
+    return false;
   }
+  await deleteDemoData();
   window.location.reload();
+  return true;
 }
 
 /** Back to the user's own data; the demo data is deleted. */
