@@ -6,14 +6,15 @@ import { Dialog } from "./components/Dialog";
 import { strings } from "./strings";
 
 /** Last resort when the code is forgotten: erase everything on this device, then the app starts empty and unlocked. */
-async function eraseEverything(): Promise<void> {
+async function eraseEverything(): Promise<boolean> {
   try {
     await indexedDbStorage(await openDatabase()).erase();
   } catch {
-    // no database to erase
+    return false; // not erased: the lock stays
   }
   clearBackupState();
   removeLock();
+  return true;
 }
 
 export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
@@ -24,6 +25,7 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
   const [busy, setBusy] = useState(false);
   const [wait, setWait] = useState(() => secondsToWait(readAttempts(), Date.now()));
   const [forgot, setForgot] = useState(false);
+  const [eraseFailed, setEraseFailed] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => { input.current?.focus(); }, []);
@@ -35,18 +37,21 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
 
   const submit = async (e: Event) => {
     e.preventDefault();
-    if (!config || busy || wait > 0 || !code) return;
+    if (!config || busy || !code) return;
+    // Other windows share the same count: read it again, and count this try before the slow check.
+    const waiting = secondsToWait(readAttempts(), Date.now());
+    if (waiting > 0) return setWait(waiting);
     setBusy(true);
+    const counted = recordFailure(Date.now());
     const ok = await verifyCode(config, code);
     if (ok) {
       recordSuccess();
       onUnlock();
       return;
     }
-    const a = recordFailure(Date.now());
     setWrong(true);
     setCode("");
-    setWait(secondsToWait(a, Date.now()));
+    setWait(secondsToWait(counted, Date.now()));
     setBusy(false);
     input.current?.focus();
   };
@@ -60,8 +65,10 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
           <span>{L.codeLabel}</span>
           <input ref={input} type="password" autocomplete="off" value={code} onInput={(e) => { setCode((e.target as HTMLInputElement).value); setWrong(false); }} aria-invalid={wrong} aria-describedby="lock-msg" />
         </label>
-        <p id="lock-msg" class={wrong || wait > 0 ? "banner bad" : "hint"} role="alert">
-          {wait > 0 ? L.wait(wait) : wrong ? L.wrong : ""}
+        {/* The countdown is shown but not announced every second; the screen reader hears the change once. */}
+        <p id="lock-msg" class={wrong || wait > 0 || eraseFailed ? "banner bad" : "hint"} role="status">
+          {eraseFailed ? L.eraseFailed : wait > 0 ? <span aria-hidden="true">{L.wait(wait)}</span> : wrong ? L.wrong : ""}
+          {wait > 0 && <span class="sr-only">{L.waitShort}</span>}
         </p>
         <button type="submit" class="btn primary" disabled={busy || wait > 0 || !code}>{L.unlock}</button>
         <button type="button" class="btn small" onClick={() => setForgot(true)}>{L.forgot}</button>
@@ -71,7 +78,7 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
           <p>{L.forgotMessage}</p>
           <div class="row end">
             <button type="button" class="btn" data-autofocus onClick={() => setForgot(false)}>{strings.dialog.cancel}</button>
-            <button type="button" class="btn primary danger-fill" onClick={() => void eraseEverything().then(onUnlock)}>{L.forgotOk}</button>
+            <button type="button" class="btn primary danger-fill" onClick={() => void eraseEverything().then((ok) => (ok ? onUnlock() : (setForgot(false), setEraseFailed(true))))}>{L.forgotOk}</button>
           </div>
         </Dialog>
       )}

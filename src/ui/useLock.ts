@@ -18,8 +18,11 @@ export interface LockState {
  */
 export function useLock(opened: OpenedStorage): LockState {
   const [config, setConfig] = useState<LockConfig | null>(() => (opened.demo ? null : readLock()));
-  const refresh = useCallback(() => setConfig(opened.demo ? null : readLock()), [opened.demo]);
   const locking = useRef(false);
+  const channel = useRef<BroadcastChannel | null>(null);
+  const reread = useCallback(() => setConfig(opened.demo ? null : readLock()), [opened.demo]);
+  // The code was set, changed or removed here: tell the other windows.
+  const refresh = useCallback(() => { reread(); channel.current?.postMessage("changed"); }, [reread]);
 
   const lockNow = useCallback(async () => {
     if (locking.current) return;
@@ -31,7 +34,22 @@ export function useLock(opened: OpenedStorage): LockState {
       // the copy to the file catches up at the next start
     }
     window.location.reload();
+    // If the reload was refused ("leave the page?" answered Stay), allow another try.
+    setTimeout(() => { locking.current = false; }, 3000);
   }, [opened.mirror]);
+
+  // Other windows: locking one locks them all; a change of the code is picked up everywhere.
+  useEffect(() => {
+    if (typeof BroadcastChannel === "undefined" || opened.demo) return;
+    const ch = new BroadcastChannel("refund-tracker-lock");
+    channel.current = ch;
+    ch.onmessage = (e) => { if (e.data === "lock") void lockNow(); else if (e.data === "changed") reread(); };
+    return () => { ch.close(); channel.current = null; };
+  }, [opened.demo, lockNow, reread]);
+  const lockAll = useCallback(async () => {
+    channel.current?.postMessage("lock");
+    await lockNow();
+  }, [lockNow]);
 
   // Lock by itself after a while without use, or after the app stayed in the background.
   useEffect(() => {
@@ -39,6 +57,8 @@ export function useLock(opened: OpenedStorage): LockState {
     let lastActivity = Date.now();
     let hiddenAt: number | null = document.hidden ? Date.now() : null;
     const check = () => {
+      // Never throw away a half-filled expense form: lock once it is closed.
+      if (document.querySelector("dialog.modal-wide[open]")) return;
       if (shouldLock({ now: Date.now(), lastActivity, hiddenAt, autoLockMinutes: config.autoLockMinutes })) void lockNow();
     };
     const active = () => { lastActivity = Date.now(); };
@@ -60,5 +80,5 @@ export function useLock(opened: OpenedStorage): LockState {
     };
   }, [config, lockNow]);
 
-  return { config, refresh, lockNow };
+  return { config, refresh, lockNow: lockAll };
 }

@@ -28,7 +28,7 @@ test.describe("code lock", () => {
     // A wrong code does not open.
     await page.getByLabel("Code", { exact: true }).fill("nope0000");
     await page.getByRole("button", { name: "Unlock" }).click();
-    await expect(page.getByRole("alert").filter({ hasText: "Wrong code." })).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Wrong code." })).toBeVisible();
     await expect(page.locator(".card")).toHaveCount(0);
     // The right one does, and the data is all there.
     await page.getByLabel("Code", { exact: true }).fill("pass1234");
@@ -63,8 +63,32 @@ test.describe("code lock", () => {
     await expect(page.getByText(/Too many wrong codes. Try again in \d+ s/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Unlock" })).toBeDisabled();
     await page.reload();
-    await expect(page.getByText(/Too many wrong codes/)).toBeVisible();
+    await expect(page.getByText(/Try again in \d+ s/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Unlock" })).toBeDisabled();
+  });
+
+  test("Lock now in one window locks the other window too; a wait is shared between windows", async ({ page, context }) => {
+    await start(page, { data: demoData() });
+    await setCode(page, "pass1234");
+    await saved(page);
+    const other = await context.newPage();
+    await other.goto("/");
+    await other.getByLabel("Code", { exact: true }).fill("pass1234");
+    await other.getByRole("button", { name: "Unlock" }).click();
+    await expect(other.locator(".chip").first()).toBeVisible();
+    await page.getByRole("button", { name: "Lock now" }).click();
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+    await expect(other.getByRole("button", { name: "Unlock" })).toBeVisible();
+    // Three wrong codes here: the other window must wait as well, not get fresh tries.
+    for (let k = 0; k < 3; k++) {
+      await page.getByLabel("Code", { exact: true }).fill("bad" + k + "xxx");
+      await page.getByRole("button", { name: "Unlock" }).click();
+      await expect(page.getByRole("status").filter({ hasText: /Wrong code|Too many/ })).toBeVisible();
+    }
+    await other.getByLabel("Code", { exact: true }).fill("pass1234");
+    await other.getByRole("button", { name: "Unlock" }).click();
+    await expect(other.getByText(/Try again in \d+ s/)).toBeVisible();
+    await expect(other.locator(".chip")).toHaveCount(0);
   });
 
   test("locks by itself after the chosen time without use", async ({ page }) => {

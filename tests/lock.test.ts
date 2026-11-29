@@ -95,6 +95,13 @@ describe("wrong tries", () => {
     recordSuccess(s);
     expect(readAttempts(s)).toEqual({ failures: 0, nextTryAt: 0 });
   });
+  it("a wait written while the clock was wrong is cut once, so it really expires", () => {
+    const s = memory();
+    s.setItem("refund-tracker-lock-attempts", JSON.stringify({ failures: 9, nextTryAt: Date.now() + 10 * 365 * 86_400_000 }));
+    const a = readAttempts(s);
+    expect(a.nextTryAt).toBeLessThanOrEqual(Date.now() + 300_000);
+    expect(JSON.parse(s.getItem("refund-tracker-lock-attempts")!).nextTryAt).toBe(a.nextTryAt);
+  });
   it("a date far in the future (wrong clock) never locks out for more than 5 minutes", () => {
     expect(secondsToWait({ failures: 9, nextTryAt: Date.now() + 10 * 365 * 86_400_000 }, Date.now())).toBe(300);
   });

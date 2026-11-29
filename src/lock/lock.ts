@@ -130,7 +130,14 @@ export function readAttempts(store: Store | undefined = browserStore()): Attempt
     const raw = JSON.parse(store?.getItem(ATTEMPTS_KEY) ?? "null") as Partial<Attempts> | null;
     const failures = Number(raw?.failures);
     const next = Number(raw?.nextTryAt);
-    return { failures: Number.isFinite(failures) && failures > 0 ? failures : 0, nextTryAt: Number.isFinite(next) && next > 0 ? next : 0 };
+    const a = { failures: Number.isFinite(failures) && failures > 0 ? failures : 0, nextTryAt: Number.isFinite(next) && next > 0 ? next : 0 };
+    // A time set while the clock was wrong must not outlast the longest wait: rewrite it once, so it really expires.
+    const limit = Date.now() + 300_000;
+    if (a.nextTryAt > limit) {
+      a.nextTryAt = limit;
+      writeAttempts(a, store);
+    }
+    return a;
   } catch {
     return { failures: 0, nextTryAt: 0 };
   }

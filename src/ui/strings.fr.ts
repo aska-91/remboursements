@@ -421,6 +421,8 @@ export const fr: Strings = {
     unlock: "Déverrouiller",
     wrong: "Code incorrect.",
     wait: (s) => `Trop de codes incorrects. Réessayez dans ${s} s.`,
+    eraseFailed: "Impossible d'effacer les données : le code reste nécessaire.",
+    waitShort: "Trop de codes incorrects. Patientez avant de réessayer.",
     forgot: "Code oublié ?",
     forgotTitle: "Code oublié",
     forgotMessage: "Le code ne peut pas être retrouvé. Le seul moyen de rentrer est d'effacer toutes les données de cet appareil (une sauvegarde ou la copie automatique, si vous en avez une, n'est pas touchée et pourra être réimportée). Tout effacer maintenant ?",

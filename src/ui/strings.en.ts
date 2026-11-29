@@ -429,6 +429,8 @@ export const en = {
     unlock: "Unlock",
     wrong: "Wrong code.",
     wait: (s: number) => `Too many wrong codes. Try again in ${s} s.`,
+    eraseFailed: "Could not erase the data: the code is still needed.",
+    waitShort: "Too many wrong codes. Wait before trying again.",
     forgot: "Forgot your code?",
     forgotTitle: "Forgot your code",
     forgotMessage: "The code cannot be recovered. The only way back in is to erase all the data on this device (a backup file or the automatic copy, if you have one, is not touched and can be imported again). Erase everything now?",
