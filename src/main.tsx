@@ -6,8 +6,11 @@ import "@fontsource/bricolage-grotesque/latin-600.css";
 import "@fontsource/bricolage-grotesque/latin-700.css";
 import { App } from "./ui/App";
 import { applyLang, initialLang } from "./ui/strings";
+import { consumeDemoParam } from "./demo/mode";
 import "./ui/styles.css";
 
+// An address ending in ?demo opens the demo.
+consumeDemoParam();
 // Language first, so the very first render is already in the right language.
 applyLang(initialLang(), false);
 render(<App />, document.getElementById("app")!);

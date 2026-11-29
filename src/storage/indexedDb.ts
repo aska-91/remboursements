@@ -66,9 +66,15 @@ export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): St
       return merged;
     },
 
+    async erase() {
+      const tx = db.transaction(["claims", "meta"], "readwrite");
+      await Promise.all([tx.objectStore("claims").clear(), tx.objectStore("meta").delete("deleted"), tx.objectStore("meta").delete("autoSaveFile"), tx.done]);
+      channel?.postMessage("erased");
+    },
+
     onExternalChange(cb) {
       if (!channel) return () => {};
-      const listener = () => cb();
+      const listener = (e: MessageEvent) => cb(e.data === "erased" ? "erased" : "saved");
       channel.addEventListener("message", listener);
       return () => channel.removeEventListener("message", listener);
     },

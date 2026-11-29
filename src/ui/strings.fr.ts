@@ -377,6 +377,23 @@ export const fr: Strings = {
   },
   newExpense: "+ Nouvelle dépense",
   addFirst: "Ajouter ma première dépense",
+  demo: {
+    banner: "Mode démonstration : ce sont des données d'exemple. Vos propres données ne sont pas touchées, et rien de ce que vous faites ici n'y est enregistré.",
+    leave: "Quitter la démonstration",
+    try: "Essayer avec des données d'exemple",
+    tryHint: "Ouvre une démonstration séparée, avec des dépenses d'exemple couvrant tous les cas. Vos propres données ne sont pas touchées.",
+    seeSample: "Voir l'application avec des données d'exemple",
+    titlePrefix: "Démo",
+  },
+  erase: {
+    menu: "Effacer toutes mes données…",
+    title: "Effacer toutes mes données",
+    message: (n) =>
+      `Effacer ${n === 1 ? "la dépense" : `les ${n} dépenses`} et tout l'historique de cet appareil ? Cette action est irréversible. Si vous voulez en garder une copie, exportez d'abord une sauvegarde complète.`,
+    messageAutosave: (file) => ` L'enregistrement automatique dans « ${file} » sera arrêté ; ce fichier n'est pas modifié et garde vos dernières données.`,
+    ok: "Tout effacer",
+    nothing: "Il n'y a rien à effacer.",
+  },
 
   toast: {
     added: "Dépense ajoutée",

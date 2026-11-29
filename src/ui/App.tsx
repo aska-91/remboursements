@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import * as A from "../domain/actions";
 import { openStorage, type OpenedStorage } from "../storage/startup";
+import { isDemo, leaveDemo, startDemo } from "../demo/mode";
 import { makeClaimActions, type DialogSpec } from "./claimActions";
 import { BackupMenu } from "./BackupMenu";
 import { ClaimList } from "./ClaimList";
@@ -18,7 +19,7 @@ import { applyLang, getLang, LANGS, strings, type Lang } from "./strings";
 export function App() {
   const [opened, setOpened] = useState<OpenedStorage | null>(null);
   useEffect(() => {
-    void openStorage().then(setOpened);
+    void openStorage({ demo: isDemo() }).then(setOpened);
   }, []);
   if (!opened) return <main class="wrap"><p>{strings.loading}</p></main>;
   return <Main opened={opened} />;
@@ -31,6 +32,11 @@ function Main({ opened }: { opened: OpenedStorage }) {
     applyLang(l);
     setLangState(l);
   };
+  useEffect(() => {
+    if (!opened.demo) return;
+    document.documentElement.dataset.demo = "";
+    document.title = `${strings.demo.titlePrefix} · ${strings.appName}`;
+  }, [opened.demo, lang]);
   const [dialog, setDialog] = useState<DialogSpec | null>(null);
   const [view, setView] = useState<"tracking" | "history">("tracking");
   const [toastMsg, toast] = useToast();
@@ -53,7 +59,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
                 {LANGS.map((l) => <option key={l} value={l} lang={l}>{l === "en" ? "English" : "Français"}</option>)}
               </select>
             </label>
-            <BackupMenu data={data} toast={toast} confirm={(cfg) => setDialog({ kind: "confirm", cfg })} autosave={autosave} />
+            <BackupMenu demo={!!opened.demo} data={data} toast={toast} confirm={(cfg) => setDialog({ kind: "confirm", cfg })} autosave={autosave} />
             <button type="button" class="btn primary" onClick={() => setDialog({ kind: "form" })}>{strings.newExpense}</button>
           </div>
         </header>
@@ -64,6 +70,12 @@ function Main({ opened }: { opened: OpenedStorage }) {
             </button>
           ))}
         </nav>
+        {opened.demo && (
+          <div class="banner demo" role="status">
+            <span>{strings.demo.banner}</span>
+            <button type="button" class="btn small primary" onClick={() => void leaveDemo()}>{strings.demo.leave}</button>
+          </div>
+        )}
         {!data.persistent && <p class="banner bad" role="alert">{strings.storageNotPersistent}</p>}
         {data.saveError && <p class="banner bad" role="alert">{strings.saveFailed}</p>}
         {autosave.status.state === "paused" && (
@@ -93,7 +105,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
               <YearTotals claims={data.doc.claims} today={data.today} />
             </aside>
             <main class="main">
-              <ClaimList lang={lang} claims={data.doc.claims} today={data.today} actions={actions} onAdd={() => setDialog({ kind: "form" })} />
+              <ClaimList lang={lang} claims={data.doc.claims} today={data.today} actions={actions} onAdd={() => setDialog({ kind: "form" })} onDemo={opened.demo ? undefined : () => void startDemo()} />
             </main>
           </div>
         )}

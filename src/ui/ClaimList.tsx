@@ -16,9 +16,11 @@ interface Props {
   today: Ymd;
   actions: ClaimActions;
   onAdd: () => void;
+  /** Starts the demo; absent while already in the demo. */
+  onDemo?: () => void;
 }
 
-export function ClaimList({ lang, claims, today, actions, onAdd }: Props) {
+export function ClaimList({ lang, claims, today, actions, onAdd, onDemo }: Props) {
   const [filter, setFilter] = useSessionState<ListFilter>("list.filter", "in_progress");
   const [search, setSearch] = useSessionState("list.search", "");
   const [category, setCategory] = useSessionState<Category | "all">("list.category", "all");
@@ -57,7 +59,12 @@ export function ClaimList({ lang, claims, today, actions, onAdd }: Props) {
         ) : (
           <div class="empty">
             <p>{claims.length ? strings.emptyView : strings.emptyAll}</p>
-            {!claims.length && <button type="button" class="btn primary" onClick={onAdd}>{strings.addFirst}</button>}
+            {!claims.length && (
+              <div class="row end">
+                <button type="button" class="btn primary" onClick={onAdd}>{strings.addFirst}</button>
+                {onDemo && <button type="button" class="btn" onClick={onDemo}>{strings.demo.seeSample}</button>}
+              </div>
+            )}
           </div>
         )}
       </div>

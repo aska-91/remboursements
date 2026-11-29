@@ -385,6 +385,23 @@ export const en = {
   } satisfies Record<RefundMode, string>,
   newExpense: "+ New expense",
   addFirst: "Add my first expense",
+  demo: {
+    banner: "Demo mode: these are sample data. Your own data is untouched, and nothing you do here is saved to it.",
+    leave: "Leave the demo",
+    try: "Try with sample data",
+    tryHint: "Opens a separate demo with sample expenses covering every case. Your own data is not touched.",
+    seeSample: "See the app with sample data",
+    titlePrefix: "Demo",
+  },
+  erase: {
+    menu: "Erase all my data…",
+    title: "Erase all my data",
+    message: (n: number) =>
+      `Erase ${n === 1 ? "the 1 expense" : `all ${n} expenses`} and their whole history from this device? This cannot be undone. If you want to keep a copy, export a full backup first.`,
+    messageAutosave: (file: string) => ` Automatic saving to “${file}” will be stopped; that file is not changed and keeps your last data.`,
+    ok: "Erase everything",
+    nothing: "There is nothing to erase.",
+  },
 
   toast: {
     added: "Expense added",

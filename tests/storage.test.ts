@@ -69,7 +69,7 @@ describe("IndexedDB specifics", () => {
     const db = await freshDb();
     const writer = indexedDbStorage(db, `chan-${n}`);
     const reader = indexedDbStorage(db, `chan-${n}`);
-    const got = new Promise<void>((resolve) => reader.onExternalChange(resolve));
+    const got = new Promise<void>((resolve) => reader.onExternalChange(() => resolve()));
     await writer.save(doc([claim()]));
     await expect(got).resolves.toBeUndefined();
   });
@@ -132,5 +132,44 @@ describe("data written by an older version of the app", () => {
     await db.put("claims", raw as never);
     const [c] = (await indexedDbStorage(db).load()).claims;
     expect({ ...c, store: undefined, subcategory: undefined }).toEqual({ ...raw, store: undefined, subcategory: undefined });
+  });
+});
+
+describe("erasing everything", () => {
+  const erasable: [string, () => Promise<Storage>][] = [
+    ["memory", async () => memoryStorage()],
+    ["IndexedDB", async () => indexedDbStorage(await freshDb())],
+  ];
+  for (const [name, make] of erasable) {
+    it(`${name}: removes every expense and the deletion records`, async () => {
+      const s = await make();
+      await s.save(doc([claim({ id: "a" }), claim({ id: "b" })], { gone: 5 }));
+      await s.erase();
+      expect(await s.load()).toEqual(doc([]));
+      // Data saved afterwards works normally.
+      await s.save(doc([claim({ id: "c" })]));
+      expect((await s.load()).claims.map((c) => c.id)).toEqual(["c"]);
+    });
+  }
+
+  it("keeps the flag that the prototype's data was already taken over, so it is not imported again", async () => {
+    const db = await freshDb();
+    const s = indexedDbStorage(db);
+    const legacy = JSON.stringify({ v: 2, claims: [{ id: "p1", label: "Old", cat: "Pharmacie", amount: 5, items: [] }], deleted: {} });
+    const local = { getItem: (k: string) => (k === PROTOTYPE_KEYS[0] ? legacy : null) };
+    expect(await migratePrototype(db, s, local)).toBe(1);
+    await s.erase();
+    expect((await s.load()).claims).toEqual([]);
+    expect(await migratePrototype(db, s, local)).toBe(0);
+    expect((await s.load()).claims).toEqual([]);
+  });
+
+  it("tells the other windows, which must reload instead of saving their copy back", async () => {
+    const db = await freshDb();
+    const writer = indexedDbStorage(db, `erase-${n}`);
+    const reader = indexedDbStorage(db, `erase-${n}`);
+    const kind = new Promise<string>((resolve) => reader.onExternalChange((k) => resolve(k)));
+    await writer.erase();
+    expect(await kind).toBe("erased");
   });
 });

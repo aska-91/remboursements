@@ -71,7 +71,8 @@ h1 { font-family: var(--font-display); font-size: 28px; line-height: 1.1; margin
 .card.s-late, .card.s-refused { border-left-color: var(--late); }
 .card.s-gap { border-left-color: var(--gap); }
 .card.s-cancelled { border-left-color: var(--off); }
-.card.archived { opacity: 0.85; }
+/* Archived: dashed border (an opacity would lower the text contrast below the accessible minimum). */
+.card.archived { border-style: dashed dashed dashed solid; }
 .card-top { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: flex-start; }
 .card-top > div:first-child { min-width: 0; flex: 1 1 240px; }
 .title { font-weight: 600; font-size: 16px; overflow-wrap: anywhere; margin: 0; }
@@ -280,3 +281,8 @@ tbody th { font-weight: 600; }
   a { color: inherit; }
 }
 .f-group { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
+/* ---------- demo mode and erasing ---------- */
+.banner.demo { background: var(--wait-bg); color: var(--wait); font-weight: 500; border: 2px dashed var(--wait); }
+html[data-demo] body { border-top: 6px solid var(--wait); }
+.menu-pop button.danger { color: var(--late); }

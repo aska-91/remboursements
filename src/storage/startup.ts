@@ -6,6 +6,8 @@ import { getMeta, indexedDbStorage, openDatabase, setMeta, type Db } from "./ind
 import { memoryStorage } from "./memory";
 import { FileMirror, type FileHandleLike } from "./fileMirror";
 import { buildBackup } from "../export/json";
+import { buildDemoDoc } from "../demo/demoData";
+import { DEMO_DB } from "../demo/mode";
 
 /** Keys the single-file prototype used in localStorage. */
 export const PROTOTYPE_KEYS = ["remboursements-v2", "remboursements-v1"];
@@ -20,6 +22,8 @@ export interface OpenedStorage {
   migrated: number;
   /** Automatic copy to a file of the user's choice; absent when IndexedDB is unavailable. */
   mirror?: FileMirror;
+  /** True in the demo: separate sample data, no automatic file copy. */
+  demo?: boolean;
 }
 
 const AUTOSAVE_HANDLE = "autoSaveFile";
@@ -53,7 +57,26 @@ function browserLocalStorage(): globalThis.Storage | undefined {
   }
 }
 
-export async function openStorage(): Promise<OpenedStorage> {
+const DEMO_SEEDED = "demoSeeded";
+
+async function openDemo(): Promise<OpenedStorage> {
+  try {
+    const db = await openDatabase(DEMO_DB);
+    const storage = indexedDbStorage(db);
+    if (!(await getMeta(db, DEMO_SEEDED))) {
+      await storage.save(buildDemoDoc(today()));
+      await setMeta(db, DEMO_SEEDED, 1);
+    }
+    return { storage, doc: await storage.load(), persistent: true, migrated: 0, demo: true };
+  } catch {
+    const storage = memoryStorage();
+    await storage.save(buildDemoDoc(today()));
+    return { storage, doc: await storage.load(), persistent: false, migrated: 0, demo: true };
+  }
+}
+
+export async function openStorage(opts: { demo?: boolean } = {}): Promise<OpenedStorage> {
+  if (opts.demo) return openDemo();
   let db: Db;
   try {
     db = await openDatabase();
