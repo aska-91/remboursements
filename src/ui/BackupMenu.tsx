@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "preact/hooks";
 import { buildCsv } from "../export/csv";
-import { isDemoBackup, parseBackup } from "../export/json";
+import { backupExportedAt, isDemoBackup, parseBackup } from "../export/json";
 import { exportFullBackup } from "./exportBackup";
 import type { BackupReminder } from "./useBackupReminder";
 import { formatDate, toYmd } from "../domain/dates";
@@ -88,6 +88,8 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, demo }: Pro
             return r.doc;
           });
           toast(strings.backup.imported(result.added, result.updated, result.removed));
+          const at = backupExportedAt(text);
+          if (at) backup.importedBackup(at);
         },
       });
     } catch {

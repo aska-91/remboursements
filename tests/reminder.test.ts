@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { OLD_AFTER_DAYS, NEVER_AFTER_DAYS, SNOOZE_DAYS, backupReminder, type BackupState } from "../src/domain/reminder";
 import { clearBackupState, markBackedUp, readBackupState, snoozeReminder } from "../src/storage/backupState";
 import { claim } from "./fixtures";
+import type { Claim } from "../src/domain/types";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 29, 12);
@@ -21,7 +22,7 @@ describe("backup reminder", () => {
     const c = claim({ mod: ago(1), log: [{ t: ago(40), text: "created" }] });
     expect(run({ claims: [c] })).toEqual({ kind: "never", days: 40 });
   });
-  it("exported before: reminds when changes since then are two weeks old", () => {
+  it("exported before: reminds when the last backup is two weeks old and something changed since", () => {
     const changed = [claim({ mod: ago(3) })];
     expect(run({ claims: changed, backup: { lastBackupAt: ago(OLD_AFTER_DAYS - 1), snoozeUntil: null } })).toBeNull();
     expect(run({ claims: changed, backup: { lastBackupAt: ago(OLD_AFTER_DAYS), snoozeUntil: null } })).toEqual({ kind: "old", days: OLD_AFTER_DAYS });
@@ -39,6 +40,22 @@ describe("backup reminder", () => {
     const backup = { lastBackupAt: null, snoozeUntil: NOW + SNOOZE_DAYS * DAY };
     expect(run({ backup })).toBeNull();
     expect(run({ backup, now: NOW + SNOOZE_DAYS * DAY })).not.toBeNull();
+  });
+  it("a date from the future (wrong clock) is not relied on: neither a backup date nor a snooze date", () => {
+    const old = [claim({ mod: ago(30), log: [{ t: ago(30), text: "x" }] })];
+    expect(run({ claims: old, backup: { lastBackupAt: NOW + 365 * DAY, snoozeUntil: null } })).toEqual({ kind: "never", days: 30 });
+    expect(run({ claims: old, backup: { lastBackupAt: null, snoozeUntil: NOW + 365 * DAY } })).not.toBeNull();
+  });
+  it("a permanent deletion is a change too", () => {
+    const c = [claim({ mod: ago(100) })];
+    const backup = { lastBackupAt: ago(20), snoozeUntil: null };
+    expect(run({ claims: c, backup })).toBeNull();
+    expect(run({ claims: c, backup, deleted: { gone: ago(5) } })).toEqual({ kind: "old", days: 20 });
+  });
+  it("copes with a very long list of expenses", () => {
+    const many = Array.from({ length: 300_000 }, () => ({ mod: ago(10), log: [] }) as unknown as Claim);
+    expect(() => run({ claims: many })).not.toThrow();
+    expect(run({ claims: many })).toEqual({ kind: "never", days: 10 });
   });
   it("ignores unknown timestamps (data taken over from the prototype has none)", () => {
     expect(run({ claims: [claim({ mod: 0, log: [] })] })).toBeNull();

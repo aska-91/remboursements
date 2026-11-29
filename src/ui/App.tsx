@@ -43,7 +43,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
   const [view, setView] = useState<"tracking" | "history">("tracking");
   const [toastMsg, toast] = useToast();
   const autosave = useAutoSave(data, opened.mirror, toast);
-  const backup = useBackupReminder(data.doc, { autosaveActive: autosave.status.state === "active", demo: !!opened.demo, today: data.today });
+  const backup = useBackupReminder(data.doc, { autosaveActive: autosave.status.state === "active" || !autosave.ready, demo: !!opened.demo, today: data.today });
   const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data]);
   const close = () => setDialog(null);
 

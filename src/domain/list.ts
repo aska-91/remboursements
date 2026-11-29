@@ -61,6 +61,7 @@ export function listClaims(claims: Claim[], q: ListQuery, today: Ymd): Claim[] {
 export function labelChoices(claims: Claim[], limit = 100): string[] {
   const seen = new Map<string, string>();
   for (const c of [...claims].sort((a, b) => b.date.localeCompare(a.date) || b.mod - a.mod)) {
+    if (c.cancelled) continue;
     const key = normKey(c.label);
     if (key && !seen.has(key)) seen.set(key, c.label.trim());
   }

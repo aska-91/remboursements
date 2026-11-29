@@ -37,6 +37,27 @@ const serialize = (d: Doc) => JSON.stringify(d);
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
+describe("start-up of the automatic save", () => {
+  it("says when it has found out whether a file is linked (the status is 'off' until then)", async () => {
+    const f = fakeFile();
+    const m = new FileMirror(memoryHandleStore(f.handle), serialize);
+    const seen: string[] = [];
+    m.subscribe((s) => seen.push(`${s.state}:${m.initialized}`));
+    expect(m.initialized).toBe(false);
+    await m.init(doc(1));
+    expect(m.initialized).toBe(true);
+    expect(seen.at(-1)).toBe("active:true"); // the last notice already says it is ready
+  });
+  it("is also ready when nothing is linked, or when starting fails", async () => {
+    const none = new FileMirror(memoryHandleStore(), serialize);
+    await none.init(doc(1));
+    expect(none.initialized).toBe(true);
+    const failing = new FileMirror({ get: async () => { throw new Error("db"); }, set: async () => {} }, serialize);
+    await expect(failing.init(doc(1))).rejects.toThrow();
+    expect(failing.initialized).toBe(true);
+  });
+});
+
 describe("automatic save to a file", () => {
   it("is off until a file is chosen", async () => {
     const m = new FileMirror(memoryHandleStore(), serialize);

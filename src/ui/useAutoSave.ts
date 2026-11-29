@@ -9,6 +9,8 @@ export interface AutoSave {
   /** False when the browser cannot write to a chosen file (Firefox, Android…) or storage is unavailable. */
   supported: boolean;
   status: MirrorStatus;
+  /** False while the app is still finding out whether a file is linked (the status is "off" meanwhile). */
+  ready: boolean;
   choose(): Promise<void>;
   resume(): Promise<void>;
   stop(): Promise<void>;
@@ -55,6 +57,7 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
   return {
     supported: !!mirror && fileSaveSupported(),
     status,
+    ready: !mirror || mirror.initialized,
     choose,
     resume: async () => {
       await mirror?.resume();

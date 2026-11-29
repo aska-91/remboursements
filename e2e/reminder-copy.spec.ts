@@ -165,6 +165,8 @@ test.describe("modelling a new expense on a previous one", () => {
     await expect(f.locator(".exp-row input[type=number]").first()).toHaveValue("30");
     await expect(f.getByRole("status")).toContainText("Filled in from your expense “Dr Petit, cardiologist” of 18/03/2026");
     // Everything can still be changed, and the copy is saved as a new expense.
+    // (A Save within a fraction of a second of the prefill is held back; a person takes longer.)
+    await page.waitForTimeout(700);
     await f.getByLabel("Amount paid (€)").fill("85");
     await f.getByRole("button", { name: "Save" }).click();
     await expect(page.locator("article", { hasText: "Paid €85.00" })).toHaveCount(1);
@@ -212,5 +214,123 @@ test.describe("modelling a new expense on a previous one", () => {
     await dl.saveAs(file);
     const labels = (JSON.parse(await readFile(file, "utf8")).claims as { label: string; store: string }[]).map((c) => [c.label, c.store]);
     expect(labels).toContainEqual(["Jacket, second", "Zara"]);
+  });
+});
+
+test.describe("review fixes: dates, prefill guard, restored backups", () => {
+  const newExpense = async (page: Page) => {
+    await page.getByRole("button", { name: "+ New expense" }).click();
+    return page.getByRole("dialog");
+  };
+  const dues = (f: ReturnType<Page["getByRole"]>) => f.locator(".exp-row input[type=date]").evaluateAll((es) => es.map((e) => (e as HTMLInputElement).value));
+
+  test("changing the date of a new expense moves the expected dates and the claim deadline, except those set by hand", async ({ page }) => {
+    await start(page, { data: freshData() });
+    const f = await newExpense(page);
+    await f.getByText("I have a claim to send myself").click();
+    await f.getByLabel("Expense date").fill(ymd(-21));
+    expect(await dues(f)).toEqual([ymd(-14), ymd(-7)]);
+    expect(await f.getByLabel("Send before").inputValue()).toBe(`${Number(ymd(-21).slice(0, 4)) + 2}${ymd(-21).slice(4)}`);
+    // A date set by hand stays; the others keep following.
+    await f.getByLabel("Refund line 1").getByLabel("Expected date").fill("2031-01-01");
+    await f.getByLabel("Send before").fill("2031-06-30");
+    await f.getByLabel("Expense date").fill(ymd(-10));
+    expect(await dues(f)).toEqual(["2031-01-01", ymd(4)]);
+    expect(await f.getByLabel("Send before").inputValue()).toBe("2031-06-30");
+  });
+
+  test("a copy's dates follow its date too", async ({ page }) => {
+    await start(page, { data: freshData() });
+    await allView(page);
+    await page.locator("article", { hasText: "Dr Petit, cardiologist" }).getByRole("button", { name: "Duplicate" }).click();
+    const f = page.getByRole("dialog");
+    expect(await dues(f)).toEqual([ymd(7), ymd(14)]);
+    await f.getByLabel("Expense date").fill(ymd(-21));
+    expect(await dues(f)).toEqual([ymd(-14), ymd(-7)]);
+  });
+
+  test("editing an existing expense never moves its saved dates", async ({ page }) => {
+    await start(page, { data: freshData() });
+    await allView(page);
+    await page.locator("article", { hasText: "Dr Petit, cardiologist" }).getByRole("button", { name: "Edit" }).click();
+    const f = page.getByRole("dialog");
+    const before = await dues(f);
+    await f.getByLabel("Expense date").fill("2026-02-01");
+    expect(await dues(f)).toEqual(before);
+  });
+
+  test("the prefill never replaces a family, type or store already chosen", async ({ page }) => {
+    await start(page, { data: freshData() });
+    let f = await newExpense(page);
+    await f.getByLabel("Family").selectOption("shopping");
+    await f.getByRole("combobox", { name: "Store", exact: true }).fill("Fnac");
+    await f.getByLabel("Description (who, what)").fill("Tent");
+    await f.getByLabel("Description (who, what)").press("Tab");
+    await expect(f.getByRole("combobox", { name: "Store", exact: true })).toHaveValue("Fnac");
+    await expect(f.getByLabel("Amount paid (€)")).toHaveValue("");
+    await f.getByRole("button", { name: "Cancel" }).click();
+    f = await newExpense(page);
+    await f.getByLabel("Type of care").selectOption("gp");
+    await f.getByLabel("Description (who, what)").fill("Dr Petit, cardiologist");
+    await f.getByLabel("Description (who, what)").press("Tab");
+    await expect(f.getByLabel("Type of care")).toHaveValue("gp");
+    await expect(f.getByLabel("Amount paid (€)")).toHaveValue("");
+  });
+
+  test("Enter in the description fills in but does not save: the values are seen first", async ({ page }) => {
+    await start(page, { data: freshData() });
+    await allView(page);
+    const before = await page.locator(".card").count();
+    const f = await newExpense(page);
+    await f.getByLabel("Description (who, what)").fill("Tent");
+    await f.getByLabel("Description (who, what)").press("Enter");
+    await expect(f).toBeVisible();
+    await expect(f.getByLabel("Amount paid (€)")).toHaveValue("189");
+    await expect(f.getByLabel("Amount paid (€)")).toBeFocused();
+    await expect(f.getByRole("status")).toContainText("Filled in from your expense");
+    expect(await page.locator(".card").count()).toBe(before);
+    // The next Save goes through.
+    await page.waitForTimeout(700);
+    await f.getByRole("button", { name: "Save" }).click();
+    await expect(f).toBeHidden();
+    await expect(page.locator(".card")).toHaveCount(before + 1);
+  });
+
+  test("restoring a backup on a new device is not 'never backed up'; later changes are", async ({ page }, info) => {
+    const sixtyDaysAgo = Date.now() - 60 * 86_400_000;
+    const file = info.outputPath("old-backup.json");
+    const { writeFile } = await import("node:fs/promises");
+    await writeFile(file, JSON.stringify({
+      version: 3, app: "refund-tracker", exportedAt: new Date(sixtyDaysAgo).toISOString(), deleted: {},
+      claims: historyData.claims.map((c) => ({ ...c, mod: sixtyDaysAgo - 86_400_000, log: [{ t: sixtyDaysAgo - 86_400_000, text: "created" }] })),
+    }));
+    await start(page);
+    await openMenu(page);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Import a backup" }).click()]);
+    await chooser.setFiles(file);
+    await page.getByRole("dialog").getByRole("button", { name: "Import" }).click();
+    await expect(page.locator(".toast")).toContainText("Backup imported");
+    await expect(banner(page)).toHaveCount(0);
+    await openMenu(page);
+    await expect(page.locator("#last-backup")).toContainText("Last full backup:");
+    await page.keyboard.press("Escape");
+    // A change made after the restore is not in that backup: the reminder says so.
+    await allView(page);
+    const card = page.locator("article", { hasText: "Dr Petit" });
+    await card.getByRole("button", { name: "Add note" }).click();
+    await page.getByRole("dialog").getByLabel("Note").fill("After the restore");
+    await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+    await expect(banner(page)).toContainText("Your last backup is 60 days old");
+  });
+
+  test("a backup date from the future is ignored", async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate(() => localStorage.setItem("refund-tracker-backup", JSON.stringify({ lastBackupAt: Date.now() + 400 * 86_400_000 })));
+    await start(page, { data: historyData }).catch(() => undefined);
+    await page.evaluate(() => localStorage.setItem("refund-tracker-backup", JSON.stringify({ lastBackupAt: Date.now() + 400 * 86_400_000 })));
+    await page.reload();
+    await expect(banner(page)).toContainText("You have not exported a backup yet");
+    await openMenu(page);
+    await expect(page.locator("#last-backup")).toHaveText("No full backup exported yet.");
   });
 });

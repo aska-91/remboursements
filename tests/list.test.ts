@@ -54,7 +54,10 @@ describe("suggestions from earlier expenses", () => {
   ];
   it("labels: most recent first, one per description, none empty", () => {
     // The spelling of the most recent expense is the one suggested.
-    expect(labelChoices(cs)).toEqual(["Pharmacy", "dr martin, Consultation"]);
+    expect(labelChoices(cs)).toEqual(["dr martin, Consultation", "Pharmacy"]);
+  });
+  it("cancelled expenses are not suggested", () => {
+    expect(labelChoices([claim({ label: "Gone", cancelled: true }), claim({ label: "Kept" })])).toEqual(["Kept"]);
   });
   it("the latest expense with a description, ignoring case, accents and cancelled ones", () => {
     expect(latestByLabel(cs, "DR MARTIN, consultation")?.id).toBe("b");
