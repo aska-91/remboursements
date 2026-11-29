@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCsv } from "../src/export/csv";
-import { buildBackup, isDemoBackup, parseBackup } from "../src/export/json";
+import { backupExportedAt, buildBackup, isDemoBackup, parseBackup } from "../src/export/json";
 import { importBackup } from "../src/domain/data";
 import type { Doc } from "../src/domain/types";
 import { claim, item, NOW, TODAY } from "./fixtures";
@@ -84,5 +84,12 @@ describe("backups made in the demo", () => {
   });
   it("garbage, prototype backups and other JSON are not demo backups", () => {
     for (const t of ["", "not json", "null", "[]", '{"demo":"yes"}', '{"v":2,"claims":[]}']) expect(isDemoBackup(t), t).toBe(false);
+  });
+});
+
+describe("when a backup file was exported", () => {
+  it("reads the export date; prototype files, bad dates and garbage have none", () => {
+    expect(backupExportedAt(buildBackup({ version: 3, claims: [], deleted: {} }, NOW))).toBe(NOW);
+    for (const t of ["", "x", "null", '{"v":2,"claims":[]}', '{"exportedAt":"not a date"}', '{"exportedAt":5}']) expect(backupExportedAt(t), t).toBeNull();
   });
 });

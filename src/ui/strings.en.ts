@@ -136,6 +136,7 @@ export const en = {
     markSent: "Mark as sent",
     addNote: "Add note",
     edit: "Edit",
+    duplicate: "Duplicate",
     archive: "Archive",
     unarchive: "Restore",
     deleteForever: "Delete permanently",
@@ -340,6 +341,9 @@ export const en = {
   // ---------- expense form ----------
   form: {
     newTitle: "New expense",
+    copyTitle: "New expense (copy)",
+    copiedFrom: (label: string, date: string) => `Based on “${label}” of ${formatDate(date)}: check the date and the amounts.`,
+    prefilled: (label: string, date: string) => `Filled in from your expense “${label}” of ${formatDate(date)}. Check the amounts.`,
     editTitle: "Edit expense",
     date: "Expense date",
     family: "Family",
@@ -394,6 +398,13 @@ export const en = {
     seeSample: "See the app with sample data",
     unavailable: "The demo needs a browser that allows session storage. It cannot start here.",
     titlePrefix: "Demo",
+  },
+  reminder: {
+    never: (days: number) => `You have not exported a backup yet, and your data is already ${plural(days, "day")} old. It only lives on this device: a backup protects it.`,
+    old: (days: number) => `Your last backup is ${plural(days, "day")} old and you have made changes since. Export a new one to keep them safe.`,
+    exportNow: "Export a backup now",
+    later: "Remind me in a week",
+    lastBackup: (date: string | null) => (date ? `Last full backup: ${date}` : "No full backup exported yet."),
   },
   erase: {
     menu: "Erase all my data…",

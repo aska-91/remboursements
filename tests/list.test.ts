@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { listClaims, matchesFilter, matchesSearch } from "../src/domain/list";
+import { labelChoices, latestByLabel, listClaims, matchesFilter, matchesSearch } from "../src/domain/list";
 import { claim, item, shop, TODAY } from "./fixtures";
 
 const done = claim({ id: "done", date: "2026-05-01", items: [item({ received: 1000 })] });
@@ -41,5 +41,28 @@ describe("sorting", () => {
   it("category filter", () => {
     const r = listClaims([done, toReturn], { filter: "all", search: "", category: "item_return" }, TODAY);
     expect(r.map((c) => c.id)).toEqual(["ret"]);
+  });
+});
+
+describe("suggestions from earlier expenses", () => {
+  const cs = [
+    claim({ id: "a", label: "Dr Martin, consultation", date: "2026-01-10", amount: 3000 }),
+    claim({ id: "b", label: "dr martin, Consultation ", date: "2026-05-02", amount: 3200 }),
+    claim({ id: "c", label: "Pharmacy", date: "2026-03-01" }),
+    claim({ id: "d", label: "Pharmacy", date: "2026-07-01", cancelled: true }),
+    claim({ id: "e", label: "  ", date: "2026-08-01" }),
+  ];
+  it("labels: most recent first, one per description, none empty", () => {
+    // The spelling of the most recent expense is the one suggested.
+    expect(labelChoices(cs)).toEqual(["dr martin, Consultation", "Pharmacy"]);
+  });
+  it("cancelled expenses are not suggested", () => {
+    expect(labelChoices([claim({ label: "Gone", cancelled: true }), claim({ label: "Kept" })])).toEqual(["Kept"]);
+  });
+  it("the latest expense with a description, ignoring case, accents and cancelled ones", () => {
+    expect(latestByLabel(cs, "DR MARTIN, consultation")?.id).toBe("b");
+    expect(latestByLabel(cs, "pharmacy")?.id).toBe("c");
+    expect(latestByLabel(cs, "unknown")).toBeUndefined();
+    expect(latestByLabel(cs, "  ")).toBeUndefined();
   });
 });

@@ -59,6 +59,19 @@ export function defaultRefundDue(returnedDate: Ymd): Ymd {
   return addDays(returnedDate, REFUND_DAYS_AFTER_RETURN);
 }
 
+/**
+ * A new expense modelled on an existing one (a copy, or a recurring visit): same type,
+ * store, amount and refund lines, but a new date and nothing received, sent or returned yet.
+ */
+export function copyInput(c: Claim, date: Ymd): ClaimInput {
+  return {
+    date, label: c.label, category: c.category, store: c.store, subcategory: c.subcategory, amount: c.amount,
+    ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", refundMode: c.refundMode,
+    needsRequest: c.needsRequest, claimBy: c.needsRequest ? defaultClaimBy(date) : "", sentDate: "",
+    items: c.items.map((i) => ({ id: newId(), source: i.source, expected: i.expected, due: defaultDue(i.source, date, c.category) })),
+  };
+}
+
 export interface ClaimInput {
   date: Ymd;
   label: string;

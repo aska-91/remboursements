@@ -1,8 +1,9 @@
-import { useState } from "preact/hooks";
+import { useMemo, useRef, useState } from "preact/hooks";
 import type { Category, Claim, Group, RefundMode, Source, Ymd } from "../../domain/types";
 import { DEFAULT_DELAY_DAYS, GROUPS, HEALTH_CATEGORIES, REFUND_MODES, SHOP_CATEGORY, SOURCES, groupOf } from "../../domain/types";
 import { storeChoices, subcategoryChoices } from "../../domain/report";
-import { blankItem, defaultClaimBy, defaultDue, defaultItems, isLocked, newId, type ClaimInput } from "../../domain/actions";
+import { blankItem, copyInput, defaultClaimBy, defaultDue, defaultItems, isLocked, newId, type ClaimInput } from "../../domain/actions";
+import { labelChoices, latestByLabel } from "../../domain/list";
 import { addDays } from "../../domain/dates";
 import { toCents, toEuros } from "../../domain/money";
 import { Dialog } from "../components/Dialog";
@@ -34,6 +35,8 @@ function rowsFor(category: Category, date: Ymd, amount: string): Row[] {
 interface Props {
   /** Expense to edit, or undefined for a new one. */
   claim?: Claim;
+  /** A new expense modelled on this one (Duplicate). */
+  copyOf?: Claim;
   /** All expenses, to suggest stores and sub-categories already used. */
   claims: Claim[];
   today: Ymd;
@@ -41,32 +44,46 @@ interface Props {
   onClose: () => void;
 }
 
-export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
+export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Props) {
   const editing = !!claim;
-  const [date, setDate] = useState(claim?.date ?? today);
-  const [category, setCategory] = useState<Category>(claim?.category ?? HEALTH_CATEGORIES[0]);
-  const [store, setStore] = useState(claim?.store ?? "");
-  const [subcategory, setSubcategory] = useState(claim?.subcategory ?? "");
-  const [label, setLabel] = useState(claim?.label ?? "");
-  const [amount, setAmount] = useState(claim ? eurosText(claim.amount) : "");
+  // A copy starts from the model's values, with today's date and nothing received.
+  const init = useMemo(() => (copyOf ? copyInput(copyOf, today) : undefined), [copyOf, today]);
+  const [date, setDate] = useState(claim?.date ?? init?.date ?? today);
+  const [category, setCategory] = useState<Category>(claim?.category ?? init?.category ?? HEALTH_CATEGORIES[0]);
+  const [store, setStore] = useState(claim?.store ?? init?.store ?? "");
+  const [subcategory, setSubcategory] = useState(claim?.subcategory ?? init?.subcategory ?? "");
+  const [label, setLabel] = useState(claim?.label ?? init?.label ?? "");
+  const [amount, setAmount] = useState(claim ? eurosText(claim.amount) : init ? eurosText(init.amount) : "");
   const [ref, setRef] = useState(claim?.ref ?? "");
   const [notes, setNotes] = useState(claim?.notes ?? "");
   const [returnBy, setReturnBy] = useState(claim?.returnBy ?? "");
   const [returnedDate, setReturnedDate] = useState(claim?.returnedDate ?? "");
   const [tracking, setTracking] = useState(claim?.tracking ?? "");
-  const [refundMode, setRefundMode] = useState<RefundMode>(claim?.refundMode ?? REFUND_MODES[0]);
-  const [needsRequest, setNeedsRequest] = useState(claim?.needsRequest ?? false);
-  const [claimBy, setClaimBy] = useState(claim?.claimBy ?? "");
+  const [refundMode, setRefundMode] = useState<RefundMode>(claim?.refundMode ?? init?.refundMode ?? REFUND_MODES[0]);
+  const [needsRequest, setNeedsRequest] = useState(claim?.needsRequest ?? init?.needsRequest ?? false);
+  const [claimBy, setClaimBy] = useState(claim?.claimBy ?? init?.claimBy ?? "");
+  /** The user set the claim deadline himself: stop recomputing it from the expense date. */
+  const [claimByTouched, setClaimByTouched] = useState(!!claim);
+  /** The user chose a family, type, store, sub-category, refund mode or claim option: the prefill must respect it. */
+  const [classTouched, setClassTouched] = useState(false);
+  const amountInput = useRef<HTMLInputElement>(null);
+  /** When the fields were last filled in from an earlier expense (see `submit`). */
+  const prefilledAt = useRef(0);
   const [sentDate, setSentDate] = useState(claim?.sentDate ?? "");
   const [rows, setRows] = useState<Row[]>(() =>
     claim
       ? claim.items.map((i) => ({
           id: i.id, source: i.source, expected: eurosText(i.expected), due: i.due, dueTouched: true, hasReceipt: i.received != null, locked: isLocked(i),
         }))
-      : rowsFor(HEALTH_CATEGORIES[0], today, ""),
+      : init
+        ? init.items.map((i) => ({ id: i.id, source: i.source, expected: eurosText(i.expected), due: i.due, dueTouched: false, hasReceipt: false, locked: false }))
+        : rowsFor(HEALTH_CATEGORIES[0], today, ""),
   );
+  /** Set when the fields were filled in from an earlier expense with the same description. */
+  const [prefilledFrom, setPrefilledFrom] = useState<Claim | null>(null);
   const shop = category === SHOP_CATEGORY;
   const group = groupOf(category);
+  const labelSuggestions = useMemo(() => (editing || copyOf ? [] : labelChoices(claims)), [claims, editing, copyOf]);
   const storeSuggestions = storeChoices(claims).filter((c) => c.key);
   const subSuggestions = subcategoryChoices(claims, ["shopping", "other"]).filter((c) => c.key);
 
@@ -74,10 +91,19 @@ export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
   const setRow = (id: string, patch: Partial<Row>) => setRows(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
   const changeGroup = (g: Group) => {
+    setClassTouched(true);
     // Health keeps its type when already health; shopping and other have a single category.
     changeCategory(g === "shopping" ? SHOP_CATEGORY : g === "other" ? "other" : group === "health" ? category : HEALTH_CATEGORIES[0]);
   };
+  /** The expected dates and the claim deadline follow the expense date, unless set by hand. */
+  const changeDate = (v: string) => {
+    setDate(v);
+    if (!v) return;
+    if (!shop) setRows(rows.map((r) => (!r.dueTouched && !r.hasReceipt ? { ...r, due: defaultDue(r.source, v, category) } : r)));
+    if (needsRequest && !claimByTouched) setClaimBy(defaultClaimBy(v));
+  };
   const changeCategory = (c: Category) => {
+    setClassTouched(true);
     setCategory(c);
     // New expense: pre-fill the lines that fit the category. Editing keeps the user's lines.
     if (!editing) setRows(rowsFor(c, date, amount));
@@ -88,6 +114,7 @@ export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
     if (shop && !editing && rows.length === 1) setRows([{ ...rows[0]!, expected: v }]);
   };
   const changeNeedsRequest = (checked: boolean) => {
+    setClassTouched(true);
     setNeedsRequest(checked);
     if (checked && !claimBy) setClaimBy(defaultClaimBy(date || today));
   };
@@ -101,8 +128,38 @@ export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
   };
 
   const [error, setError] = useState("");
+  /**
+   * Leaving the description field with the exact description of an earlier expense fills in the
+   * rest from it (type, store, amount, refund lines), as long as nothing has been entered yet.
+   */
+  const prefillFromLabel = () => {
+    if (editing || copyOf) return;
+    // Only when the form is still as it was opened: never replace a family, type, store or amount already chosen.
+    const nothingEntered = !amount && rows.every((r) => !r.expected) && !classTouched;
+    const found = latestByLabel(claims, label);
+    if (!found || !nothingEntered) return;
+    const c = copyInput(found, date || today);
+    setCategory(c.category);
+    setStore(c.store);
+    setSubcategory(c.subcategory);
+    setAmount(eurosText(c.amount));
+    setRefundMode(c.refundMode);
+    setNeedsRequest(c.needsRequest);
+    setClaimBy(c.claimBy);
+    setRows(c.items.map((i) => ({ id: i.id, source: i.source, expected: eurosText(i.expected), due: i.due, dueTouched: false, hasReceipt: false, locked: false })));
+    setPrefilledFrom(found);
+    prefilledAt.current = Date.now();
+  };
+
   const submit = (e: Event) => {
     e.preventDefault();
+    // Enter in the description fills the form in and submits it in the same breath: stop there,
+    // so that the values are seen before anything is saved (a second Save goes through).
+    if (Date.now() - prefilledAt.current < 600) {
+      prefilledAt.current = 0;
+      amountInput.current?.focus();
+      return;
+    }
     // Whitespace-only text passes the browser's "required" check: refuse it here, with a message.
     if (!label.trim()) return setError(strings.form.labelRequired);
     if (shop && !store.trim()) return setError(strings.form.storeRequired);
@@ -120,10 +177,11 @@ export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
   };
 
   return (
-    <Dialog title={editing ? strings.form.editTitle : strings.form.newTitle} size="wide" onClose={onClose}>
+    <Dialog title={editing ? strings.form.editTitle : copyOf ? strings.form.copyTitle : strings.form.newTitle} size="wide" onClose={onClose}>
       <form class="stack" onSubmit={submit}>
+        {copyOf && <p class="hint" role="status">{strings.form.copiedFrom(copyOf.label, copyOf.date)}</p>}
         <div class="grid2">
-          <label class="f">{strings.form.date}<input type="date" required value={date} onInput={val(setDate)} /></label>
+          <label class="f">{strings.form.date}<input type="date" required value={date} onInput={val(changeDate)} /></label>
           <label class="f">
             {strings.form.family}
             <select value={group} onChange={val((v) => changeGroup(v as Group))}>
@@ -143,7 +201,7 @@ export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
           <div class="f-group">
             <label class="f">
               {strings.form.store}
-              <input type="text" required maxLength={60} list="store-suggestions" placeholder={strings.form.storePlaceholder} autoComplete="off" aria-describedby="store-hint" value={store} onInput={val(setStore)} />
+              <input type="text" required maxLength={60} list="store-suggestions" placeholder={strings.form.storePlaceholder} autoComplete="off" aria-describedby="store-hint" value={store} onInput={val((v) => { setClassTouched(true); setStore(v); })} />
             </label>
             <p class="hint" id="store-hint">{strings.form.storeHint}</p>
           </div>
@@ -151,17 +209,20 @@ export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
         {group !== "health" && (
           <label class="f">
             {strings.form.subcategory}
-            <input type="text" maxLength={60} list="subcategory-suggestions" placeholder={strings.form.subcategoryPlaceholder} autoComplete="off" value={subcategory} onInput={val(setSubcategory)} />
+            <input type="text" maxLength={60} list="subcategory-suggestions" placeholder={strings.form.subcategoryPlaceholder} autoComplete="off" value={subcategory} onInput={val((v) => { setClassTouched(true); setSubcategory(v); })} />
           </label>
         )}
+        {prefilledFrom && <p class="hint" role="status">{strings.form.prefilled(prefilledFrom.label, prefilledFrom.date)}</p>}
+        <datalist id="label-suggestions">{labelSuggestions.map((l) => <option key={l} value={l} />)}</datalist>
         <datalist id="store-suggestions">{storeSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <datalist id="subcategory-suggestions">{subSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <label class="f">
           {strings.form.label}
-          <input type="text" required maxLength={120} placeholder={strings.form.labelPlaceholder} data-autofocus value={label} onInput={val(setLabel)} />
+          <input type="text" required maxLength={120} list={editing || copyOf ? undefined : "label-suggestions"} placeholder={strings.form.labelPlaceholder} data-autofocus value={label} autoComplete="off"
+            onInput={val(setLabel)} onChange={prefillFromLabel} />
         </label>
         <div class="grid2">
-          <label class="f">{strings.form.amount}<input type="number" step="0.01" min="0" required inputMode="decimal" value={amount} onInput={val(changeAmount)} /></label>
+          <label class="f">{strings.form.amount}<input type="number" step="0.01" min="0" required inputMode="decimal" ref={amountInput} value={amount} onInput={val(changeAmount)} /></label>
           <label class="f">{strings.form.ref}<input type="text" maxLength={60} value={ref} onInput={val(setRef)} /></label>
         </div>
 
@@ -172,7 +233,7 @@ export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
               <label class="f">{strings.form.returnBy}<input type="date" value={returnBy} onInput={val(setReturnBy)} /></label>
               <label class="f">
                 {strings.form.refundMode}
-                <select value={refundMode} onChange={val((v) => setRefundMode(v as RefundMode))}>
+                <select value={refundMode} onChange={val((v) => { setClassTouched(true); setRefundMode(v as RefundMode); })}>
                   {REFUND_MODES.map((m) => <option key={m} value={m}>{strings.refundModeOptions[m]}</option>)}
                 </select>
               </label>
@@ -190,7 +251,7 @@ export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
             {needsRequest && (
               <>
                 <div class="grid2">
-                  <label class="f">{strings.form.claimBy}<input type="date" value={claimBy} onInput={val(setClaimBy)} /></label>
+                  <label class="f">{strings.form.claimBy}<input type="date" value={claimBy} onInput={val((v) => { setClaimBy(v); setClaimByTouched(true); })} /></label>
                   <label class="f">{strings.form.sentDate}<input type="date" value={sentDate} onInput={val(setSentDate)} /></label>
                 </div>
                 <p class="hint">{strings.form.requestHint}</p>

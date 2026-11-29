@@ -286,3 +286,6 @@ tbody th { font-weight: 600; }
 .banner.demo { background: var(--wait-bg); color: var(--wait); font-weight: 500; border: 2px dashed var(--wait); }
 html[data-demo] body { border-top: 6px solid var(--wait); }
 .menu-pop button.danger { color: var(--late); }
+
+/* ---------- backup reminder ---------- */
+.banner .row { gap: 8px; }

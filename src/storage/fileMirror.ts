@@ -42,6 +42,7 @@ export class FileMirror {
   private pending: Doc | undefined;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private writing: Promise<void> = Promise.resolve();
+  private ready = false;
 
   constructor(
     private store: HandleStore,
@@ -52,6 +53,11 @@ export class FileMirror {
 
   get status(): MirrorStatus {
     return this.current;
+  }
+
+  /** False until `init` has found out whether a file is linked (the status is "off" until then). */
+  get initialized(): boolean {
+    return this.ready;
   }
 
   subscribe(cb: (s: MirrorStatus) => void): () => void {
@@ -66,14 +72,19 @@ export class FileMirror {
 
   /** On startup: picks up the remembered file, then brings it up to date with `doc`. */
   async init(doc: Doc): Promise<void> {
-    this.handle = await this.store.get();
-    if (!this.handle) return this.set({ state: "off" });
-    if (await hasPermission(this.handle)) {
-      this.set({ state: "active", fileName: this.handle.name });
-      await this.writeNow(doc);
-    } else {
-      this.pending = doc;
-      this.set({ state: "paused", fileName: this.handle.name });
+    try {
+      this.handle = await this.store.get();
+      if (!this.handle) return this.set({ state: "off" });
+      if (await hasPermission(this.handle)) {
+        this.set({ state: "active", fileName: this.handle.name });
+        await this.writeNow(doc);
+      } else {
+        this.pending = doc;
+        this.set({ state: "paused", fileName: this.handle.name });
+      }
+    } finally {
+      this.ready = true;
+      this.set({ ...this.current }); // tell the listeners: the real status is known now
     }
   }
 

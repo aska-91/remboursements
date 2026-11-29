@@ -10,6 +10,17 @@ export function buildBackup(doc: Doc, now: number, demo = false): string {
   );
 }
 
+/** When a backup file was exported (milliseconds), or null (prototype files have no such date, nor does garbage). */
+export function backupExportedAt(text: string): number | null {
+  try {
+    const raw = JSON.parse(text.replace(/^\uFEFF/, "")) as { exportedAt?: unknown } | null;
+    const t = typeof raw?.exportedAt === "string" ? Date.parse(raw.exportedAt) : NaN;
+    return Number.isFinite(t) && t > 0 ? t : null;
+  } catch {
+    return null;
+  }
+}
+
 /** True for a backup exported from the demo (sample data): it must not be mixed into real data. */
 export function isDemoBackup(text: string): boolean {
   try {
