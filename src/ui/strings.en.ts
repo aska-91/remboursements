@@ -303,7 +303,8 @@ export const en = {
     breakdown: { group: "By family", category: "By type of care", practitioner: "By practitioner", store: "By store", subcategory: "By sub-category" },
     chart: {
       title: "Month by month",
-      label: (first: string, last: string) => `Bar chart, from ${first} to ${last}. Each bar is what was paid that month, split into out-of-pocket, still to receive and refunded. The same figures are in the table that follows.`,
+      label: (first: string, last: string) => `Bar chart, from ${first} to ${last}. Each bar stacks out-of-pocket, still to receive and refunded, which together make up what was paid that month. The same figures are in the table that follows.`,
+      overpaid: "refunds exceed what was paid",
       refunded: "Refunded",
       pending: "Still to receive",
       cost: "Out-of-pocket",

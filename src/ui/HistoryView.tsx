@@ -23,12 +23,12 @@ function monthLabel(month: string): string {
 
 const slug = (s: string) => normKey(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "all";
 
-function rowName(dimension: Report["dimension"], r: BreakdownRow): string {
+function rowName(dimension: Report["dimension"], r: BreakdownRow, spellings: { store: Map<string, string>; practitioner: Map<string, string> }): string {
   switch (dimension) {
     case "group": return strings.groups[r.key as Group];
     case "category": return strings.categories[r.key as Category];
-    case "store": return r.label || strings.noStore;
-    case "practitioner": return r.label || strings.noPractitioner;
+    case "store": return spellings.store.get(r.key) || r.label || strings.noStore;
+    case "practitioner": return spellings.practitioner.get(r.key) || r.label || strings.noPractitioner;
     case "subcategory": return r.label || strings.noSubcategory;
   }
 }
@@ -72,7 +72,16 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
     ),
     [claims, group, store],
   );
-  const practitioners = useMemo(() => practitionerChoices(claims), [claims]);
+  // Only the practitioners of the chosen type of care are offered (a specialist cannot be chosen under "general practitioner").
+  const practitioners = useMemo(
+    () => practitionerChoices(group === "health" && category !== "all" ? claims.filter((c) => c.category === category) : claims),
+    [claims, group, category],
+  );
+  // One spelling per name in the filters and in the tables, taken from all the expenses, not from the period shown.
+  const spellings = useMemo(() => ({
+    store: new Map(storeChoices(claims).map((c) => [c.key, c.label])),
+    practitioner: new Map(practitionerChoices(claims).map((c) => [c.key, c.label])),
+  }), [claims]);
   const practitioner = wantedPractitioner === "all" || practitioners.some((p) => p.key === wantedPractitioner) ? wantedPractitioner : "all";
   const subcategory = wantedSub === "all" || subs.some((s) => s.key === wantedSub) ? wantedSub : "all";
 
@@ -107,7 +116,7 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
   const periodText = H.periodText(range.from, range.to);
 
   const exportCsv = () => {
-    download(H.csvFile(slug(what).slice(0, 40).replace(/-$/, ""), today), buildReportCsv(report, today), "text/csv;charset=utf-8");
+    download(H.csvFile(slug(subtitle).slice(0, 40).replace(/-$/, ""), today), buildReportCsv(report, today), "text/csv;charset=utf-8");
     toast(strings.backup.exported);
   };
   const print = () => {
@@ -220,7 +229,7 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
 
           {series.months.length >= 2 && <MonthlyChart series={series} />}
 
-          {report.breakdowns.map((b) => b.rows.length > 1 && <Breakdown key={b.dimension} breakdown={b} totals={report.totals} />)}
+          {report.breakdowns.map((b) => b.rows.length > 1 && <Breakdown key={b.dimension} breakdown={b} totals={report.totals} spellings={spellings} />)}
 
           <div class="timeline-wrap">
             <h3 class="section-title">{H.timeline}</h3>
@@ -242,7 +251,7 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
   );
 }
 
-function Breakdown({ breakdown, totals }: { breakdown: BreakdownDef; totals: Totals }) {
+function Breakdown({ breakdown, totals, spellings }: { breakdown: BreakdownDef; totals: Totals; spellings: { store: Map<string, string>; practitioner: Map<string, string> } }) {
   const H = strings.history;
   const max = Math.max(...breakdown.rows.map((b) => b.advanced), 1);
   const cells = (x: Totals) => (
@@ -266,7 +275,7 @@ function Breakdown({ breakdown, totals }: { breakdown: BreakdownDef; totals: Tot
               <tr key={b.key}>
                 <th scope="row">
                   <div class="name-cell">
-                    <span>{rowName(breakdown.dimension, b)}</span>
+                    <span>{rowName(breakdown.dimension, b, spellings)}</span>
                     <span class="bar" aria-hidden="true"><i style={{ width: `${Math.max(3, (b.advanced / max) * 100)}%` }} /></span>
                   </div>
                 </th>

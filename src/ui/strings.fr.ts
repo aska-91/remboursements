@@ -296,7 +296,8 @@ export const fr: Strings = {
     breakdown: { group: "Par famille", category: "Par type de soin", practitioner: "Par praticien", store: "Par enseigne", subcategory: "Par sous-catégorie" },
     chart: {
       title: "Mois par mois",
-      label: (first, last) => `Graphique en barres, de ${first} à ${last}. Chaque barre est ce qui a été avancé ce mois-là, réparti en reste à charge, reste à recevoir et remboursé. Les mêmes chiffres sont dans le tableau qui suit.`,
+      label: (first, last) => `Graphique en barres, de ${first} à ${last}. Chaque barre empile le reste à charge, le reste à recevoir et le remboursé, qui font ensemble ce qui a été avancé ce mois-là. Les mêmes chiffres sont dans le tableau qui suit.`,
+      overpaid: "les remboursements dépassent le montant avancé",
       refunded: "Remboursé",
       pending: "Reste à recevoir",
       cost: "Reste à charge",

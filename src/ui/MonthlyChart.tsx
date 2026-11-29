@@ -39,7 +39,10 @@ export function MonthlyChart({ series }: { series: MonthlySeries }) {
   const C = strings.history.chart;
   const months = series.months;
   const positive = (n: number) => Math.max(0, n);
-  const max = niceMax(Math.max(...months.map((m) => positive(m.advanced)), 0));
+  // The scale fits the tallest stack. A stack is normally what was paid; it is taller when more was
+  // expected or received than paid (the out-of-pocket part is then negative, shown in the tooltip).
+  const stackOf = (m: MonthlySeries["months"][number]) => positive(m.outOfPocket) + positive(m.remaining) + positive(m.received);
+  const max = niceMax(Math.max(...months.map(stackOf), 0));
   // The bars use the room there is: wide on a computer, narrow (and scrollable) with many months.
   const wrap = useRef<HTMLDivElement>(null);
   const [available, setAvailable] = useState(0);
@@ -77,6 +80,13 @@ export function MonthlyChart({ series }: { series: MonthlySeries }) {
       </ul>
       <div class="chart-scroll" tabIndex={0} role="region" aria-label={C.scroll} ref={wrap}>
         <svg class="chart" viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" aria-label={C.label(first, last)}>
+          {/* Diagonal stripes for "still to receive": the three parts differ by pattern, not only by colour. */}
+          <defs>
+            <pattern id="hatch-pending" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+              <rect width="6" height="6" class="hatch-bg" />
+              <line x1="0" y1="0" x2="0" y2="6" class="hatch-line" stroke-width="3" />
+            </pattern>
+          </defs>
           {ticks.map((t) => (
             <g key={t}>
               <line x1={LEFT - 4} x2={width - RIGHT} y1={y(t)} y2={y(t)} class="grid" />
@@ -88,17 +98,25 @@ export function MonthlyChart({ series }: { series: MonthlySeries }) {
             const pending = positive(m.remaining);
             const refunded = positive(m.received);
             const x = LEFT + k * step + (step - BAR) / 2;
-            // Stacked from the bottom: out-of-pocket, still to receive, refunded.
-            const parts: [string, number, number][] = [["cost", 0, cost], ["pending", cost, pending], ["refunded", cost + pending, refunded]];
+            // Stacked from the bottom: out-of-pocket, still to receive, refunded. Every part is at least
+            // 2 units tall and starts where the previous one ends, so small parts neither vanish nor overlap.
+            let used = 0;
+            const parts = (
+              [["cost", cost], ["pending", pending], ["refunded", refunded]] as [string, number][]
+            ).flatMap(([kind, size]) => {
+              if (size <= 0) return [];
+              const h = Math.max(2, (size / max) * PLOT_H);
+              const top = TOP + PLOT_H - used - h;
+              used += h;
+              return [{ kind, y: top, h }];
+            });
             const showYear = k === 0 || m.month.endsWith("-01");
             return (
               <g key={m.month}>
-                <title>{`${monthName(m.month, "long")}: ${C.paid} ${formatMoney(m.advanced)} · ${C.cost} ${formatMoney(m.outOfPocket)} · ${C.pending} ${formatMoney(m.remaining)} · ${C.refunded} ${formatMoney(m.received)}`}</title>
-                {parts.map(([kind, from, size]) =>
-                  size > 0 ? (
-                    <rect key={kind} class={`bar-${kind}`} x={x} width={BAR} y={y(from + size)} height={Math.max(1, y(from) - y(from + size))} rx={2} />
-                  ) : null,
-                )}
+                <title>{`${monthName(m.month, "long")}: ${C.paid} ${formatMoney(m.advanced)} · ${C.cost} ${formatMoney(m.outOfPocket)} · ${C.pending} ${formatMoney(m.remaining)} · ${C.refunded} ${formatMoney(m.received)}${m.outOfPocket < 0 ? ` (${C.overpaid})` : ""}`}</title>
+                {parts.map((p) => (
+                  <rect key={p.kind} class={`bar-${p.kind}`} x={x} width={BAR} y={p.y} height={p.h} rx={2} />
+                ))}
                 <text x={x + BAR / 2} y={TOP + PLOT_H + 16} text-anchor="middle" class="axis">{monthName(m.month, "short")}</text>
                 {showYear && <text x={x + BAR / 2} y={TOP + PLOT_H + 30} text-anchor="middle" class="axis year">{m.month.slice(0, 4)}</text>}
               </g>
@@ -107,7 +125,8 @@ export function MonthlyChart({ series }: { series: MonthlySeries }) {
         </svg>
       </div>
       {series.truncated && <p class="hint">{C.truncated(months.length)}</p>}
-      <table class="sr-only">
+      {/* In a box of its own: a bare table ignores the 1 px size of .sr-only and widened the page on phones. */}
+      <div class="sr-only"><table>
         <caption>{C.title}</caption>
         <thead>
           <tr>
@@ -122,7 +141,7 @@ export function MonthlyChart({ series }: { series: MonthlySeries }) {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></div>
     </section>
   );
 }

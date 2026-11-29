@@ -124,20 +124,20 @@ test.describe("month-by-month chart", () => {
     await expect(chart(page)).toBeVisible();
     await expect(page.locator("svg.chart")).toHaveAttribute("role", "img");
     // 9 months (Dec 2025 → Aug 2026), including the ones with no expense.
-    const months = await chart(page).locator("table.sr-only tbody tr th").allInnerTexts();
+    const months = await chart(page).locator(".sr-only table tbody tr th").allInnerTexts();
     expect(months).toEqual(["December 2025", "January 2026", "February 2026", "March 2026", "April 2026", "May 2026", "June 2026", "July 2026", "August 2026"]);
     // The list can be oldest or newest first: the chart always reads oldest to newest.
     await panel(page).getByLabel("Order").selectOption("asc");
-    expect(await chart(page).locator("table.sr-only tbody tr th").allInnerTexts()).toEqual(months);
+    expect(await chart(page).locator(".sr-only table tbody tr th").allInnerTexts()).toEqual(months);
     // Each month's paid amount is the one of its heading in the timeline.
-    for (const row of await chart(page).locator("table.sr-only tbody tr").all()) {
+    for (const row of await chart(page).locator(".sr-only table tbody tr").all()) {
       const month = (await row.locator("th").innerText()).trim();
       const paid = (await row.locator("td").first().innerText()).trim();
       if (paid === "€0.00") continue;
       await expect(page.locator(".month-head", { hasText: month })).toContainText(`paid ${paid}`);
     }
     // A bar is split into the parts that add up to what was paid: out-of-pocket, still to receive, refunded.
-    await expect(chart(page).locator("svg.chart rect").first()).toBeVisible();
+    await expect(chart(page).locator("svg.chart rect[class^=bar-]").first()).toBeVisible();
     expect(await chart(page).locator("svg.chart title").first().textContent()).toMatch(/Paid .* · Out-of-pocket .* · Still to receive .* · Refunded /);
     await expect(chart(page).locator(".legend li")).toHaveText(["Out-of-pocket", "Still to receive", "Refunded"]);
   });
@@ -150,7 +150,7 @@ test.describe("month-by-month chart", () => {
     await period(page, "2026-01-01", "2026-04-30");
     await panel(page).getByLabel("Family").selectOption("health");
     await expect(chart(page)).toBeVisible();
-    expect(await chart(page).locator("table.sr-only tbody tr").count()).toBe(4);
+    expect(await chart(page).locator(".sr-only table tbody tr").count()).toBe(4);
     await practitionerSelect(page).selectOption("dr petit");
     await expect(chart(page)).toHaveCount(0); // a single expense: a single month
   });
@@ -177,7 +177,7 @@ test.describe("month-by-month chart", () => {
     const state = await chart(page).locator(".chart-scroll").evaluate((e) => ({ overflow: e.scrollWidth > e.clientWidth, atEnd: Math.abs(e.scrollLeft + e.clientWidth - e.scrollWidth) < 2 }));
     if (state.overflow) expect(state.atEnd).toBe(true);
     // The page itself never scrolls sideways.
-    expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
   });
 
   test("long histories keep the latest 36 months and say so", async ({ page }) => {
@@ -187,8 +187,108 @@ test.describe("month-by-month chart", () => {
     });
     await start(page, { data: { version: 3, deleted: {}, claims } });
     await openHistory(page);
-    await expect(chart(page).locator("table.sr-only tbody tr")).toHaveCount(36);
+    await expect(chart(page).locator(".sr-only table tbody tr")).toHaveCount(36);
     await expect(chart(page).getByText("Showing the latest 36 months.")).toBeVisible();
     await saved(page);
+  });
+});
+
+/** Expenses with chosen amounts (cents) in the given months of 2026, as raw stored data. */
+const monthsData = (rows: { month: number; paid: number; expected: number; received?: number | null }[]) => ({
+  version: 3, deleted: {},
+  claims: rows.map((r, k) => ({
+    ...historyData.claims[0]!, id: `m${k}`, label: `Visit ${k}`, date: `2026-${String(r.month).padStart(2, "0")}-10`, amount: r.paid,
+    items: [{ id: `m${k}-i`, source: "mutuelle", expected: r.expected, due: "2026-12-01", received: r.received ?? null, receivedDate: r.received == null ? "" : "2026-12-02", writeOff: false, refused: false, refusedReason: "", lastChase: "" }],
+  })),
+});
+
+test.describe("review fixes: chart numbers, phone, print, filters", () => {
+  const chart = (page: Page) => page.locator(".chart-panel");
+  const rects = (page: Page) => page.locator("svg.chart rect[class^=bar-]").evaluateAll((rs) =>
+    rs.map((r) => ({ kind: r.getAttribute("class")!, y: Number(r.getAttribute("y")), h: Number(r.getAttribute("height")) })));
+
+  test("more expected or received than paid: the bar stays inside the chart, and the tooltip says so", async ({ page }) => {
+    await start(page, { data: monthsData([{ month: 1, paid: 1000, expected: 4000 }, { month: 2, paid: 3000, expected: 3000, received: 3000 }]) });
+    await openHistory(page);
+    const height = await page.locator("svg.chart").evaluate((e) => Number(e.getAttribute("height")));
+    for (const r of await rects(page)) {
+      expect(r.y).toBeGreaterThanOrEqual(0);
+      expect(r.y + r.h).toBeLessThanOrEqual(height);
+    }
+    const title = (await chart(page).locator("svg.chart title").first().textContent()) ?? "";
+    expect(title).toContain("Out-of-pocket -€30.00");
+    expect(title).toContain("(refunds exceed what was paid)");
+    await expect(chart(page).locator("table tbody tr").first().locator("td").nth(1)).toHaveText("-€30.00");
+  });
+
+  test("tiny and huge amounts: every part is visible and parts never overlap", async ({ page }) => {
+    await start(page, { data: monthsData([{ month: 1, paid: 100_000_000, expected: 100_000_000, received: 99_999_999 }, { month: 2, paid: 1, expected: 1, received: null }]) });
+    await openHistory(page);
+    const all = await rects(page);
+    expect(all.length).toBeGreaterThanOrEqual(3);
+    for (const r of all) expect(r.h).toBeGreaterThanOrEqual(2);
+    // Within one bar the parts follow each other without overlapping.
+    const bars = await page.locator("svg.chart g:has(> rect[class^=bar-])").evaluateAll((gs) =>
+      gs.map((g) => [...g.querySelectorAll("rect")].map((r) => [Number(r.getAttribute("y")), Number(r.getAttribute("height"))] as [number, number]).sort((a, b) => a[0] - b[0])));
+    for (const parts of bars) for (let k = 1; k < parts.length; k++) expect(parts[k - 1]![0] + parts[k - 1]![1]).toBeLessThanOrEqual(parts[k]![0] + 0.001);
+  });
+
+  test("the parts look different without colour: striped, outlined and solid", async ({ page }) => {
+    await start(page, { data: monthsData([{ month: 1, paid: 3000, expected: 1000, received: 1000 }, { month: 2, paid: 3000, expected: 2000 }]) });
+    await openHistory(page);
+    const style = (sel: string) => page.locator(sel).first().evaluate((e) => { const c = getComputedStyle(e); return { fill: c.fill, stroke: c.stroke, width: c.strokeWidth }; });
+    expect((await style("svg.chart .bar-pending")).fill).toContain("url(");
+    expect((await style("svg.chart .bar-refunded")).width).toBe("1.5px");
+    expect((await style("svg.chart .bar-cost")).fill).not.toContain("url(");
+    // The legend shows the same three looks.
+    expect(await page.locator(".swatch.pending").evaluate((e) => getComputedStyle(e).backgroundImage)).toContain("repeating-linear-gradient");
+  });
+
+  test("on a phone the History page never scrolls sideways, chart included", async ({ page }) => {
+    const rows = Array.from({ length: 12 }, (_, k) => ({ month: k + 1, paid: 3000 + k * 500, expected: 2000, received: k % 2 ? 2000 : null }));
+    await start(page, { data: monthsData(rows) });
+    await openHistory(page);
+    await chart(page).waitFor();
+    const wider = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+    expect(wider).toBe(false);
+  });
+
+  test("printing: a short history is not stretched, and the legend colours are forced to print", async ({ page }) => {
+    await start(page, { data: monthsData([{ month: 1, paid: 3000, expected: 2000, received: 2000 }, { month: 2, paid: 3000, expected: 2000 }]) });
+    await openHistory(page);
+    await page.emulateMedia({ media: "print" });
+    const sizes = await page.locator("svg.chart").evaluate((e) => ({ drawn: e.getBoundingClientRect().width, natural: Number(e.getAttribute("width")) }));
+    expect(Math.abs(sizes.drawn - sizes.natural)).toBeLessThan(1);
+    const adjust = await page.locator(".swatch").first().evaluate((e) => getComputedStyle(e).getPropertyValue("print-color-adjust") || getComputedStyle(e).getPropertyValue("-webkit-print-color-adjust"));
+    expect(adjust).toBe("exact");
+    await page.emulateMedia({ media: "screen" });
+  });
+
+  test("the practitioners offered follow the type of care; a practitioner who is no longer offered falls back to all", async ({ page }) => {
+    await start(page, { data: historyData });
+    await openHistory(page);
+    await panel(page).getByLabel("Family").selectOption("health");
+    const offered = async () => (await practitionerSelect(page).locator("option").allInnerTexts()).map((t) => t.trim());
+    await panel(page).getByLabel("Type of care").selectOption("specialist");
+    expect(await offered()).toEqual(["All practitioners", "Dr Leroy", "Dr Petit"]);
+    await practitionerSelect(page).selectOption("dr leroy");
+    await panel(page).getByLabel("Type of care").selectOption("gp");
+    expect(await offered()).toEqual(["All practitioners", "Dr Martin"]);
+    await expect(practitionerSelect(page)).toHaveValue("all");
+    await expect(page.locator(".tl-item")).not.toHaveCount(0); // not "no expense matches"
+  });
+
+  test("the CSV file name names the practitioner; the tables use the same spelling as the filter, whatever the period", async ({ page }) => {
+    await start(page, { data: historyData });
+    await openHistory(page);
+    await panel(page).getByLabel("Family").selectOption("health");
+    await period(page, "2026-03-01", "2026-04-30");
+    // In that period "dr martin" (blood test) is written in lower case; the filter and the table agree on "Dr Martin".
+    const names = (await page.locator(".breakdown").nth(1).locator("tbody tr th").allInnerTexts()).map((n) => n.trim());
+    expect(names).toEqual(expect.arrayContaining(["Dr Martin", "Dr Petit"]));
+    expect(await practitionerSelect(page).locator("option").allInnerTexts()).toContain("Dr Martin");
+    await practitionerSelect(page).selectOption("dr petit");
+    const [dl] = await Promise.all([page.waitForEvent("download"), panel(page).getByRole("button", { name: "Export to CSV" }).click()]);
+    expect(dl.suggestedFilename()).toMatch(/^history-health-dr-petit-\d{4}-\d{2}-\d{2}\.csv$/);
   });
 });
