@@ -1,5 +1,6 @@
 import type { Category, Claim, ClaimStatus, Ymd } from "./types";
 import { claimStatus, nextDue } from "./status";
+import { normKey } from "./report";
 
 export const LIST_FILTERS = ["in_progress", "to_chase", "done", "refused_cancelled", "archived", "all"] as const;
 export type ListFilter = (typeof LIST_FILTERS)[number];
@@ -54,4 +55,23 @@ export function listClaims(claims: Claim[], q: ListQuery, today: Ymd): Claim[] {
       (q.category === "all" || c.category === q.category) &&
       matchesSearch(c, q.search, q.categoryLabel?.(c.category)))
     .sort((a, b) => compareClaims(a, b, today));
+}
+
+/** Descriptions used before, most recent first, without duplicates (for suggestions). */
+export function labelChoices(claims: Claim[], limit = 100): string[] {
+  const seen = new Map<string, string>();
+  for (const c of [...claims].sort((a, b) => b.date.localeCompare(a.date) || b.mod - a.mod)) {
+    const key = normKey(c.label);
+    if (key && !seen.has(key)) seen.set(key, c.label.trim());
+  }
+  return [...seen.values()].slice(0, limit);
+}
+
+/** The most recent expense with this description (ignoring case and accents), to model a new one on. */
+export function latestByLabel(claims: Claim[], label: string): Claim | undefined {
+  const key = normKey(label);
+  if (!key) return undefined;
+  return claims
+    .filter((c) => !c.cancelled && normKey(c.label) === key)
+    .sort((a, b) => b.date.localeCompare(a.date) || b.mod - a.mod)[0];
 }

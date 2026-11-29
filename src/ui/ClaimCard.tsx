@@ -197,6 +197,7 @@ export function ClaimCard({ c, today, actions }: { c: Claim; today: Ymd; actions
       <div class="card-actions">
         <Btn label={a.addNote} onClick={() => actions.addNote(c)} />
         {actions.edit && <Btn label={a.edit} onClick={() => actions.edit!(c)} />}
+        {actions.duplicate && <Btn label={a.duplicate} onClick={() => actions.duplicate!(c)} />}
         {c.archived ? (
           <>
             <Btn label={a.unarchive} onClick={() => actions.unarchive(c)} />

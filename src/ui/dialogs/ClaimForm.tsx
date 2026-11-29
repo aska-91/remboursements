@@ -1,8 +1,9 @@
-import { useState } from "preact/hooks";
+import { useMemo, useState } from "preact/hooks";
 import type { Category, Claim, Group, RefundMode, Source, Ymd } from "../../domain/types";
 import { DEFAULT_DELAY_DAYS, GROUPS, HEALTH_CATEGORIES, REFUND_MODES, SHOP_CATEGORY, SOURCES, groupOf } from "../../domain/types";
 import { storeChoices, subcategoryChoices } from "../../domain/report";
-import { blankItem, defaultClaimBy, defaultDue, defaultItems, isLocked, newId, type ClaimInput } from "../../domain/actions";
+import { blankItem, copyInput, defaultClaimBy, defaultDue, defaultItems, isLocked, newId, type ClaimInput } from "../../domain/actions";
+import { labelChoices, latestByLabel } from "../../domain/list";
 import { addDays } from "../../domain/dates";
 import { toCents, toEuros } from "../../domain/money";
 import { Dialog } from "../components/Dialog";
@@ -34,6 +35,8 @@ function rowsFor(category: Category, date: Ymd, amount: string): Row[] {
 interface Props {
   /** Expense to edit, or undefined for a new one. */
   claim?: Claim;
+  /** A new expense modelled on this one (Duplicate). */
+  copyOf?: Claim;
   /** All expenses, to suggest stores and sub-categories already used. */
   claims: Claim[];
   today: Ymd;
@@ -41,32 +44,39 @@ interface Props {
   onClose: () => void;
 }
 
-export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
+export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Props) {
   const editing = !!claim;
-  const [date, setDate] = useState(claim?.date ?? today);
-  const [category, setCategory] = useState<Category>(claim?.category ?? HEALTH_CATEGORIES[0]);
-  const [store, setStore] = useState(claim?.store ?? "");
-  const [subcategory, setSubcategory] = useState(claim?.subcategory ?? "");
-  const [label, setLabel] = useState(claim?.label ?? "");
-  const [amount, setAmount] = useState(claim ? eurosText(claim.amount) : "");
+  // A copy starts from the model's values, with today's date and nothing received.
+  const init = useMemo(() => (copyOf ? copyInput(copyOf, today) : undefined), [copyOf, today]);
+  const [date, setDate] = useState(claim?.date ?? init?.date ?? today);
+  const [category, setCategory] = useState<Category>(claim?.category ?? init?.category ?? HEALTH_CATEGORIES[0]);
+  const [store, setStore] = useState(claim?.store ?? init?.store ?? "");
+  const [subcategory, setSubcategory] = useState(claim?.subcategory ?? init?.subcategory ?? "");
+  const [label, setLabel] = useState(claim?.label ?? init?.label ?? "");
+  const [amount, setAmount] = useState(claim ? eurosText(claim.amount) : init ? eurosText(init.amount) : "");
   const [ref, setRef] = useState(claim?.ref ?? "");
   const [notes, setNotes] = useState(claim?.notes ?? "");
   const [returnBy, setReturnBy] = useState(claim?.returnBy ?? "");
   const [returnedDate, setReturnedDate] = useState(claim?.returnedDate ?? "");
   const [tracking, setTracking] = useState(claim?.tracking ?? "");
-  const [refundMode, setRefundMode] = useState<RefundMode>(claim?.refundMode ?? REFUND_MODES[0]);
-  const [needsRequest, setNeedsRequest] = useState(claim?.needsRequest ?? false);
-  const [claimBy, setClaimBy] = useState(claim?.claimBy ?? "");
+  const [refundMode, setRefundMode] = useState<RefundMode>(claim?.refundMode ?? init?.refundMode ?? REFUND_MODES[0]);
+  const [needsRequest, setNeedsRequest] = useState(claim?.needsRequest ?? init?.needsRequest ?? false);
+  const [claimBy, setClaimBy] = useState(claim?.claimBy ?? init?.claimBy ?? "");
   const [sentDate, setSentDate] = useState(claim?.sentDate ?? "");
   const [rows, setRows] = useState<Row[]>(() =>
     claim
       ? claim.items.map((i) => ({
           id: i.id, source: i.source, expected: eurosText(i.expected), due: i.due, dueTouched: true, hasReceipt: i.received != null, locked: isLocked(i),
         }))
-      : rowsFor(HEALTH_CATEGORIES[0], today, ""),
+      : init
+        ? init.items.map((i) => ({ id: i.id, source: i.source, expected: eurosText(i.expected), due: i.due, dueTouched: false, hasReceipt: false, locked: false }))
+        : rowsFor(HEALTH_CATEGORIES[0], today, ""),
   );
+  /** Set when the fields were filled in from an earlier expense with the same description. */
+  const [prefilledFrom, setPrefilledFrom] = useState<Claim | null>(null);
   const shop = category === SHOP_CATEGORY;
   const group = groupOf(category);
+  const labelSuggestions = useMemo(() => (editing || copyOf ? [] : labelChoices(claims)), [claims, editing, copyOf]);
   const storeSuggestions = storeChoices(claims).filter((c) => c.key);
   const subSuggestions = subcategoryChoices(claims, ["shopping", "other"]).filter((c) => c.key);
 
@@ -101,6 +111,27 @@ export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
   };
 
   const [error, setError] = useState("");
+  /**
+   * Leaving the description field with the exact description of an earlier expense fills in the
+   * rest from it (type, store, amount, refund lines), as long as nothing has been entered yet.
+   */
+  const prefillFromLabel = () => {
+    if (editing || copyOf) return;
+    const nothingEntered = !amount && rows.every((r) => !r.expected);
+    const found = latestByLabel(claims, label);
+    if (!found || !nothingEntered) return;
+    const c = copyInput(found, date || today);
+    setCategory(c.category);
+    setStore(c.store);
+    setSubcategory(c.subcategory);
+    setAmount(eurosText(c.amount));
+    setRefundMode(c.refundMode);
+    setNeedsRequest(c.needsRequest);
+    setClaimBy(c.claimBy);
+    setRows(c.items.map((i) => ({ id: i.id, source: i.source, expected: eurosText(i.expected), due: i.due, dueTouched: false, hasReceipt: false, locked: false })));
+    setPrefilledFrom(found);
+  };
+
   const submit = (e: Event) => {
     e.preventDefault();
     // Whitespace-only text passes the browser's "required" check: refuse it here, with a message.
@@ -120,8 +151,9 @@ export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
   };
 
   return (
-    <Dialog title={editing ? strings.form.editTitle : strings.form.newTitle} size="wide" onClose={onClose}>
+    <Dialog title={editing ? strings.form.editTitle : copyOf ? strings.form.copyTitle : strings.form.newTitle} size="wide" onClose={onClose}>
       <form class="stack" onSubmit={submit}>
+        {copyOf && <p class="hint" role="status">{strings.form.copiedFrom(copyOf.label, copyOf.date)}</p>}
         <div class="grid2">
           <label class="f">{strings.form.date}<input type="date" required value={date} onInput={val(setDate)} /></label>
           <label class="f">
@@ -154,11 +186,14 @@ export function ClaimForm({ claim, claims, today, onSave, onClose }: Props) {
             <input type="text" maxLength={60} list="subcategory-suggestions" placeholder={strings.form.subcategoryPlaceholder} autoComplete="off" value={subcategory} onInput={val(setSubcategory)} />
           </label>
         )}
+        {prefilledFrom && <p class="hint" role="status">{strings.form.prefilled(prefilledFrom.label, prefilledFrom.date)}</p>}
+        <datalist id="label-suggestions">{labelSuggestions.map((l) => <option key={l} value={l} />)}</datalist>
         <datalist id="store-suggestions">{storeSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <datalist id="subcategory-suggestions">{subSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <label class="f">
           {strings.form.label}
-          <input type="text" required maxLength={120} placeholder={strings.form.labelPlaceholder} data-autofocus value={label} onInput={val(setLabel)} />
+          <input type="text" required maxLength={120} list={editing || copyOf ? undefined : "label-suggestions"} placeholder={strings.form.labelPlaceholder} data-autofocus value={label} autoComplete="off"
+            onInput={val((v) => { setLabel(v); setPrefilledFrom(null); })} onChange={prefillFromLabel} />
         </label>
         <div class="grid2">
           <label class="f">{strings.form.amount}<input type="number" step="0.01" min="0" required inputMode="decimal" value={amount} onInput={val(changeAmount)} /></label>

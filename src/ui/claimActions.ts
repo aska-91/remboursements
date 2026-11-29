@@ -10,7 +10,7 @@ export type DialogSpec =
   | { kind: "action"; cfg: ActionConfig }
   | { kind: "confirm"; cfg: ConfirmConfig }
   | { kind: "receipt"; claimId: string; itemId: string }
-  | { kind: "form"; claimId?: string };
+  | { kind: "form"; claimId?: string; copyOfId?: string };
 
 /** Everything a card (or the to-do list) can do. */
 export interface ClaimActions {
@@ -30,6 +30,7 @@ export interface ClaimActions {
   unarchive(c: Claim): void;
   deleteForever(c: Claim): void;
   edit?(c: Claim): void;
+  duplicate?(c: Claim): void;
 }
 
 export function makeClaimActions(
@@ -143,5 +144,6 @@ export function makeClaimActions(
         },
       }),
     edit: (c) => open({ kind: "form", claimId: c.id }),
+    duplicate: (c) => open({ kind: "form", copyOfId: c.id }),
   };
 }

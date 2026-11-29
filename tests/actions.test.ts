@@ -177,3 +177,24 @@ describe("archive and delete", () => {
     expect(d.deleted).toEqual({ arch: later });
   });
 });
+
+describe("modelling a new expense on an existing one", () => {
+  it("copyInput keeps type, store, amount and lines, with a new date and nothing received", () => {
+    const old = claim({
+      date: "2026-01-10", label: "Dr Martin", category: "specialist", amount: 6000, ref: "FS-9", notes: "old note", needsRequest: true,
+      claimBy: "2028-01-10", sentDate: "2026-01-12",
+      items: [item({ id: "a", source: "social_security", expected: 2500, received: 2500, receivedDate: "2026-01-20" }), item({ id: "b", source: "mutuelle", expected: 2000, refused: true, refusedReason: "x" })],
+    });
+    const c = A.copyInput(old, "2026-06-15");
+    expect(c).toMatchObject({ date: "2026-06-15", label: "Dr Martin", category: "specialist", amount: 6000, ref: "", notes: "", needsRequest: true, claimBy: "2028-06-15", sentDate: "" });
+    expect(c.items.map((i) => [i.source, i.expected, i.due])).toEqual([["social_security", 2500, "2026-06-22"], ["mutuelle", 2000, "2026-06-29"]]);
+    expect(c.items.map((i) => i.id)).not.toContain("a"); // new lines, not the old ones
+    const created = A.createClaim(c, NOW);
+    expect(created.items.every((i) => i.received == null && !i.refused)).toBe(true);
+  });
+  it("a copied return has no return date and no due date yet", () => {
+    const c = A.copyInput(shop({ store: "Zara", subcategory: "Clothes", returnBy: "2026-02-01", returnedDate: "2026-01-20", tracking: "T1", refundMode: "store_credit", amount: 4000 }), "2026-06-15");
+    expect(c).toMatchObject({ category: "item_return", store: "Zara", subcategory: "Clothes", refundMode: "store_credit", returnBy: "", returnedDate: "", tracking: "" });
+    expect(c.items.every((i) => i.due === "")).toBe(true);
+  });
+});

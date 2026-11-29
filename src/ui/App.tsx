@@ -14,6 +14,8 @@ import { ReceiptDialog } from "./dialogs/ReceiptDialog";
 import { Toast, useToast } from "./components/Toast";
 import { useAppData } from "./useAppData";
 import { useAutoSave } from "./useAutoSave";
+import { useBackupReminder } from "./useBackupReminder";
+import { exportFullBackup } from "./exportBackup";
 import { applyLang, getLang, LANGS, strings, type Lang } from "./strings";
 
 export function App() {
@@ -41,6 +43,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
   const [view, setView] = useState<"tracking" | "history">("tracking");
   const [toastMsg, toast] = useToast();
   const autosave = useAutoSave(data, opened.mirror, toast);
+  const backup = useBackupReminder(data.doc, { autosaveActive: autosave.status.state === "active", demo: !!opened.demo, today: data.today });
   const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data]);
   const close = () => setDialog(null);
 
@@ -59,7 +62,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
                 {LANGS.map((l) => <option key={l} value={l} lang={l}>{l === "en" ? "English" : "Français"}</option>)}
               </select>
             </label>
-            <BackupMenu demo={!!opened.demo} data={data} toast={toast} confirm={(cfg) => setDialog({ kind: "confirm", cfg })} autosave={autosave} />
+            <BackupMenu backup={backup} demo={!!opened.demo} data={data} toast={toast} confirm={(cfg) => setDialog({ kind: "confirm", cfg })} autosave={autosave} />
             <button type="button" class="btn primary" onClick={() => setDialog({ kind: "form" })}>{strings.newExpense}</button>
           </div>
         </header>
@@ -88,6 +91,15 @@ function Main({ opened }: { opened: OpenedStorage }) {
           <div class="banner bad" role="alert">
             <span>{strings.autosave.error(autosave.status.fileName)}</span>
             <button type="button" class="btn small" onClick={() => void autosave.choose()}>{strings.autosave.chooseAgain}</button>
+          </div>
+        )}
+        {backup.reminder && (
+          <div class="banner warn no-print" role="status">
+            <span>{backup.reminder.kind === "never" ? strings.reminder.never(backup.reminder.days) : strings.reminder.old(backup.reminder.days)}</span>
+            <span class="row">
+              <button type="button" class="btn small primary" onClick={() => { exportFullBackup(data.doc, data.today, !!opened.demo); backup.backedUp(); toast(strings.backup.exported); }}>{strings.reminder.exportNow}</button>
+              <button type="button" class="btn small" onClick={backup.snooze}>{strings.reminder.later}</button>
+            </span>
           </div>
         )}
         {data.migrated > 0 && <p class="banner" role="status">{strings.migrated(data.migrated)}</p>}
@@ -127,9 +139,10 @@ function Main({ opened }: { opened: OpenedStorage }) {
       })()}
       {dialog?.kind === "form" && (() => {
         const editing = dialog.claimId ? data.doc.claims.find((x) => x.id === dialog.claimId) : undefined;
-        if (dialog.claimId && !editing) return null;
+        const copy = dialog.copyOfId ? data.doc.claims.find((x) => x.id === dialog.copyOfId) : undefined;
+        if ((dialog.claimId && !editing) || (dialog.copyOfId && !copy)) return null;
         return (
-          <ClaimForm claim={editing} claims={data.doc.claims} today={data.today} onClose={close}
+          <ClaimForm claim={editing} copyOf={copy} claims={data.doc.claims} today={data.today} onClose={close}
             onSave={(input) => {
               if (editing) {
                 data.updateClaim(editing.id, (x, now) => A.editClaim(x, input, now));

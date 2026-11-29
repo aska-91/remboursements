@@ -1,6 +1,9 @@
 import { useEffect, useRef } from "preact/hooks";
 import { buildCsv } from "../export/csv";
-import { buildBackup, isDemoBackup, parseBackup } from "../export/json";
+import { isDemoBackup, parseBackup } from "../export/json";
+import { exportFullBackup } from "./exportBackup";
+import type { BackupReminder } from "./useBackupReminder";
+import { formatDate, toYmd } from "../domain/dates";
 import { importBackup } from "../domain/data";
 import type { AppData } from "./useAppData";
 import type { ConfirmConfig } from "./dialogs/ConfirmDialog";
@@ -15,10 +18,11 @@ interface Props {
   toast: (msg: string) => void;
   confirm: (cfg: ConfirmConfig) => void;
   autosave: AutoSave;
+  backup: BackupReminder;
   demo: boolean;
 }
 
-export function BackupMenu({ data, toast, confirm, autosave, demo }: Props) {
+export function BackupMenu({ data, toast, confirm, autosave, backup, demo }: Props) {
   const menu = useRef<HTMLDetailsElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const close = () => { if (menu.current) menu.current.open = false; };
@@ -46,6 +50,7 @@ export function BackupMenu({ data, toast, confirm, autosave, demo }: Props) {
       danger: true,
       onOk: () => {
         // Stop the automatic copy first, so that the file keeps the last data instead of being emptied too.
+        backup.forget();
         void (file ? autosave.stop() : Promise.resolve()).then(() => data.erase());
       },
     });
@@ -58,7 +63,8 @@ export function BackupMenu({ data, toast, confirm, autosave, demo }: Props) {
   };
   const exportJson = () => {
     close();
-    download(strings.backup.jsonFile(data.today), buildBackup(data.doc, Date.now(), demo), "application/json");
+    exportFullBackup(data.doc, data.today, demo);
+    backup.backedUp();
     toast(strings.backup.exported);
   };
   const onFile = async () => {
@@ -99,6 +105,7 @@ export function BackupMenu({ data, toast, confirm, autosave, demo }: Props) {
         <button type="button" onClick={exportJson}>{strings.backup.exportJson}</button>
         <button type="button" onClick={() => { close(); file.current?.click(); }}>{strings.backup.importJson}</button>
         <p class="hint">{strings.backup.hint}</p>
+        {!demo && <p class="hint" id="last-backup">{strings.reminder.lastBackup(backup.lastBackupAt ? formatDate(toYmd(backup.lastBackupAt)) : null)}</p>}
         {demo ? (
           <div class="menu-section">
             <button type="button" onClick={() => void leaveDemo()}>{strings.demo.leave}</button>

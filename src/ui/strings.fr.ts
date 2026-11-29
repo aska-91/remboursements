@@ -132,6 +132,7 @@ export const fr: Strings = {
     markSent: "Marquer envoyée",
     addNote: "Ajouter au journal",
     edit: "Modifier",
+    duplicate: "Dupliquer",
     archive: "Archiver",
     unarchive: "Restaurer",
     deleteForever: "Supprimer définitivement",
@@ -332,6 +333,9 @@ export const fr: Strings = {
 
   form: {
     newTitle: "Nouvelle dépense",
+    copyTitle: "Nouvelle dépense (copie)",
+    copiedFrom: (label, date) => `D'après « ${label} » du ${fd(date)} : vérifiez la date et les montants.`,
+    prefilled: (label, date) => `Rempli d'après votre dépense « ${label} » du ${fd(date)}. Vérifiez les montants.`,
     editTitle: "Modifier la dépense",
     date: "Date de la dépense",
     family: "Famille",
@@ -386,6 +390,13 @@ export const fr: Strings = {
     seeSample: "Voir l'application avec des données d'exemple",
     unavailable: "La démonstration nécessite un navigateur qui autorise le stockage de session. Elle ne peut pas démarrer ici.",
     titlePrefix: "Démo",
+  },
+  reminder: {
+    never: (days) => `Vous n'avez pas encore exporté de sauvegarde, et vos données ont déjà ${plural(days, "jour", "jours")}. Elles ne vivent que sur cet appareil : une sauvegarde les protège.`,
+    old: (days) => `Votre dernière sauvegarde a ${plural(days, "jour", "jours")} et vous avez fait des modifications depuis. Exportez-en une nouvelle pour les garder en sécurité.`,
+    exportNow: "Exporter une sauvegarde maintenant",
+    later: "Me le rappeler dans une semaine",
+    lastBackup: (date) => (date ? `Dernière sauvegarde complète : ${date}` : "Aucune sauvegarde complète exportée pour l'instant."),
   },
   erase: {
     menu: "Effacer toutes mes données…",
