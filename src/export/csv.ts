@@ -27,7 +27,7 @@ export function buildCsv(claims: Claim[], today: Ymd): string {
     const history = [...c.log].sort((a, b) => a.t - b.t).map((l) => `${formatDateTime(l.t)} ${l.text}`).join(" | ");
     const head = [
       cell(formatDate(c.date)), cell(c.label, true), cell(S.categories[c.category]), cell(S.groups[groupOf(c.category)]),
-      cell(c.store, true), cell(c.subcategory, true), cell(c.ref, true), num(c.amount),
+      cell(c.store, true), cell(c.practitioner, true), cell(c.subcategory, true), cell(c.ref, true), num(c.amount),
       cell(S.status[claimStatus(c, today)]), c.archived ? S.csv.yes : S.csv.no,
     ];
     const tail = [

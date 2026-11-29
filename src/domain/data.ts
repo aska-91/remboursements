@@ -67,6 +67,7 @@ export function normalizeClaim(raw: unknown, legacy: boolean, fallbackDate: stri
     label: str(r.label),
     category: pick(legacy ? r.cat : r.category, CATEGORIES, LEGACY_CATEGORIES, "other"),
     store: str(r.store).trim(),
+    practitioner: str(r.practitioner).trim(),
     subcategory: str(r.subcategory).trim(),
     amount: amount(r.amount, legacy),
     ref: str(r.ref),

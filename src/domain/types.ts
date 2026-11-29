@@ -57,6 +57,8 @@ export interface Claim {
   category: Category;
   /** Shopping only: the store (free text, grouped case- and accent-insensitively). */
   store: string;
+  /** Health only: the practitioner (doctor, dentist…), free text, grouped case- and accent-insensitively. Optional. */
+  practitioner: string;
   /** Optional free sub-category, for shopping and other (e.g. "clothes"). */
   subcategory: string;
   amount: Cents;

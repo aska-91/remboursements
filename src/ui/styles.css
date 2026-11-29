@@ -254,6 +254,23 @@ tbody th { font-weight: 600; }
 
 .print-only { display: none; }
 
+/* ---------- month-by-month chart ---------- */
+.legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.swatch { width: 14px; height: 14px; border-radius: 3px; display: inline-block; }
+.swatch.cost { background: var(--accent); }
+.swatch.pending { background: var(--part); }
+.swatch.refunded { background: var(--ok); }
+.chart-scroll { overflow-x: auto; }
+svg.chart { display: block; max-width: none; }
+svg.chart .grid { stroke: var(--line); stroke-width: 1; }
+svg.chart .axis { fill: var(--muted); font-size: 11px; font-family: var(--font-body); }
+svg.chart .year { font-weight: 600; }
+svg.chart rect { stroke: var(--surface); stroke-width: 1; }
+svg.chart .bar-cost { fill: var(--accent); }
+svg.chart .bar-pending { fill: var(--part); }
+svg.chart .bar-refunded { fill: var(--ok); }
+
 /* ---------- printing (also used to save as PDF) ---------- */
 @page { margin: 14mm; }
 @media print {
@@ -273,9 +290,12 @@ tbody th { font-weight: 600; }
   .history h2 { font-size: 16pt; }
   .tile, .panel, .tl-item { box-shadow: none; }
   .tile .v { font-size: 16pt; white-space: nowrap; }
+  html[data-demo] body { border-top: 0; }
   .tile.main { background: #fff; color: #000; border: 2px solid var(--accent); }
   .tile.main .k, .tile.main .n { color: #444; opacity: 1; }
-  .tl-item, .breakdown tr { break-inside: avoid; }
+  .tl-item, .breakdown tr, .chart-panel { break-inside: avoid; }
+  .chart-scroll { overflow: visible; }
+  svg.chart { width: 100%; height: auto; }
   .month-head { break-after: avoid; }
   .tablewrap { overflow: visible; }
   a { color: inherit; }

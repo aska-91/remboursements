@@ -140,7 +140,7 @@ test.describe("history", () => {
     await openHistory(page);
     await panel(page).getByLabel("Family").selectOption("shopping");
     await period(page, "2026-01-01", "2026-12-31");
-    const rows = page.locator(".breakdown tbody tr");
+    const rows = page.locator(".breakdown").first().locator("tbody tr");
     await expect(rows.first().locator("th")).toContainText("Decathlon");
     const names = await rows.locator("th").allInnerTexts();
     expect(names.map((n) => n.trim())).toEqual(["Decathlon", "Fnac", "Zara", "Total"]);
@@ -211,9 +211,9 @@ test.describe("history", () => {
     expect(dl.suggestedFilename()).toMatch(/^history-shopping-\d{4}-\d{2}-\d{2}\.csv$/);
     const text = (await readFile(await dl.path(), "utf8")).replace(/^﻿/, "").trimEnd();
     const rows = text.split("\r\n");
-    expect(rows[0]).toBe("Date;Family;Type / Store;Sub-category;Description;Reference;Paid;Refunded;To receive;Out-of-pocket;Status");
+    expect(rows[0]).toBe("Date;Family;Type / Store;Practitioner;Sub-category;Description;Reference;Paid;Refunded;To receive;Out-of-pocket;Status");
     expect(rows).toHaveLength(1 + 5); // 5 shopping expenses in 2026
-    expect(rows[1]!.startsWith("05/08/2026;Shopping;DECATHLON;Sport;Backpack;;49,00;0,00;49,00;0,00;")).toBe(true);
+    expect(rows[1]!.startsWith("05/08/2026;Shopping;DECATHLON;;Sport;Backpack;;49,00;0,00;49,00;0,00;")).toBe(true);
   });
 
   test("print: the page asks the browser to print, and the printed page only shows the report", async ({ page }) => {

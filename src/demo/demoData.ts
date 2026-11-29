@@ -22,10 +22,10 @@ export function buildDemoDoc(today: Ymd): Doc {
 
   const input = (p: {
     date: Ymd; label: string; category: Category; amount: number; lines: Line[];
-    store?: string; subcategory?: string; ref?: string; refundMode?: RefundMode; returnBy?: Ymd;
+    store?: string; practitioner?: string; subcategory?: string; ref?: string; refundMode?: RefundMode; returnBy?: Ymd;
     needsRequest?: boolean; claimBy?: Ymd;
   }): ClaimInput => ({
-    date: p.date, label: p.label, category: p.category, store: p.store ?? "", subcategory: p.subcategory ?? "",
+    date: p.date, label: p.label, category: p.category, store: p.store ?? "", practitioner: p.practitioner ?? "", subcategory: p.subcategory ?? "",
     amount: toCents(p.amount), ref: p.ref ?? "", notes: "", returnBy: p.returnBy ?? "", returnedDate: "", tracking: "",
     refundMode: p.refundMode ?? "original_payment", needsRequest: p.needsRequest ?? false, claimBy: p.claimBy ?? "", sentDate: "",
     items: p.lines.map(([source, euros, due]) => ({ id: A.newId(), source, expected: toCents(euros), due })),
@@ -43,14 +43,14 @@ export function buildDemoDoc(today: Ymd): Doc {
   // ---------------- Health ----------------
   // 1. Fully refunded, then archived.
   claims.push(archive(receive(receive(create({
-    date: d(-75), label: L("Dr Martin, consultation", "Dr Martin, consultation"), category: "gp", amount: 30, ref: "FS-1042",
+    date: d(-75), label: L("Dr Martin, consultation", "Dr Martin, consultation"), category: "gp", amount: 30, ref: "FS-1042", practitioner: "Dr Martin",
     lines: [[SS, 20, d(-68)], [MU, 9, d(-61)]],
   }), 0, 20, d(-66)), 1, 9, d(-60)), d(-30)));
 
   // 2. Mutuelle is late; chased by phone, with a note.
   {
     let c = receive(create({
-      date: d(-35), label: L("Dr Martin, consultation", "Dr Martin, consultation"), category: "gp", amount: 30, ref: "FS-1187",
+      date: d(-35), label: L("Dr Martin, consultation", "Dr Martin, consultation"), category: "gp", amount: 30, ref: "FS-1187", practitioner: "Dr Martin",
       lines: [[SS, 20, d(-28)], [MU, 9, d(-21)]],
     }), 0, 20, d(-27));
     c = A.recordChase(c, c.items[1]!.id, d(-5), L("Phoned the mutuelle: payment in progress", "Appel à la mutuelle : paiement en cours"), "", at(d(-5), 14));
@@ -61,30 +61,30 @@ export function buildDemoDoc(today: Ymd): Doc {
   // 3. Partial: Sécurité sociale paid, Mutuelle still expected (not late).
   claims.push(receive(create({
     date: d(-6), label: L("Dr Leroy, dermatologist", "Dr Leroy, dermatologue"), category: "specialist", amount: 60,
-    lines: [[SS, 25, d(1)], [MU, 20, d(8)]],
+    practitioner: "Dr Leroy", lines: [[SS, 25, d(1)], [MU, 20, d(8)]],
   }), 0, 25, d(-1)));
 
   // 4. Short payment accepted as out-of-pocket.
   claims.push(receive(receive(create({
-    date: d(-120), label: L("Dr Petit, cardiologist", "Dr Petit, cardiologue"), category: "specialist", amount: 80,
+    date: d(-120), label: L("Dr Petit, cardiologist", "Dr Petit, cardiologue"), category: "specialist", amount: 80, practitioner: "Dr Petit",
     lines: [[SS, 30, d(-113)], [MU, 30, d(-106)]],
   }), 0, 30, d(-112)), 1, 15, d(-100), true));
 
   // 5. Refused by the mutuelle.
   {
-    const c = create({ date: d(-95), label: L("Osteopath", "Ostéopathe"), category: "specialist", amount: 60, lines: [[MU, 25, d(-88)]] });
+    const c = create({ date: d(-95), label: L("Osteopath", "Ostéopathe"), category: "specialist", amount: 60, practitioner: "Mme Bernard", lines: [[MU, 25, d(-88)]] });
     claims.push(A.refuseItem(c, c.items[0]!.id, L("Not covered by the contract", "Non couvert par le contrat"), at(d(-80))));
   }
 
   // 6. Care form still to send (deadline in 25 days).
   claims.push(create({
-    date: d(-3), label: L("Blood test", "Analyse de sang"), category: "lab_tests", amount: 42.6,
+    date: d(-3), label: L("Blood test", "Analyse de sang"), category: "lab_tests", amount: 42.6, practitioner: "Laboratoire Central",
     needsRequest: true, claimBy: d(25), lines: [[SS, 25.56, d(4)], [MU, 17.04, d(11)]],
   }));
 
   // 7. Paper claim whose deadline has passed.
   claims.push(create({
-    date: d(-100), label: L("Dental check-up (paper claim)", "Contrôle dentaire (demande papier)"), category: "dental_optical", amount: 55,
+    date: d(-100), label: L("Dental check-up (paper claim)", "Contrôle dentaire (demande papier)"), category: "dental_optical", amount: 55, practitioner: "Dr Roux",
     needsRequest: true, claimBy: d(-2), lines: [[SS, 33, d(-93)], [MU, 22, d(-86)]],
   }));
 
@@ -112,24 +112,24 @@ export function buildDemoDoc(today: Ymd): Doc {
 
   // 11. Dentist, fully refunded, archived.
   claims.push(archive(receive(receive(create({
-    date: d(-200), label: L("Dentist, filling", "Dentiste, soin"), category: "dental_optical", amount: 120,
+    date: d(-200), label: L("Dentist, filling", "Dentiste, soin"), category: "dental_optical", amount: 120, practitioner: "Dr Roux",
     lines: [[SS, 70, d(-193)], [MU, 50, d(-186)]],
   }), 0, 70, d(-190)), 1, 50, d(-184)), d(-150)));
 
   // 12. MRI scan, fully refunded.
   claims.push(receive(receive(create({
-    date: d(-150), label: L("MRI scan", "IRM"), category: "lab_tests", amount: 69,
+    date: d(-150), label: L("MRI scan", "IRM"), category: "lab_tests", amount: 69, practitioner: "Centre d'imagerie Nord",
     lines: [[SS, 48.3, d(-143)], [MU, 20.7, d(-136)]],
   }), 0, 48.3, d(-141)), 1, 20.7, d(-135)));
 
   // Previous year, for the totals by year.
   claims.push(archive(receive(receive(create({
     date: d(-420), label: L("Dr Martin, consultation", "Dr Martin, consultation"), category: "gp", amount: 30,
-    lines: [[SS, 20, d(-413)], [MU, 9, d(-406)]],
+    practitioner: "DR MARTIN", lines: [[SS, 20, d(-413)], [MU, 9, d(-406)]],
   }), 0, 20, d(-411)), 1, 9, d(-405)), d(-380)));
   claims.push(archive(receive(receive(create({
     date: d(-400), label: L("Dr Leroy, dermatologist", "Dr Leroy, dermatologue"), category: "specialist", amount: 60,
-    lines: [[SS, 25, d(-393)], [MU, 20, d(-386)]],
+    practitioner: "Dr Leroy", lines: [[SS, 25, d(-393)], [MU, 20, d(-386)]],
   }), 0, 25, d(-391)), 1, 20, d(-384)), d(-360)));
   claims.push(receive(receive(create({
     date: d(-390), label: L("Pharmacy", "Pharmacie"), category: "pharmacy", amount: 15.6,
@@ -221,7 +221,7 @@ export function buildDemoDoc(today: Ymd): Doc {
 
   // ---------------- Cancelled ----------------
   {
-    const c = create({ date: d(-14), label: L("Duplicate entry", "Saisie en double"), category: "gp", amount: 9, lines: [[SS, 6, d(-7)]] });
+    const c = create({ date: d(-14), label: L("Duplicate entry", "Saisie en double"), category: "gp", amount: 9, practitioner: "Dr Martin", lines: [[SS, 6, d(-7)]] });
     claims.push(A.cancelClaim(c, L("Entered twice", "Saisie deux fois"), at(d(-13))));
   }
 
