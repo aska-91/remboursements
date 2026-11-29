@@ -65,7 +65,7 @@ export function defaultRefundDue(returnedDate: Ymd): Ymd {
  */
 export function copyInput(c: Claim, date: Ymd): ClaimInput {
   return {
-    date, label: c.label, category: c.category, store: c.store, subcategory: c.subcategory, amount: c.amount,
+    date, label: c.label, category: c.category, store: c.store, practitioner: c.practitioner, subcategory: c.subcategory, amount: c.amount,
     ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", refundMode: c.refundMode,
     needsRequest: c.needsRequest, claimBy: c.needsRequest ? defaultClaimBy(date) : "", sentDate: "",
     items: c.items.map((i) => ({ id: newId(), source: i.source, expected: i.expected, due: defaultDue(i.source, date, c.category) })),
@@ -77,6 +77,7 @@ export interface ClaimInput {
   label: string;
   category: Category;
   store: string;
+  practitioner: string;
   subcategory: string;
   amount: Cents;
   ref: string;
@@ -108,6 +109,7 @@ function applyInput(base: Claim, input: ClaimInput): Claim {
     label: input.label.trim(),
     category: input.category,
     store: shop ? input.store.trim() : "",
+    practitioner: groupOf(input.category) === "health" ? input.practitioner.trim() : "",
     subcategory: groupOf(input.category) === "health" ? "" : input.subcategory.trim(),
     amount: input.amount,
     ref: input.ref.trim(),
@@ -132,7 +134,7 @@ function check(input: ClaimInput): void {
 export function createClaim(input: ClaimInput, now: Timestamp): Claim {
   check(input);
   const empty: Claim = {
-    id: newId(), date: input.date, label: "", category: input.category, store: "", subcategory: "", amount: 0, ref: "", notes: "",
+    id: newId(), date: input.date, label: "", category: input.category, store: "", practitioner: "", subcategory: "", amount: 0, ref: "", notes: "",
     archived: false, cancelled: false, returnBy: "", returnedDate: "", tracking: "", refundMode: "original_payment",
     needsRequest: false, claimBy: "", sentDate: "", log: [], mod: now, items: [],
   };

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "preact/hooks";
 import type { Category, Claim, Group, RefundMode, Source, Ymd } from "../../domain/types";
 import { DEFAULT_DELAY_DAYS, GROUPS, HEALTH_CATEGORIES, REFUND_MODES, SHOP_CATEGORY, SOURCES, groupOf } from "../../domain/types";
-import { storeChoices, subcategoryChoices } from "../../domain/report";
+import { practitionerChoices, storeChoices, subcategoryChoices } from "../../domain/report";
 import { blankItem, copyInput, defaultClaimBy, defaultDue, defaultItems, isLocked, newId, type ClaimInput } from "../../domain/actions";
 import { labelChoices, latestByLabel } from "../../domain/list";
 import { addDays } from "../../domain/dates";
@@ -51,6 +51,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
   const [date, setDate] = useState(claim?.date ?? init?.date ?? today);
   const [category, setCategory] = useState<Category>(claim?.category ?? init?.category ?? HEALTH_CATEGORIES[0]);
   const [store, setStore] = useState(claim?.store ?? init?.store ?? "");
+  const [practitioner, setPractitioner] = useState(claim?.practitioner ?? init?.practitioner ?? "");
   const [subcategory, setSubcategory] = useState(claim?.subcategory ?? init?.subcategory ?? "");
   const [label, setLabel] = useState(claim?.label ?? init?.label ?? "");
   const [amount, setAmount] = useState(claim ? eurosText(claim.amount) : init ? eurosText(init.amount) : "");
@@ -85,6 +86,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
   const group = groupOf(category);
   const labelSuggestions = useMemo(() => (editing || copyOf ? [] : labelChoices(claims)), [claims, editing, copyOf]);
   const storeSuggestions = storeChoices(claims).filter((c) => c.key);
+  const practitionerSuggestions = useMemo(() => practitionerChoices(claims).filter((c) => c.key), [claims]);
   const subSuggestions = subcategoryChoices(claims, ["shopping", "other"]).filter((c) => c.key);
 
   const val = (f: (v: string) => void) => (e: Event) => f((e.target as HTMLInputElement).value);
@@ -142,6 +144,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     setCategory(c.category);
     setStore(c.store);
     setSubcategory(c.subcategory);
+    setPractitioner(c.practitioner);
     setAmount(eurosText(c.amount));
     setRefundMode(c.refundMode);
     setNeedsRequest(c.needsRequest);
@@ -165,7 +168,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     if (shop && !store.trim()) return setError(strings.form.storeRequired);
     try {
       onSave({
-        date, label, category, store, subcategory, amount: toCents(amount), ref, notes, returnBy, returnedDate, tracking, refundMode,
+        date, label, category, store, practitioner, subcategory, amount: toCents(amount), ref, notes, returnBy, returnedDate, tracking, refundMode,
         needsRequest, claimBy, sentDate,
         items: rows.map((r) => ({ id: r.id, source: r.source, expected: toCents(r.expected), due: r.due })),
       });
@@ -190,12 +193,19 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
           </label>
         </div>
         {group === "health" && (
-          <label class="f">
-            {strings.form.healthType}
-            <select value={category} onChange={val((v) => changeCategory(v as Category))}>
-              {HEALTH_CATEGORIES.map((c) => <option key={c} value={c}>{strings.categories[c]}</option>)}
-            </select>
-          </label>
+          <div class="grid2">
+            <label class="f">
+              {strings.form.healthType}
+              <select value={category} onChange={val((v) => changeCategory(v as Category))}>
+                {HEALTH_CATEGORIES.map((c) => <option key={c} value={c}>{strings.categories[c]}</option>)}
+              </select>
+            </label>
+            <label class="f">
+              {strings.form.practitioner}
+              <input type="text" maxLength={60} list="practitioner-suggestions" placeholder={strings.form.practitionerPlaceholder} autoComplete="off"
+                value={practitioner} onInput={val((v) => { setClassTouched(true); setPractitioner(v); })} />
+            </label>
+          </div>
         )}
         {group === "shopping" && (
           <div class="f-group">
@@ -214,6 +224,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
         )}
         {prefilledFrom && <p class="hint" role="status">{strings.form.prefilled(prefilledFrom.label, prefilledFrom.date)}</p>}
         <datalist id="label-suggestions">{labelSuggestions.map((l) => <option key={l} value={l} />)}</datalist>
+        <datalist id="practitioner-suggestions">{practitionerSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <datalist id="store-suggestions">{storeSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <datalist id="subcategory-suggestions">{subSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <label class="f">

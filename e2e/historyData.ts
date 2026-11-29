@@ -8,8 +8,8 @@ const shop = (id: string, date: string, label: string, store: string, subcategor
   ...base, id, date, label, category: "item_return", store, subcategory, amount, returnedDate: date,
   items: [it("retailer", amount, { due: date, received, receivedDate: received == null ? "" : date })],
 });
-const care = (id: string, date: string, label: string, category: string, amount: number, ss: [number, number | null], mu: [number, number | null]) => ({
-  ...base, id, date, label, category, store: "", subcategory: "", amount,
+const care = (id: string, date: string, label: string, category: string, amount: number, ss: [number, number | null], mu: [number, number | null], practitioner = "") => ({
+  ...base, id, date, label, category, store: "", practitioner, subcategory: "", amount,
   items: [
     it("social_security", ss[0], { due: date, received: ss[1], receivedDate: ss[1] == null ? "" : date }),
     it("mutuelle", mu[0], { due: date, received: mu[1], receivedDate: mu[1] == null ? "" : date }),
@@ -19,10 +19,10 @@ const care = (id: string, date: string, label: string, category: string, amount:
 export const historyData = {
   version: 3, deleted: {},
   claims: [
-    care("h1", "2026-01-12", "Dr Martin, consultation", "gp", 3000, [2000, 2000], [900, 900]),
-    care("h2", "2026-02-03", "Dr Leroy, dermatologist", "specialist", 6000, [2500, 2500], [2000, 2000]),
-    care("h3", "2026-03-18", "Dr Petit, cardiologist", "specialist", 8000, [3000, 3000], [3000, 1500]),
-    care("h4", "2026-04-02", "Blood test", "lab_tests", 4260, [2556, 2556], [1704, 1704]),
+    care("h1", "2026-01-12", "Dr Martin, consultation", "gp", 3000, [2000, 2000], [900, 900], "Dr Martin"),
+    care("h2", "2026-02-03", "Dr Leroy, dermatologist", "specialist", 6000, [2500, 2500], [2000, 2000], "Dr Leroy"),
+    care("h3", "2026-03-18", "Dr Petit, cardiologist", "specialist", 8000, [3000, 3000], [3000, 1500], "Dr Petit"),
+    care("h4", "2026-04-02", "Blood test", "lab_tests", 4260, [2556, 2556], [1704, 1704], "dr martin"),
     shop("s1", "2026-01-20", "Running shoes", "Decathlon", "Sport", 12000, 12000),
     shop("s2", "2026-04-11", "Tent", "decathlon", "Sport", 18900, 18900),
     shop("s3", "2026-08-05", "Backpack", "DECATHLON", "Sport", 4900, null),

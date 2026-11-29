@@ -48,6 +48,19 @@ describe("demo data", () => {
     expect(doc.claims.some((c) => c.subcategory)).toBe(true);
   });
 
+  it("has practitioners on health expenses (one written two ways), none on the others", () => {
+    const health = doc.claims.filter((c) => groupOf(c.category) === "health");
+    expect(health.filter((c) => c.practitioner).length).toBeGreaterThanOrEqual(8);
+    expect(health.some((c) => !c.practitioner)).toBe(true); // pharmacy: no practitioner
+    expect(doc.claims.filter((c) => groupOf(c.category) !== "health").every((c) => c.practitioner === "")).toBe(true);
+    const martin = doc.claims.filter((c) => normKey(c.practitioner) === "dr martin");
+    expect(martin.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(martin.map((c) => c.practitioner)).size).toBe(2);
+    const byDoctor = buildReport(doc.claims, { ...ALL_FILTER, group: "health" }, TODAY).breakdowns[1]!;
+    expect(byDoctor.dimension).toBe("practitioner");
+    expect(byDoctor.rows.length).toBeGreaterThanOrEqual(5);
+  });
+
   it("gives a meaningful history: several stores and types, and totals that add up", () => {
     const shopping = buildReport(doc.claims, { ...ALL_FILTER, group: "shopping" }, TODAY);
     expect(shopping.breakdown.length).toBeGreaterThanOrEqual(4);

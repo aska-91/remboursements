@@ -3,14 +3,15 @@ import { useSessionState } from "./useSessionState";
 import type { Category, Claim, Group, Ymd } from "../domain/types";
 import { GROUPS, HEALTH_CATEGORIES } from "../domain/types";
 import {
-  ALL_FILTER, PERIOD_PRESETS, buildReport, normKey, periodRange, statusOf, storeChoices, subcategoryChoices,
-  type BreakdownRow, type PeriodPreset, type Report, type ReportFilter, type Totals,
+  ALL_FILTER, PERIOD_PRESETS, buildReport, monthlySeries, normKey, periodRange, practitionerChoices, statusOf, storeChoices, subcategoryChoices,
+  type Breakdown as BreakdownDef, type BreakdownRow, type PeriodPreset, type Report, type ReportFilter, type Totals,
 } from "../domain/report";
 import { claimReceived, claimRemaining } from "../domain/status";
 import { formatDate } from "../domain/dates";
 import { formatMoney } from "../domain/money";
 import { buildReportCsv } from "../export/reportCsv";
 import { download } from "./download";
+import { MonthlyChart } from "./MonthlyChart";
 import { kindLabel } from "./labels";
 import { getLang, strings } from "./strings";
 
@@ -22,11 +23,12 @@ function monthLabel(month: string): string {
 
 const slug = (s: string) => normKey(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "all";
 
-function rowName(dimension: Report["dimension"], r: BreakdownRow): string {
+function rowName(dimension: Report["dimension"], r: BreakdownRow, spellings: { store: Map<string, string>; practitioner: Map<string, string> }): string {
   switch (dimension) {
     case "group": return strings.groups[r.key as Group];
     case "category": return strings.categories[r.key as Category];
-    case "store": return r.label || strings.noStore;
+    case "store": return spellings.store.get(r.key) || r.label || strings.noStore;
+    case "practitioner": return spellings.practitioner.get(r.key) || r.label || strings.noPractitioner;
     case "subcategory": return r.label || strings.noSubcategory;
   }
 }
@@ -54,6 +56,7 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
   const [group, setGroup] = useSessionState<Group | "all">("history.group", "all");
   const [category, setCategory] = useSessionState<Category | "all">("history.category", "all");
   const [wantedStore, setStore] = useSessionState<string>("history.store", "all");
+  const [wantedPractitioner, setPractitioner] = useSessionState<string>("history.practitioner", "all");
   const [wantedSub, setSubcategory] = useSessionState<string>("history.subcategory", "all");
   const [preset, setPreset] = useSessionState<Preset>("history.preset", "all");
   const [custom, setCustom] = useSessionState("history.custom", { from: "", to: "" });
@@ -69,14 +72,25 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
     ),
     [claims, group, store],
   );
+  // Only the practitioners of the chosen type of care are offered (a specialist cannot be chosen under "general practitioner").
+  const practitioners = useMemo(
+    () => practitionerChoices(group === "health" && category !== "all" ? claims.filter((c) => c.category === category) : claims),
+    [claims, group, category],
+  );
+  // One spelling per name in the filters and in the tables, taken from all the expenses, not from the period shown.
+  const spellings = useMemo(() => ({
+    store: new Map(storeChoices(claims).map((c) => [c.key, c.label])),
+    practitioner: new Map(practitionerChoices(claims).map((c) => [c.key, c.label])),
+  }), [claims]);
+  const practitioner = wantedPractitioner === "all" || practitioners.some((p) => p.key === wantedPractitioner) ? wantedPractitioner : "all";
   const subcategory = wantedSub === "all" || subs.some((s) => s.key === wantedSub) ? wantedSub : "all";
 
   const range = preset === "custom" ? custom : periodRange(preset, today);
-  const filter: ReportFilter = { ...ALL_FILTER, group, category, store, subcategory, ...range };
+  const filter: ReportFilter = { ...ALL_FILTER, group, category, store, practitioner, subcategory, ...range };
   const report = useMemo(
     () => buildReport(claims, filter, today, newestFirst),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [claims, group, category, store, subcategory, range.from, range.to, today, newestFirst],
+    [claims, group, category, store, practitioner, subcategory, range.from, range.to, today, newestFirst],
   );
   const withoutStore = useMemo(
     () => claims.filter((c) => c.category === "item_return" && !c.cancelled && !c.store.trim()).length,
@@ -86,6 +100,7 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
   const changeGroup = (g: Group | "all") => {
     setGroup(g);
     setCategory("all");
+    setPractitioner("all");
     setStore("all");
     setSubcategory("all");
   };
@@ -96,11 +111,12 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
     : group === "shopping" ? (store === "all" ? strings.groups.shopping : stores.find((s) => s.key === store)?.label || strings.noStore)
     : group === "other" ? strings.groups.other
     : strings.allFamilies;
-  const subtitle = [what, subcategory !== "all" ? subs.find((s) => s.key === subcategory)?.label || strings.noSubcategory : ""].filter(Boolean).join(" · ");
+  const practitionerLabel = group === "health" && practitioner !== "all" ? practitioners.find((p) => p.key === practitioner)?.label || strings.noPractitioner : "";
+  const subtitle = [what, practitionerLabel, subcategory !== "all" ? subs.find((s) => s.key === subcategory)?.label || strings.noSubcategory : ""].filter(Boolean).join(" · ");
   const periodText = H.periodText(range.from, range.to);
 
   const exportCsv = () => {
-    download(H.csvFile(slug(what).slice(0, 40).replace(/-$/, ""), today), buildReportCsv(report, today), "text/csv;charset=utf-8");
+    download(H.csvFile(slug(subtitle).slice(0, 40).replace(/-$/, ""), today), buildReportCsv(report, today), "text/csv;charset=utf-8");
     toast(strings.backup.exported);
   };
   const print = () => {
@@ -113,7 +129,8 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
   };
 
   const t = report.totals;
-  const showBreakdown = report.breakdown.length > 1;
+  // The chart always reads oldest to newest, whatever the order chosen for the list below.
+  const series = useMemo(() => monthlySeries(report.claims, today), [report.claims, today]);
   return (
     <section class="history" aria-labelledby="history-title" data-lang={lang}>
       <div class="print-only print-head">
@@ -137,6 +154,15 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
               <select value={category} onChange={(e) => setCategory((e.target as HTMLSelectElement).value as Category | "all")}>
                 <option value="all">{H.allTypes}</option>
                 {HEALTH_CATEGORIES.map((c) => <option key={c} value={c}>{strings.categories[c]}</option>)}
+              </select>
+            </label>
+          )}
+          {group === "health" && (
+            <label class="f">
+              {H.practitioner}
+              <select value={practitioner} onChange={(e) => setPractitioner((e.target as HTMLSelectElement).value)}>
+                <option value="all">{H.allPractitioners}</option>
+                {practitioners.map((p) => <option key={p.key} value={p.key}>{p.label || strings.noPractitioner}</option>)}
               </select>
             </label>
           )}
@@ -201,7 +227,9 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
             <Tile tone="main" k={H.realCost} v={formatMoney(t.outOfPocket)} n={H.realCostSub} />
           </div>
 
-          {showBreakdown && <Breakdown report={report} />}
+          {series.months.length >= 2 && <MonthlyChart series={series} />}
+
+          {report.breakdowns.map((b) => b.rows.length > 1 && <Breakdown key={b.dimension} breakdown={b} totals={report.totals} spellings={spellings} />)}
 
           <div class="timeline-wrap">
             <h3 class="section-title">{H.timeline}</h3>
@@ -223,9 +251,9 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
   );
 }
 
-function Breakdown({ report }: { report: Report }) {
+function Breakdown({ breakdown, totals, spellings }: { breakdown: BreakdownDef; totals: Totals; spellings: { store: Map<string, string>; practitioner: Map<string, string> } }) {
   const H = strings.history;
-  const max = Math.max(...report.breakdown.map((b) => b.advanced), 1);
+  const max = Math.max(...breakdown.rows.map((b) => b.advanced), 1);
   const cells = (x: Totals) => (
     <>
       <td>{x.count}</td><td>{formatMoney(x.advanced)}</td><td>{formatMoney(x.received)}</td><td>{formatMoney(x.remaining)}</td><td>{formatMoney(x.outOfPocket)}</td>
@@ -233,8 +261,8 @@ function Breakdown({ report }: { report: Report }) {
   );
   return (
     <section class="panel breakdown">
-      <h3 class="section-title">{H.breakdown[report.dimension]}</h3>
-      <div class="tablewrap" tabIndex={0} role="region" aria-label={H.breakdown[report.dimension]}>
+      <h3 class="section-title">{H.breakdown[breakdown.dimension]}</h3>
+      <div class="tablewrap" tabIndex={0} role="region" aria-label={H.breakdown[breakdown.dimension]}>
         <table>
           <thead>
             <tr>
@@ -243,11 +271,11 @@ function Breakdown({ report }: { report: Report }) {
             </tr>
           </thead>
           <tbody>
-            {report.breakdown.map((b) => (
+            {breakdown.rows.map((b) => (
               <tr key={b.key}>
                 <th scope="row">
                   <div class="name-cell">
-                    <span>{rowName(report.dimension, b)}</span>
+                    <span>{rowName(breakdown.dimension, b, spellings)}</span>
                     <span class="bar" aria-hidden="true"><i style={{ width: `${Math.max(3, (b.advanced / max) * 100)}%` }} /></span>
                   </div>
                 </th>
@@ -255,7 +283,7 @@ function Breakdown({ report }: { report: Report }) {
               </tr>
             ))}
             <tr class="total-row">
-              <th scope="row">{H.total}</th>{cells(report.totals)}
+              <th scope="row">{H.total}</th>{cells(totals)}
             </tr>
           </tbody>
         </table>

@@ -8,7 +8,7 @@ const later = NOW + 60_000;
 
 function input(p: Partial<ClaimInput> = {}): ClaimInput {
   return {
-    date: TODAY, label: " Dr Martin ", category: "gp", store: "", subcategory: "", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "",
+    date: TODAY, label: " Dr Martin ", category: "gp", store: "", practitioner: "", subcategory: "", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "",
     tracking: "", refundMode: "original_payment", needsRequest: false, claimBy: "", sentDate: "",
     items: A.defaultItems("gp", TODAY, 3000), ...p,
   };

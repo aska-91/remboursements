@@ -9,7 +9,8 @@ import { strings } from "./strings";
 export function kindLabel(c: Claim): string {
   const g = groupOf(c.category);
   const main = g === "health" ? strings.categories[c.category] : g === "shopping" ? c.store.trim() || strings.noStore : strings.groups.other;
-  return c.subcategory.trim() ? `${main} · ${c.subcategory.trim()}` : main;
+  const extra = g === "health" ? c.practitioner.trim() : c.subcategory.trim();
+  return extra ? `${main} · ${extra}` : main;
 }
 
 /** "Type / Store" column of the history: type of care, store, or "Other". */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as A from "../src/domain/actions";
-import { buildReport, periodRange, reportClaims, storeChoices, subcategoryChoices, normKey, ALL_FILTER, type ReportFilter } from "../src/domain/report";
-import { groupOf } from "../src/domain/types";
+import { buildReport, monthlySeries, periodRange, practitionerChoices, reportClaims, storeChoices, subcategoryChoices, normKey, ALL_FILTER, type ReportFilter } from "../src/domain/report";
+import { groupOf, type Category, type Claim } from "../src/domain/types";
 import { claim, item, NOW, shop, TODAY } from "./fixtures";
 
 const f = (p: Partial<ReportFilter>): ReportFilter => ({ ...ALL_FILTER, ...p });
@@ -133,7 +133,7 @@ describe("period presets", () => {
 
 describe("store and sub-category when saving an expense", () => {
   const input = (p: Partial<A.ClaimInput>): A.ClaimInput => ({
-    date: TODAY, label: "Item", category: "item_return", store: "Zara", subcategory: "Clothes", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "",
+    date: TODAY, label: "Item", category: "item_return", store: "Zara", practitioner: "", subcategory: "Clothes", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "",
     tracking: "", refundMode: "original_payment", needsRequest: false, claimBy: "", sentDate: "", items: A.defaultItems("item_return", TODAY, 3000), ...p,
   });
   it("shopping needs a store", () => {
@@ -151,5 +151,104 @@ describe("store and sub-category when saving an expense", () => {
     const old = shop({ store: "" });
     expect(() => A.editClaim(old, input({ store: "" }), NOW)).toThrow("Store");
     expect(A.editClaim(old, input({ store: "Zara" }), NOW).store).toBe("Zara");
+  });
+});
+
+describe("practitioners", () => {
+  const care = (id: string, date: string, practitioner: string, amount = 3000, category: Category = "gp", extra: Partial<Claim> = {}) =>
+    claim({ id, date, practitioner, category, amount, items: [item({ expected: amount, received: amount })], ...extra });
+  const cs = [
+    care("m1", "2026-01-10", "Dr Martin", 3000, "gp", { mod: 1 }),
+    care("m2", "2026-03-10", "dr martin ", 3200, "gp", { mod: 2 }),
+    care("m3", "2026-05-10", "DR MARTIN", 3000, "specialist", { mod: 3 }), // the most recent spelling is the one shown
+    care("l1", "2026-02-10", "Dr Léger", 6000, "specialist"),
+    care("n1", "2026-04-10", "", 2000, "pharmacy"),
+    care("x1", "2026-06-10", "Dr Gone", 9000, "gp", { cancelled: true }),
+    shop({ id: "s1", store: "Zara" }),
+  ];
+
+  it("choices: one per practitioner (most recent spelling), 'none' last, health and not cancelled only", () => {
+    expect(practitionerChoices(cs)).toEqual([
+      { key: "dr leger", label: "Dr Léger", count: 1 },
+      { key: "dr martin", label: "DR MARTIN", count: 3 },
+      { key: "", label: "", count: 1 },
+    ]);
+  });
+  it("filter: by practitioner whatever the spelling, and 'none'; ignored outside health", () => {
+    const f = (p: string, group: ReportFilter["group"] = "health") => reportClaims(cs, { ...ALL_FILTER, group, practitioner: p }).map((c) => c.id).sort();
+    expect(f("dr martin")).toEqual(["m1", "m2", "m3"]);
+    expect(f("dr leger")).toEqual(["l1"]);
+    expect(f("")).toEqual(["n1"]);
+    expect(f("dr martin", "all")).toHaveLength(6); // only applies when the family is health
+  });
+  it("health has two breakdowns, by type of care and by practitioner, each adding up to the total", () => {
+    const r = buildReport(cs, { ...ALL_FILTER, group: "health" }, TODAY);
+    expect(r.breakdowns.map((b) => b.dimension)).toEqual(["category", "practitioner"]);
+    const byPractitioner = r.breakdowns[1]!.rows;
+    expect(byPractitioner.map((b) => [b.key, b.count, b.advanced])).toEqual([["dr martin", 3, 9200], ["dr leger", 1, 6000], ["", 1, 2000]]);
+    for (const b of r.breakdowns) expect(b.rows.reduce((s, x) => s + x.advanced, 0)).toBe(r.totals.advanced);
+    expect(r.dimension).toBe("category"); // the first one stays the main one
+  });
+  it("shopping: by store and by sub-category; other: by sub-category; all: by family", () => {
+    expect(buildReport(claims, { ...ALL_FILTER, group: "shopping" }, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["store", "subcategory"]);
+    expect(buildReport(claims, { ...ALL_FILTER, group: "other" }, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["subcategory"]);
+    expect(buildReport(claims, ALL_FILTER, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["group"]);
+  });
+  it("an expense keeps its practitioner only when it is a health expense", () => {
+    const base = { date: TODAY, label: "Visit", category: "gp" as const, store: "", practitioner: " Dr Martin ", subcategory: "", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", refundMode: "original_payment" as const, needsRequest: false, claimBy: "", sentDate: "", items: A.defaultItems("gp", TODAY, 3000) };
+    expect(A.createClaim(base, NOW).practitioner).toBe("Dr Martin");
+    expect(A.createClaim({ ...base, category: "other", items: A.defaultItems("other", TODAY, 3000) }, NOW).practitioner).toBe("");
+    expect(A.createClaim({ ...base, category: "item_return", store: "Zara", items: A.defaultItems("item_return", TODAY, 3000) }, NOW).practitioner).toBe("");
+  });
+  it("a copy keeps the practitioner", () => {
+    expect(A.copyInput(claim({ practitioner: "Dr Martin" }), TODAY).practitioner).toBe("Dr Martin");
+  });
+});
+
+describe("monthly series (the chart)", () => {
+  const at = (id: string, date: string, amount: number) => claim({ id, date, amount, items: [item({ expected: amount, received: amount })] });
+  it("oldest first, months without expenses filled in with zeros", () => {
+    const s = monthlySeries([at("a", "2026-03-10", 1000), at("b", "2026-03-20", 500), at("c", "2026-06-02", 700)], TODAY);
+    expect(s.months.map((m) => [m.month, m.count, m.advanced])).toEqual([["2026-03", 2, 1500], ["2026-04", 0, 0], ["2026-05", 0, 0], ["2026-06", 1, 700]]);
+    expect(s.truncated).toBe(false);
+  });
+  it("crosses a year end", () => {
+    const s = monthlySeries([at("a", "2025-11-30", 100), at("b", "2026-02-01", 100)], TODAY);
+    expect(s.months.map((m) => m.month)).toEqual(["2025-11", "2025-12", "2026-01", "2026-02"]);
+  });
+  it("keeps only the latest months of a long history and says so", () => {
+    const s = monthlySeries([at("a", "2020-01-15", 100), at("b", "2026-06-15", 100)], TODAY, 12);
+    expect(s.months).toHaveLength(12);
+    expect(s.months.at(-1)!.month).toBe("2026-06");
+    expect(s.months[0]!.month).toBe("2025-07");
+    expect(s.truncated).toBe(true);
+  });
+  it("the months add up to the report total; nothing gives an empty chart", () => {
+    const r = buildReport(claims, ALL_FILTER, TODAY);
+    const s = monthlySeries(r.claims, TODAY, 1000);
+    expect(s.months.reduce((t, m) => t + m.advanced, 0)).toBe(r.totals.advanced);
+    expect(s.months.reduce((t, m) => t + m.outOfPocket, 0)).toBe(r.totals.outOfPocket);
+    expect(monthlySeries([], TODAY)).toEqual({ months: [], truncated: false });
+  });
+});
+
+describe("one spelling for a name written in several ways", () => {
+  it("on a tie, a normal-looking spelling beats all capitals and all lower case", () => {
+    const spellings = ["DECATHLON", "decathlon", "Decathlon"].map((store, k) => shop({ id: `t${k}`, store, mod: 7 }));
+    for (const order of [spellings, [...spellings].reverse(), [spellings[1]!, spellings[2]!, spellings[0]!]]) {
+      expect(storeChoices(order)[0]!.label).toBe("Decathlon");
+      expect(buildReport(order, { ...ALL_FILTER, group: "shopping" }, TODAY).breakdown[0]!.label).toBe("Decathlon");
+    }
+  });
+  it("the most recently modified one; on a tie the first alphabetically, whatever the order", () => {
+    const a = claim({ id: "a", practitioner: "dr martin", mod: 5 });
+    const b = claim({ id: "b", practitioner: "Dr Martin", mod: 5 });
+    const c = claim({ id: "c", practitioner: "DR MARTIN", mod: 9 });
+    for (const order of [[a, b], [b, a]]) {
+      expect(practitionerChoices(order)[0]!.label).toBe("Dr Martin");
+      expect(buildReport(order, { ...ALL_FILTER, group: "health" }, TODAY).breakdowns[1]!.rows[0]!.label).toBe("Dr Martin");
+    }
+    expect(practitionerChoices([a, b, c])[0]!.label).toBe("DR MARTIN");
+    expect(buildReport([a, b, c], { ...ALL_FILTER, group: "health" }, TODAY).breakdowns[1]!.rows[0]!.label).toBe("DR MARTIN");
   });
 });
