@@ -1,6 +1,6 @@
 /** Textes de l'interface en français. Mêmes clés que strings.en.ts (vérifié par TypeScript). */
 import type { Strings } from "./strings.en";
-import { sourceNames } from "../domain/messages";
+import { deFr, sourceNames } from "../domain/messages";
 import { formatDate, formatDateTime } from "../domain/dates";
 import { formatMoney as m } from "../domain/money";
 
@@ -209,7 +209,7 @@ export const fr: Strings = {
     requestOverdue: (days, label) => `Délai pour réclamer dépassé de ${jours(days)} : ${label}`,
     requestSoon: (deadline, inDays, label) => `Demande à envoyer avant le ${fd(deadline)} (${inDays}) : ${label}`,
     itemLate: (source, days, amount, label) => `${source} en retard de ${jours(days)} (${m(amount)}) : ${label}`,
-    itemGap: (amount, source, label) => `Il manque ${m(amount)} de ${source} : ${label}`,
+    itemGap: (amount, source, label) => `Il manque ${m(amount)} ${deFr(source)} : ${label}`,
     showMore: (n) => `Afficher les ${n} autres`,
     showLess: "Réduire",
   },
@@ -233,6 +233,7 @@ export const fr: Strings = {
     csvFile: (date) => `remboursements-${date}.csv`,
     jsonFile: (date) => `sauvegarde-remboursements-${date}.json`,
     exported: "Fichier enregistré",
+    demoFile: "Ce fichier a été exporté depuis la démonstration (données d'exemple). Il ne peut pas être importé dans vos propres données.",
     invalidFile: "Ce fichier n'est pas une sauvegarde valide",
     confirmTitle: "Importer une sauvegarde",
     confirmMessage: (n) => `Fusionner les ${plural(n, "dépense", "dépenses")} de ce fichier avec vos données ? Rien n'est perdu : pour chaque dépense, la version la plus récente est gardée.`,
@@ -377,6 +378,24 @@ export const fr: Strings = {
   },
   newExpense: "+ Nouvelle dépense",
   addFirst: "Ajouter ma première dépense",
+  demo: {
+    banner: "Mode démonstration : ce sont des données d'exemple. Vos propres données ne sont pas touchées, et rien de ce que vous faites ici n'y est enregistré.",
+    leave: "Quitter la démonstration",
+    try: "Essayer avec des données d'exemple",
+    tryHint: "Ouvre une démonstration séparée, avec des dépenses d'exemple couvrant tous les cas. Vos propres données ne sont pas touchées.",
+    seeSample: "Voir l'application avec des données d'exemple",
+    unavailable: "La démonstration nécessite un navigateur qui autorise le stockage de session. Elle ne peut pas démarrer ici.",
+    titlePrefix: "Démo",
+  },
+  erase: {
+    menu: "Effacer toutes mes données…",
+    title: "Effacer toutes mes données",
+    message: (n) =>
+      `Effacer ${n === 1 ? "la dépense" : `les ${n} dépenses`} et tout l'historique de cet appareil ? Cette action est irréversible. Si vous voulez en garder une copie, exportez d'abord une sauvegarde complète.`,
+    messageAutosave: (file) => ` L'enregistrement automatique dans « ${file} » sera arrêté ; ce fichier n'est pas modifié et garde vos dernières données. Si vous le choisissez à nouveau plus tard, ces données reviendront.`,
+    ok: "Tout effacer",
+    nothing: "Il n'y a rien à effacer.",
+  },
 
   toast: {
     added: "Dépense ajoutée",

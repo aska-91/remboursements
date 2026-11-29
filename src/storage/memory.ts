@@ -13,6 +13,9 @@ export function memoryStorage(initial: Doc = emptyDoc()): Storage {
       stored = mergeDocs(stored, structuredClone(doc));
       return structuredClone(stored);
     },
+    async erase() {
+      stored = emptyDoc();
+    },
     onExternalChange() {
       return () => {};
     },

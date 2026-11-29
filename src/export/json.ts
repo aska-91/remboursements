@@ -2,8 +2,22 @@ import type { Doc } from "../domain/types";
 import { readDoc } from "../domain/data";
 
 /** Full backup: everything needed to restore, including deletion records. */
-export function buildBackup(doc: Doc, now: number): string {
-  return JSON.stringify({ version: 3, app: "refund-tracker", exportedAt: new Date(now).toISOString(), claims: doc.claims, deleted: doc.deleted }, null, 1);
+export function buildBackup(doc: Doc, now: number, demo = false): string {
+  return JSON.stringify(
+    { version: 3, app: "refund-tracker", ...(demo ? { demo: true } : {}), exportedAt: new Date(now).toISOString(), claims: doc.claims, deleted: doc.deleted },
+    null,
+    1,
+  );
+}
+
+/** True for a backup exported from the demo (sample data): it must not be mixed into real data. */
+export function isDemoBackup(text: string): boolean {
+  try {
+    const raw = JSON.parse(text.replace(/^\uFEFF/, "")) as { demo?: unknown } | null;
+    return !!raw && typeof raw === "object" && raw.demo === true;
+  } catch {
+    return false;
+  }
 }
 
 /** Parses a backup file (this app's or the prototype's). Throws if it is not one. */

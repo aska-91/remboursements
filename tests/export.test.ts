@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCsv } from "../src/export/csv";
-import { buildBackup, parseBackup } from "../src/export/json";
+import { buildBackup, isDemoBackup, parseBackup } from "../src/export/json";
 import { importBackup } from "../src/domain/data";
 import type { Doc } from "../src/domain/types";
 import { claim, item, NOW, TODAY } from "./fixtures";
@@ -69,5 +69,20 @@ describe("import by merge", () => {
   it("importing the same data twice changes nothing", () => {
     const r = importBackup(here, structuredClone(here));
     expect([r.added, r.updated, r.removed]).toEqual([0, 0, 0]);
+  });
+});
+
+describe("backups made in the demo", () => {
+  const doc: Doc = { version: 3, claims: [claim({ id: "a" })], deleted: {} };
+  it("are marked, and recognised", () => {
+    expect(isDemoBackup(buildBackup(doc, NOW, true))).toBe(true);
+    expect(isDemoBackup(buildBackup(doc, NOW))).toBe(false);
+    expect(isDemoBackup(buildBackup(doc, NOW, false))).toBe(false);
+  });
+  it("a marked file is still a valid backup (the demo can import it back)", () => {
+    expect(parseBackup(buildBackup(doc, NOW, true), TODAY).claims).toHaveLength(1);
+  });
+  it("garbage, prototype backups and other JSON are not demo backups", () => {
+    for (const t of ["", "not json", "null", "[]", '{"demo":"yes"}', '{"v":2,"claims":[]}']) expect(isDemoBackup(t), t).toBe(false);
   });
 });

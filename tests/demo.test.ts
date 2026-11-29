@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it } from "vitest";
+import { buildDemoDoc } from "../src/demo/demoData";
+import { buildAlerts } from "../src/domain/alerts";
+import { setLang } from "../src/domain/locale";
+import { ALL_FILTER, buildReport, normKey } from "../src/domain/report";
+import { claimStatus, itemState } from "../src/domain/status";
+import { groupOf } from "../src/domain/types";
+
+const TODAY = "2026-11-29";
+afterEach(() => setLang("en"));
+
+describe("demo data", () => {
+  const doc = buildDemoDoc(TODAY);
+
+  it("is a valid data set with unique ids and a journal on every expense", () => {
+    expect(doc.claims.length).toBeGreaterThanOrEqual(24);
+    expect(new Set(doc.claims.map((c) => c.id)).size).toBe(doc.claims.length);
+    for (const c of doc.claims) {
+      expect(c.label).toBeTruthy();
+      expect(c.log.length).toBeGreaterThan(0);
+      expect(c.date <= TODAY).toBe(true);
+    }
+  });
+
+  it("covers every expense status", () => {
+    const statuses = new Set(doc.claims.map((c) => claimStatus(c, TODAY)));
+    for (const s of ["pending", "partial", "received", "late", "gap", "to_return", "to_send", "refused", "cancelled"]) expect(statuses.has(s as never), s).toBe(true);
+  });
+
+  it("covers every line state", () => {
+    const states = new Set(doc.claims.flatMap((c) => c.items.map((i) => itemState(c, i, TODAY))));
+    for (const s of ["pending", "late", "gap", "written_off", "received", "refused"]) expect(states.has(s as never), s).toBe(true);
+  });
+
+  it("covers every kind of to-do alert", () => {
+    const kinds = new Set(buildAlerts(doc.claims, TODAY).map((a) => a.kind));
+    for (const k of ["return_overdue", "return_soon", "request_overdue", "request_soon", "item_late", "item_gap"]) expect(kinds.has(k as never), k).toBe(true);
+  });
+
+  it("covers the three families, archives, two years, and one store written three ways", () => {
+    expect(new Set(doc.claims.map((c) => groupOf(c.category)))).toEqual(new Set(["health", "shopping", "other"]));
+    expect(doc.claims.some((c) => c.archived)).toBe(true);
+    expect(new Set(doc.claims.map((c) => c.date.slice(0, 4))).size).toBeGreaterThanOrEqual(2);
+    const decathlon = doc.claims.filter((c) => normKey(c.store) === "decathlon");
+    expect(decathlon.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(decathlon.map((c) => c.store)).size).toBe(3);
+    expect(doc.claims.some((c) => c.category === "item_return" && c.refundMode === "store_credit")).toBe(true);
+    expect(doc.claims.some((c) => c.subcategory)).toBe(true);
+  });
+
+  it("gives a meaningful history: several stores and types, and totals that add up", () => {
+    const shopping = buildReport(doc.claims, { ...ALL_FILTER, group: "shopping" }, TODAY);
+    expect(shopping.breakdown.length).toBeGreaterThanOrEqual(4);
+    const all = buildReport(doc.claims, ALL_FILTER, TODAY);
+    expect(all.months.reduce((s, m) => s + m.advanced, 0)).toBe(all.totals.advanced);
+    expect(all.totals.received).toBeGreaterThan(0);
+    expect(all.totals.remaining).toBeGreaterThan(0);
+    expect(all.totals.outOfPocket).toBeGreaterThan(0);
+  });
+
+  it("never returns an item after its return deadline, and writes amounts the way of the language", () => {
+    for (const c of doc.claims) if (c.returnBy && c.returnedDate) expect(c.returnedDate <= c.returnBy, c.label).toBe(true);
+    const chase = (d: typeof doc) => d.claims.flatMap((c) => c.log.map((l) => l.text)).find((t) => /missing|solde/.test(t));
+    expect(chase(doc)).toContain("Asked for the missing €90.00");
+    setLang("fr");
+    expect(chase(buildDemoDoc(TODAY))).toContain("Demande du solde de 90,00 €");
+  });
+
+  it("works whatever the day, including 29 February and 1 January", () => {
+    for (const day of ["2028-02-29", "2027-01-01", "2026-12-31", "2027-03-01"]) {
+      const d = buildDemoDoc(day);
+      expect(d.claims.length).toBeGreaterThanOrEqual(24);
+      expect(d.claims.every((c) => c.date <= day && c.log.every((l) => l.t <= Date.UTC(2100, 0, 1)))).toBe(true);
+      const statuses = new Set(d.claims.map((c) => claimStatus(c, day)));
+      expect(statuses.size).toBeGreaterThanOrEqual(9);
+    }
+  });
+
+  it("is written in French when the language is French", () => {
+    setLang("fr");
+    const fr = buildDemoDoc(TODAY);
+    expect(fr.claims.map((c) => c.label)).toContain("Lunettes");
+    expect(fr.claims.flatMap((c) => c.log.map((l) => l.text)).some((t) => t.startsWith("Dépense créée"))).toBe(true);
+  });
+
+  it("is the same data set for the same day, except for generated ids", () => {
+    const strip = (d: typeof doc) => d.claims.map(({ id: _i, items, ...rest }) => ({ ...rest, items: items.map(({ id: _x, ...it }) => it) }));
+    expect(strip(buildDemoDoc(TODAY))).toEqual(strip(doc));
+  });
+});

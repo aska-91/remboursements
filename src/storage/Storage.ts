@@ -14,6 +14,11 @@ export interface Storage {
    * two open windows never erase each other's changes.
    */
   save(doc: Doc): Promise<Doc>;
-  /** Called when another window or tab saved; returns an unsubscribe function. */
-  onExternalChange(cb: () => void): () => void;
+  /**
+   * Deletes every expense and the deletion records. Settings kept by the app
+   * (such as the flag that the prototype's data was already taken over) stay.
+   */
+  erase(): Promise<void>;
+  /** Called when another window or tab saved or erased everything; returns an unsubscribe function. */
+  onExternalChange(cb: (kind: "saved" | "erased") => void): () => void;
 }

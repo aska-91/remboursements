@@ -13,6 +13,8 @@ export interface AppData {
   saveError: boolean;
   /** Applies an action to one expense. `now` is always later than the expense's last change. */
   updateClaim: (id: string, action: (c: Claim, now: Timestamp) => Claim) => void;
+  /** Deletes every expense on this device, then reloads the app. */
+  erase: () => Promise<void>;
   /** Applies a change to the whole data set (add, delete, import). */
   updateDoc: (change: (d: Doc, now: Timestamp) => Doc) => void;
 }
@@ -104,7 +106,9 @@ export function useAppData(opened: OpenedStorage): AppData {
   // Another window saved: reload and merge.
   useEffect(
     () =>
-      storage.onExternalChange(() => {
+      storage.onExternalChange((kind) => {
+        // Everything was erased in another window: reload, so that this window does not save its copy back.
+        if (kind === "erased") return window.location.reload();
         void storage.load().then((stored) => {
           const merged = mergeDocs(docRef.current, stored);
           docRef.current = merged;
@@ -114,5 +118,10 @@ export function useAppData(opened: OpenedStorage): AppData {
     [storage],
   );
 
-  return { doc, today, persistent: opened.persistent, migrated: opened.migrated, saveError, updateClaim, updateDoc };
+  const erase = useCallback(async () => {
+    await storage.erase();
+    window.location.reload();
+  }, [storage]);
+
+  return { doc, today, erase, persistent: opened.persistent, migrated: opened.migrated, saveError, updateClaim, updateDoc };
 }

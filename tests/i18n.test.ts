@@ -22,6 +22,15 @@ describe("French", () => {
       .toBe("Reçu 6,00 € de Mutuelle le 15/06/2026 : écart de 4,00 € à relancer");
     expect(A.markReturned(claim(), "2026-06-15", "", "", NOW).log.at(-1)!.text).toBe("Article retourné le 15/06/2026");
   });
+  it("elides 'de' before a vowel, as in French: d'Enseigne, d'Autre, de Mutuelle", () => {
+    setLang("fr");
+    const c = claim({ items: [item({ id: "a", source: "retailer", expected: 1000 }), item({ id: "b", source: "mutuelle", expected: 1000 })] });
+    expect(A.recordReceipt(c, "a", 500, "2026-06-15", false, NOW).log.at(-1)!.text).toBe("Reçu 5,00 € d'Enseigne le 15/06/2026 : écart de 5,00 € à relancer");
+    expect(A.recordReceipt(c, "b", 500, "2026-06-15", false, NOW).log.at(-1)!.text).toContain("€ de Mutuelle le");
+    applyLang("fr", false);
+    expect(strings.alerts.itemGap(500, "Enseigne", "Veste")).toBe("Il manque 5,00 € d'Enseigne : Veste");
+    expect(strings.alerts.itemGap(500, "Sécurité sociale", "Veste")).toBe("Il manque 5,00 € de Sécurité sociale : Veste");
+  });
   it("finds the cancellation reason whatever the language it was written in", () => {
     setLang("fr");
     const c = A.cancelClaim(claim(), "doublon", NOW);

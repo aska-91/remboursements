@@ -60,6 +60,8 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
       await mirror?.resume();
     },
     stop: async () => {
+      // Write what is still waiting first, so that the file really keeps the latest data.
+      await mirror?.flush();
       await mirror?.disable();
       toast(strings.autosave.stopped);
     },

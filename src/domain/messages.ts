@@ -17,6 +17,8 @@ export function sourceNames(lang: Lang = getLang()): Record<Source, string> {
 }
 
 const opt = (cond: unknown, s: string) => (cond ? s : "");
+/** French "de" before a name, with the elision: de Mutuelle, d'Enseigne, d'Autre. */
+export const deFr = (name: string) => (/^[aeiouhàâéèêîôûAEIOUHÀÂÉÈÊÎÔÛ]/.test(name) ? `d'${name}` : `de ${name}`);
 const fd = formatDate;
 
 const en = {
@@ -47,7 +49,7 @@ const fr: typeof en = {
   created: (amount) => `Dépense créée : ${m(amount)} avancés`,
   edited: (removed) => "Dépense modifiée" + opt(removed.length, ` · ligne retirée : ${removed.join(", ")}`),
   received: (amount, src, date, gap, writeOff) =>
-    `Reçu ${m(amount)} de ${src} le ${fd(date)}` +
+    `Reçu ${m(amount)} ${deFr(src)} le ${fd(date)}` +
     opt(gap > 0, ` : écart de ${m(gap)}${writeOff ? ", classé en reste à charge" : " à relancer"}`),
   receiptUndone: (src) => `Réception annulée (${src})`,
   chased: (src, date, text, newDue) =>

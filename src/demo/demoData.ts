@@ -1,0 +1,230 @@
+/**
+ * Sample data for the demo mode: about 25 invented expenses covering every case
+ * (each status, each alert, the three families, several stores, last year...).
+ * Built with the real actions, so the journals read exactly like real ones.
+ * Dates are relative to `today`, so late items and alerts always make sense.
+ */
+import type { Category, Claim, Doc, RefundMode, Source, Ymd } from "../domain/types";
+import type { ClaimInput } from "../domain/actions";
+import * as A from "../domain/actions";
+import { addDays } from "../domain/dates";
+import { formatMoney, toCents } from "../domain/money";
+import { getLang } from "../domain/locale";
+
+type Line = [Source, number, Ymd];
+
+export function buildDemoDoc(today: Ymd): Doc {
+  const fr = getLang() === "fr";
+  /** English / French text. */
+  const L = (en: string, frText: string) => (fr ? frText : en);
+  const d = (n: number) => addDays(today, n);
+  const at = (day: Ymd, hour = 9) => new Date(`${day}T${String(hour).padStart(2, "0")}:00:00Z`).getTime();
+
+  const input = (p: {
+    date: Ymd; label: string; category: Category; amount: number; lines: Line[];
+    store?: string; subcategory?: string; ref?: string; refundMode?: RefundMode; returnBy?: Ymd;
+    needsRequest?: boolean; claimBy?: Ymd;
+  }): ClaimInput => ({
+    date: p.date, label: p.label, category: p.category, store: p.store ?? "", subcategory: p.subcategory ?? "",
+    amount: toCents(p.amount), ref: p.ref ?? "", notes: "", returnBy: p.returnBy ?? "", returnedDate: "", tracking: "",
+    refundMode: p.refundMode ?? "original_payment", needsRequest: p.needsRequest ?? false, claimBy: p.claimBy ?? "", sentDate: "",
+    items: p.lines.map(([source, euros, due]) => ({ id: A.newId(), source, expected: toCents(euros), due })),
+  });
+  const create = (p: Parameters<typeof input>[0]): Claim => A.createClaim(input(p), at(p.date));
+  const receive = (c: Claim, line: number, euros: number, day: Ymd, writeOff = false) =>
+    A.recordReceipt(c, c.items[line]!.id, toCents(euros), day, writeOff, at(day, 11));
+  const archive = (c: Claim, day: Ymd) => A.archiveClaim(c, today, at(day, 12));
+  const SS: Source = "social_security";
+  const MU: Source = "mutuelle";
+  const RT: Source = "retailer";
+
+  const claims: Claim[] = [];
+
+  // ---------------- Health ----------------
+  // 1. Fully refunded, then archived.
+  claims.push(archive(receive(receive(create({
+    date: d(-75), label: L("Dr Martin, consultation", "Dr Martin, consultation"), category: "gp", amount: 30, ref: "FS-1042",
+    lines: [[SS, 20, d(-68)], [MU, 9, d(-61)]],
+  }), 0, 20, d(-66)), 1, 9, d(-60)), d(-30)));
+
+  // 2. Mutuelle is late; chased by phone, with a note.
+  {
+    let c = receive(create({
+      date: d(-35), label: L("Dr Martin, consultation", "Dr Martin, consultation"), category: "gp", amount: 30, ref: "FS-1187",
+      lines: [[SS, 20, d(-28)], [MU, 9, d(-21)]],
+    }), 0, 20, d(-27));
+    c = A.recordChase(c, c.items[1]!.id, d(-5), L("Phoned the mutuelle: payment in progress", "Appel à la mutuelle : paiement en cours"), "", at(d(-5), 14));
+    c = A.addNote(c, d(-3), L("They asked for the care form again", "Ils ont redemandé la feuille de soins"), at(d(-3), 10));
+    claims.push(c);
+  }
+
+  // 3. Partial: Sécurité sociale paid, Mutuelle still expected (not late).
+  claims.push(receive(create({
+    date: d(-6), label: L("Dr Leroy, dermatologist", "Dr Leroy, dermatologue"), category: "specialist", amount: 60,
+    lines: [[SS, 25, d(1)], [MU, 20, d(8)]],
+  }), 0, 25, d(-1)));
+
+  // 4. Short payment accepted as out-of-pocket.
+  claims.push(receive(receive(create({
+    date: d(-120), label: L("Dr Petit, cardiologist", "Dr Petit, cardiologue"), category: "specialist", amount: 80,
+    lines: [[SS, 30, d(-113)], [MU, 30, d(-106)]],
+  }), 0, 30, d(-112)), 1, 15, d(-100), true));
+
+  // 5. Refused by the mutuelle.
+  {
+    const c = create({ date: d(-95), label: L("Osteopath", "Ostéopathe"), category: "specialist", amount: 60, lines: [[MU, 25, d(-88)]] });
+    claims.push(A.refuseItem(c, c.items[0]!.id, L("Not covered by the contract", "Non couvert par le contrat"), at(d(-80))));
+  }
+
+  // 6. Care form still to send (deadline in 25 days).
+  claims.push(create({
+    date: d(-3), label: L("Blood test", "Analyse de sang"), category: "lab_tests", amount: 42.6,
+    needsRequest: true, claimBy: d(25), lines: [[SS, 25.56, d(4)], [MU, 17.04, d(11)]],
+  }));
+
+  // 7. Paper claim whose deadline has passed.
+  claims.push(create({
+    date: d(-100), label: L("Dental check-up (paper claim)", "Contrôle dentaire (demande papier)"), category: "dental_optical", amount: 55,
+    needsRequest: true, claimBy: d(-2), lines: [[SS, 33, d(-93)], [MU, 22, d(-86)]],
+  }));
+
+  // 8. Pharmacy, fully refunded.
+  claims.push(receive(receive(create({
+    date: d(-20), label: L("Pharmacy, prescription", "Pharmacie, ordonnance"), category: "pharmacy", amount: 18.4,
+    lines: [[SS, 12, d(-13)], [MU, 6.4, d(-6)]],
+  }), 0, 12, d(-14)), 1, 6.4, d(-8)));
+
+  // 9. Pharmacy, Sécurité sociale one day late.
+  claims.push(create({
+    date: d(-8), label: L("Pharmacy", "Pharmacie"), category: "pharmacy", amount: 24.9,
+    lines: [[SS, 16, d(-1)], [MU, 8.9, d(6)]],
+  }));
+
+  // 10. Glasses: Mutuelle paid only 60 of 150, balance being chased.
+  {
+    let c = receive(receive(create({
+      date: d(-45), label: L("Glasses", "Lunettes"), category: "dental_optical", amount: 349, ref: "OPT-2291",
+      lines: [[SS, 12.5, d(-38)], [MU, 150, d(-31)]],
+    }), 0, 12.5, d(-37)), 1, 60, d(-24));
+    c = A.recordChase(c, c.items[1]!.id, d(-10), L(`Asked for the missing ${formatMoney(9000)}`, `Demande du solde de ${formatMoney(9000)}`), "", at(d(-10), 15));
+    claims.push(c);
+  }
+
+  // 11. Dentist, fully refunded, archived.
+  claims.push(archive(receive(receive(create({
+    date: d(-200), label: L("Dentist, filling", "Dentiste, soin"), category: "dental_optical", amount: 120,
+    lines: [[SS, 70, d(-193)], [MU, 50, d(-186)]],
+  }), 0, 70, d(-190)), 1, 50, d(-184)), d(-150)));
+
+  // 12. MRI scan, fully refunded.
+  claims.push(receive(receive(create({
+    date: d(-150), label: L("MRI scan", "IRM"), category: "lab_tests", amount: 69,
+    lines: [[SS, 48.3, d(-143)], [MU, 20.7, d(-136)]],
+  }), 0, 48.3, d(-141)), 1, 20.7, d(-135)));
+
+  // Previous year, for the totals by year.
+  claims.push(archive(receive(receive(create({
+    date: d(-420), label: L("Dr Martin, consultation", "Dr Martin, consultation"), category: "gp", amount: 30,
+    lines: [[SS, 20, d(-413)], [MU, 9, d(-406)]],
+  }), 0, 20, d(-411)), 1, 9, d(-405)), d(-380)));
+  claims.push(archive(receive(receive(create({
+    date: d(-400), label: L("Dr Leroy, dermatologist", "Dr Leroy, dermatologue"), category: "specialist", amount: 60,
+    lines: [[SS, 25, d(-393)], [MU, 20, d(-386)]],
+  }), 0, 25, d(-391)), 1, 20, d(-384)), d(-360)));
+  claims.push(receive(receive(create({
+    date: d(-390), label: L("Pharmacy", "Pharmacie"), category: "pharmacy", amount: 15.6,
+    lines: [[SS, 10, d(-383)], [MU, 5.6, d(-376)]],
+  }), 0, 10, d(-381)), 1, 5.6, d(-375)));
+
+  // ---------------- Shopping ----------------
+  // 14. Returned and refunded on the card.
+  {
+    let c = create({
+      date: d(-40), label: L("Running shoes", "Chaussures de course"), category: "item_return", store: "Decathlon",
+      subcategory: L("Sport", "Sport"), amount: 120, returnBy: d(-33), lines: [[RT, 120, ""]],
+    });
+    c = A.markReturned(c, d(-34), "FR-482913", d(-20), at(d(-34), 16));
+    claims.push(receive(c, 0, 120, d(-27)));
+  }
+  // 15. To return soon (alert).
+  claims.push(create({
+    date: d(-15), label: L("Tent", "Tente"), category: "item_return", store: "decathlon", subcategory: L("Sport", "Sport"),
+    amount: 189, returnBy: d(3), lines: [[RT, 189, ""]],
+  }));
+  // 16. Returned, refund late, chased by e-mail.
+  {
+    let c = create({
+      date: d(-25), label: L("Backpack", "Sac à dos"), category: "item_return", store: "DECATHLON", subcategory: L("Sport", "Sport"),
+      amount: 49, returnBy: d(-10), lines: [[RT, 49, ""]],
+    });
+    c = A.markReturned(c, d(-12), "FR-519044", d(-5), at(d(-12), 16));
+    claims.push(A.recordChase(c, c.items[0]!.id, d(-2), L("E-mailed customer service", "E-mail au service client"), "", at(d(-2), 9)));
+  }
+  // 17. Refunded as store credit.
+  {
+    let c = create({
+      date: d(-60), label: L("Jacket", "Veste"), category: "item_return", store: "Zara", subcategory: L("Clothes", "Vêtements"),
+      amount: 79.9, refundMode: "store_credit", returnBy: d(-50), lines: [[RT, 79.9, ""]],
+    });
+    c = A.markReturned(c, d(-55), "ES-77120", d(-41), at(d(-55), 16));
+    claims.push(receive(c, 0, 79.9, d(-45)));
+  }
+  // 18. Return deadline already passed (alert).
+  claims.push(create({
+    date: d(-12), label: L("Coat", "Manteau"), category: "item_return", store: "Zara", subcategory: L("Clothes", "Vêtements"),
+    amount: 119.9, returnBy: d(-1), lines: [[RT, 119.9, ""]],
+  }));
+  // 19. Returned, refund expected in 2 days.
+  {
+    let c = create({
+      date: d(-30), label: L("Headphones", "Casque audio"), category: "item_return", store: "Fnac", subcategory: L("Electronics", "Électronique"),
+      amount: 159, returnBy: d(-22), lines: [[RT, 159, ""]],
+    });
+    c = A.markReturned(c, d(-25), "", d(2), at(d(-25), 16));
+    claims.push(A.addNote(c, d(-25), L("Parcel handed to the carrier", "Colis remis au transporteur"), at(d(-25), 17)));
+  }
+  // 20. Simple refund, no sub-category.
+  {
+    let c = create({ date: d(-80), label: L("Gift", "Cadeau"), category: "item_return", store: "Amazon", amount: 35, returnBy: d(-72), lines: [[RT, 35, ""]] });
+    c = A.markReturned(c, d(-76), "", d(-62), at(d(-76), 16));
+    claims.push(receive(c, 0, 35, d(-70)));
+  }
+  // 21. Return fee kept by the shop: gap accepted as out-of-pocket.
+  {
+    let c = create({
+      date: d(-55), label: L("Kitchen scale", "Balance de cuisine"), category: "item_return", store: "Amazon", subcategory: L("Home", "Maison"),
+      amount: 29.99, returnBy: d(-48), lines: [[RT, 29.99, ""]],
+    });
+    c = A.markReturned(c, d(-50), "", d(-36), at(d(-50), 16));
+    claims.push(receive(c, 0, 20, d(-40), true));
+  }
+  // 22. Return deadline far away: nothing to do yet.
+  claims.push(create({
+    date: d(-10), label: L("Lamp", "Lampe"), category: "item_return", store: "IKEA", subcategory: L("Home", "Maison"),
+    amount: 45, returnBy: d(20), lines: [[RT, 45, ""]],
+  }));
+  // Previous year.
+  {
+    let c = create({
+      date: d(-395), label: L("Winter boots", "Bottes d'hiver"), category: "item_return", store: "Zara", subcategory: L("Clothes", "Vêtements"),
+      amount: 89, returnBy: d(-388), lines: [[RT, 89, ""]],
+    });
+    c = A.markReturned(c, d(-390), "", d(-376), at(d(-390), 16));
+    claims.push(archive(receive(c, 0, 89, d(-380)), d(-350)));
+  }
+
+  // ---------------- Other ----------------
+  claims.push(receive(create({
+    date: d(-33), label: L("Vet visit", "Vétérinaire"), category: "other", subcategory: L("Pets", "Animaux"), amount: 60,
+    lines: [[MU, 30, d(-26)]],
+  }), 0, 30, d(-25)));
+
+  // ---------------- Cancelled ----------------
+  {
+    const c = create({ date: d(-14), label: L("Duplicate entry", "Saisie en double"), category: "gp", amount: 9, lines: [[SS, 6, d(-7)]] });
+    claims.push(A.cancelClaim(c, L("Entered twice", "Saisie deux fois"), at(d(-13))));
+  }
+
+  claims.sort((a, b) => b.date.localeCompare(a.date));
+  return { version: 3, claims, deleted: {} };
+}

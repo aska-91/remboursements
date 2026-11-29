@@ -1,11 +1,12 @@
 import { useEffect, useRef } from "preact/hooks";
 import { buildCsv } from "../export/csv";
-import { buildBackup, parseBackup } from "../export/json";
+import { buildBackup, isDemoBackup, parseBackup } from "../export/json";
 import { importBackup } from "../domain/data";
 import type { AppData } from "./useAppData";
 import type { ConfirmConfig } from "./dialogs/ConfirmDialog";
 import type { AutoSave } from "./useAutoSave";
 import { download } from "./download";
+import { startDemo, leaveDemo } from "../demo/mode";
 import { strings } from "./strings";
 
 
@@ -14,9 +15,10 @@ interface Props {
   toast: (msg: string) => void;
   confirm: (cfg: ConfirmConfig) => void;
   autosave: AutoSave;
+  demo: boolean;
 }
 
-export function BackupMenu({ data, toast, confirm, autosave }: Props) {
+export function BackupMenu({ data, toast, confirm, autosave, demo }: Props) {
   const menu = useRef<HTMLDetailsElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const close = () => { if (menu.current) menu.current.open = false; };
@@ -32,6 +34,23 @@ export function BackupMenu({ data, toast, confirm, autosave }: Props) {
     return () => { document.removeEventListener("click", onClick); document.removeEventListener("keydown", onKey); };
   }, []);
 
+  const askErase = () => {
+    close();
+    const n = data.doc.claims.length;
+    if (!n) return toast(strings.erase.nothing);
+    const file = autosave.status.state === "off" ? "" : autosave.status.fileName;
+    confirm({
+      title: strings.erase.title,
+      message: strings.erase.message(n) + (file ? strings.erase.messageAutosave(file) : ""),
+      okLabel: strings.erase.ok,
+      danger: true,
+      onOk: () => {
+        // Stop the automatic copy first, so that the file keeps the last data instead of being emptied too.
+        void (file ? autosave.stop() : Promise.resolve()).then(() => data.erase());
+      },
+    });
+  };
+
   const exportCsv = () => {
     close();
     download(strings.backup.csvFile(data.today), buildCsv(data.doc.claims, data.today), "text/csv;charset=utf-8");
@@ -39,14 +58,17 @@ export function BackupMenu({ data, toast, confirm, autosave }: Props) {
   };
   const exportJson = () => {
     close();
-    download(strings.backup.jsonFile(data.today), buildBackup(data.doc, Date.now()), "application/json");
+    download(strings.backup.jsonFile(data.today), buildBackup(data.doc, Date.now(), demo), "application/json");
     toast(strings.backup.exported);
   };
   const onFile = async () => {
     const f = file.current?.files?.[0];
     if (!f) return;
     try {
-      const incoming = parseBackup(await f.text(), data.today);
+      const text = await f.text();
+      // A file exported from the demo holds sample data: never mix it into the user's own data.
+      if (!demo && isDemoBackup(text)) return toast(strings.backup.demoFile);
+      const incoming = parseBackup(text, data.today);
       // Ask first, as the prototype did: the merge loses nothing but changes the data.
       confirm({
         title: strings.backup.confirmTitle,
@@ -77,6 +99,12 @@ export function BackupMenu({ data, toast, confirm, autosave }: Props) {
         <button type="button" onClick={exportJson}>{strings.backup.exportJson}</button>
         <button type="button" onClick={() => { close(); file.current?.click(); }}>{strings.backup.importJson}</button>
         <p class="hint">{strings.backup.hint}</p>
+        {demo ? (
+          <div class="menu-section">
+            <button type="button" onClick={() => void leaveDemo()}>{strings.demo.leave}</button>
+          </div>
+        ) : (
+          <>
         <div class="menu-section" aria-label={strings.autosave.title} role="group">
           <strong>{strings.autosave.title}</strong>
           {!autosave.supported ? (
@@ -100,6 +128,13 @@ export function BackupMenu({ data, toast, confirm, autosave }: Props) {
             </>
           )}
         </div>
+        <div class="menu-section" role="group" aria-label={strings.demo.try}>
+          <button type="button" onClick={() => { close(); void startDemo().then((ok) => { if (!ok) toast(strings.demo.unavailable); }); }}>{strings.demo.try}</button>
+          <p class="hint">{strings.demo.tryHint}</p>
+          <button type="button" class="danger" onClick={askErase}>{strings.erase.menu}</button>
+        </div>
+          </>
+        )}
       </div>
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={onFile} />
     </details>
