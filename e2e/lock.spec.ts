@@ -1,0 +1,174 @@
+import type { Page } from "@playwright/test";
+import { demoData, expect, saved, start, test } from "./fixtures";
+
+const openMenu = (page: Page) => page.locator("summary", { hasText: /Backup|Sauvegarde/ }).click();
+const code = (page: Page, label: string) => page.getByLabel(label, { exact: true });
+
+/** Sets the code through the screens, as the user does. */
+async function setCode(page: Page, value: string, minutes = "After 5 minutes without use") {
+  await openMenu(page);
+  await page.getByRole("button", { name: "Set a code…" }).click();
+  await code(page, "New code").fill(value);
+  await code(page, "Repeat the new code").fill(value);
+  await page.locator("label.f", { hasText: "Lock again" }).locator("select").selectOption({ label: minutes });
+  await page.getByRole("button", { name: "Set the code", exact: true }).click();
+  await expect(page.locator(".toast, [role=status]", { hasText: "Code set" }).first()).toBeVisible();
+}
+
+test.describe("code lock", () => {
+  test("set a code, lock, nothing of the data is on the page, wrong then right code opens", async ({ page }) => {
+    await start(page, { data: demoData() });
+    await setCode(page, "pass1234");
+    await page.getByRole("button", { name: "Lock now" }).click();
+    await expect(page.getByLabel("Code", { exact: true })).toBeVisible();
+    // Locked: no expense, no total, no menu — and nothing stored in the page's text.
+    const text = await page.locator("body").innerText();
+    for (const secret of ["Dr Martin", "Glasses", "Blood test", "Backup"]) expect(text).not.toContain(secret);
+    await expect(page.locator(".card")).toHaveCount(0);
+    // A wrong code does not open.
+    await page.getByLabel("Code", { exact: true }).fill("nope0000");
+    await page.getByRole("button", { name: "Unlock" }).click();
+    await expect(page.getByRole("alert").filter({ hasText: "Wrong code." })).toBeVisible();
+    await expect(page.locator(".card")).toHaveCount(0);
+    // The right one does, and the data is all there.
+    await page.getByLabel("Code", { exact: true }).fill("pass1234");
+    await page.getByRole("button", { name: "Unlock" }).click();
+    await expect(page.locator(".chip").first()).toBeVisible();
+    await page.locator("button.chip", { hasText: "All" }).click();
+    await expect(page.locator(".card", { hasText: "Dr Martin" })).toBeVisible();
+  });
+
+  test("a reload while locked stays locked; while unlocked it locks again (nothing is remembered)", async ({ page }) => {
+    await start(page, { data: demoData() });
+    await setCode(page, "pass1234");
+    await saved(page);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+    await page.getByLabel("Code", { exact: true }).fill("pass1234");
+    await page.getByRole("button", { name: "Unlock" }).click();
+    await expect(page.locator(".chip").first()).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  });
+
+  test("three wrong codes make you wait, and the wait survives a reload", async ({ page }) => {
+    await start(page, { data: demoData() });
+    await setCode(page, "pass1234");
+    await page.reload();
+    for (let k = 0; k < 3; k++) {
+      await page.getByLabel("Code", { exact: true }).fill("bad" + k + "xxx");
+      await page.getByRole("button", { name: "Unlock" }).click();
+      if (k < 2) await expect(page.getByText("Wrong code.")).toBeVisible();
+    }
+    await expect(page.getByText(/Too many wrong codes. Try again in \d+ s/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeDisabled();
+    await page.reload();
+    await expect(page.getByText(/Too many wrong codes/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeDisabled();
+  });
+
+  test("locks by itself after the chosen time without use", async ({ page }) => {
+    await page.clock.install();
+    await start(page, { data: demoData() });
+    await setCode(page, "pass1234", "After 1 minute without use");
+    await page.clock.fastForward(30_000);
+    await expect(page.locator(".card, .chip").first()).toBeVisible();
+    await page.clock.fastForward(40_000);
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  });
+
+  test("change and remove the code; the old one stops working", async ({ page }) => {
+    await start(page, { data: demoData() });
+    await setCode(page, "pass1234");
+    await openMenu(page);
+    await page.getByRole("button", { name: "Change the code…" }).click();
+    await code(page, "Current code").fill("wrong000");
+    await code(page, "New code").fill("other5678");
+    await code(page, "Repeat the new code").fill("other5678");
+    await page.getByRole("button", { name: "Change the code", exact: true }).click();
+    await expect(page.getByText("The current code is wrong.")).toBeVisible();
+    await code(page, "Current code").fill("pass1234");
+    await page.getByRole("button", { name: "Change the code", exact: true }).click();
+    await expect(page.getByText("Code changed")).toBeVisible();
+    await page.reload();
+    await page.getByLabel("Code", { exact: true }).fill("pass1234");
+    await page.getByRole("button", { name: "Unlock" }).click();
+    await expect(page.getByText("Wrong code.")).toBeVisible();
+    await page.getByLabel("Code", { exact: true }).fill("other5678");
+    await page.getByRole("button", { name: "Unlock" }).click();
+    await expect(page.locator(".chip").first()).toBeVisible();
+    await openMenu(page);
+    await page.getByRole("button", { name: "Remove the code…" }).click();
+    await code(page, "Current code").fill("other5678");
+    await page.getByRole("button", { name: "Remove the code", exact: true }).click();
+    await expect(page.getByText("Code removed")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Lock now" })).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator(".chip").first()).toBeVisible();
+  });
+
+  test("mistakes in the form: too short, different codes", async ({ page }) => {
+    await start(page);
+    await openMenu(page);
+    await page.getByRole("button", { name: "Set a code…" }).click();
+    await code(page, "New code").fill("123");
+    await code(page, "Repeat the new code").fill("123");
+    await page.getByRole("button", { name: "Set the code", exact: true }).click();
+    await expect(page.getByText("at least 4 characters")).toBeVisible();
+    await code(page, "New code").fill("1234");
+    await page.getByRole("button", { name: "Set the code", exact: true }).click();
+    await expect(page.getByText("The two codes are different.")).toBeVisible();
+  });
+
+  test("forgotten code: erasing everything is the way back in, and the app starts empty", async ({ page }) => {
+    await start(page, { data: demoData() });
+    await setCode(page, "pass1234");
+    await saved(page);
+    await page.reload();
+    await page.getByRole("button", { name: "Forgot your code?" }).click();
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+    await page.getByRole("button", { name: "Forgot your code?" }).click();
+    await page.getByRole("button", { name: "Erase everything and unlock" }).click();
+    await expect(page.locator(".empty")).toBeVisible();
+    await expect(page.locator(".card")).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator(".empty")).toBeVisible(); // no lock any more
+  });
+
+  test("the demo is never locked, and the screens work in French", async ({ page }) => {
+    await start(page, { data: demoData() });
+    await setCode(page, "pass1234");
+    await page.goto("/?demo");
+    await expect(page.locator(".banner.demo")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Lock now" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Leave the demo" }).first().click();
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+    await page.getByLabel("Code", { exact: true }).fill("pass1234");
+    await page.getByRole("button", { name: "Unlock" }).click();
+    await page.getByLabel("Language").selectOption("fr");
+    await expect(page.getByRole("button", { name: "Verrouiller" })).toBeVisible();
+    await page.getByRole("button", { name: "Verrouiller" }).click();
+    await expect(page.getByText("L'application est verrouillée")).toBeVisible();
+    await page.getByRole("button", { name: "Code oublié ?" }).click();
+    await expect(page.getByText("Le code ne peut pas être retrouvé")).toBeVisible();
+  });
+
+  for (const scheme of ["light", "dark"] as const) {
+    test(`no accessibility violations on the lock screen and the code dialog (${scheme})`, async ({ page }) => {
+      const { default: AxeBuilder } = await import("@axe-core/playwright");
+      await page.emulateMedia({ colorScheme: scheme });
+      await start(page, { data: demoData() });
+      await openMenu(page);
+      await page.getByRole("button", { name: "Set a code…" }).click();
+      const dialog = await new AxeBuilder({ page }).include("dialog").analyze();
+      expect(dialog.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`)).toEqual([]);
+      await page.getByRole("button", { name: "Cancel", exact: true }).click();
+      await setCode(page, "pass1234");
+      await saved(page);
+      await page.reload();
+      const screen = await new AxeBuilder({ page }).analyze();
+      expect(screen.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`)).toEqual([]);
+    });
+  }
+});

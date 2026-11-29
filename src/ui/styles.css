@@ -317,3 +317,10 @@ html[data-demo] body { border-top: 6px solid var(--wait); }
 
 /* ---------- backup reminder ---------- */
 .banner .row { gap: 8px; }
+
+/* ---------- lock screen ---------- */
+.lock-screen { display: grid; place-items: center; min-height: 100dvh; }
+.lock-box { display: flex; flex-direction: column; gap: 12px; width: min(100%, 360px); background: var(--surface); border-radius: 16px; padding: 22px; border: 1px solid var(--line); }
+.lock-box h1 { margin: 0; }
+.lock-box #lock-msg:empty { display: none; }
+.lock-form { display: flex; flex-direction: column; gap: 12px; }

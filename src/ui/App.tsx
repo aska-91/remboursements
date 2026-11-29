@@ -15,14 +15,21 @@ import { Toast, useToast } from "./components/Toast";
 import { useAppData } from "./useAppData";
 import { useAutoSave } from "./useAutoSave";
 import { useBackupReminder } from "./useBackupReminder";
+import { LockScreen } from "./LockScreen";
+import { LockDialog } from "./dialogs/LockDialog";
+import { useLock } from "./useLock";
+import { readLock } from "../lock/lock";
 import { exportFullBackup } from "./exportBackup";
 import { applyLang, getLang, LANGS, strings, type Lang } from "./strings";
 
 export function App() {
   const [opened, setOpened] = useState<OpenedStorage | null>(null);
+  // Behind a code, nothing is read from the device until it is typed. The demo is never locked.
+  const [unlocked, setUnlocked] = useState(() => isDemo() || !readLock());
   useEffect(() => {
-    void openStorage({ demo: isDemo() }).then(setOpened);
-  }, []);
+    if (unlocked) void openStorage({ demo: isDemo() }).then(setOpened);
+  }, [unlocked]);
+  if (!unlocked) return <LockScreen onUnlock={() => setUnlocked(true)} />;
   if (!opened) return <main class="wrap"><p>{strings.loading}</p></main>;
   return <Main opened={opened} />;
 }
@@ -44,6 +51,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
   const [toastMsg, toast] = useToast();
   const autosave = useAutoSave(data, opened.mirror, toast);
   const backup = useBackupReminder(data.doc, { autosaveActive: autosave.status.state === "active" || !autosave.ready, demo: !!opened.demo, today: data.today });
+  const lock = useLock(opened);
   const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data]);
   const close = () => setDialog(null);
 
@@ -62,7 +70,8 @@ function Main({ opened }: { opened: OpenedStorage }) {
                 {LANGS.map((l) => <option key={l} value={l} lang={l}>{l === "en" ? "English" : "Français"}</option>)}
               </select>
             </label>
-            <BackupMenu backup={backup} demo={!!opened.demo} data={data} toast={toast} confirm={(cfg) => setDialog({ kind: "confirm", cfg })} autosave={autosave} />
+            <BackupMenu backup={backup} demo={!!opened.demo} data={data} toast={toast} confirm={(cfg) => setDialog({ kind: "confirm", cfg })} autosave={autosave} lock={lock} openLock={(mode) => setDialog({ kind: "lock", mode })} />
+            {lock.config && <button type="button" class="btn" onClick={() => void lock.lockNow()}>{strings.lock.lockNow}</button>}
             <button type="button" class="btn primary" onClick={() => setDialog({ kind: "form" })}>{strings.newExpense}</button>
           </div>
         </header>
@@ -155,6 +164,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
             }} />
         );
       })()}
+      {dialog?.kind === "lock" && <LockDialog mode={dialog.mode} onClose={close} onDone={(what) => { lock.refresh(); toast(strings.lock.done[what]); }} />}
       <Toast msg={toastMsg} />
     </>
   );
