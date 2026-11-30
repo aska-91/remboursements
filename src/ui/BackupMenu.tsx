@@ -10,6 +10,7 @@ import type { ConfirmConfig } from "./dialogs/ConfirmDialog";
 import type { AutoSave } from "./useAutoSave";
 import { download } from "./download";
 import { startDemo, leaveDemo } from "../demo/mode";
+import type { LockState } from "./useLock";
 import { strings } from "./strings";
 
 
@@ -20,9 +21,11 @@ interface Props {
   autosave: AutoSave;
   backup: BackupReminder;
   demo: boolean;
+  lock: LockState;
+  openLock: (mode: "set" | "change" | "remove") => void;
 }
 
-export function BackupMenu({ data, toast, confirm, autosave, backup, demo }: Props) {
+export function BackupMenu({ data, toast, confirm, autosave, backup, demo, lock, openLock }: Props) {
   const menu = useRef<HTMLDetailsElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const close = () => { if (menu.current) menu.current.open = false; };
@@ -135,6 +138,18 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, demo }: Pro
               <button type="button" onClick={() => { close(); void autosave.choose(); }}>{strings.autosave.chooseAgain}</button>
               <button type="button" onClick={() => { close(); void autosave.stop(); }}>{strings.autosave.stop}</button>
             </>
+          )}
+        </div>
+        <div class="menu-section" role="group" aria-label={strings.lock.menu}>
+          <strong>{strings.lock.menu}</strong>
+          <p class="hint">{lock.config ? strings.lock.status(lock.config.autoLockMinutes) : strings.lock.off}</p>
+          {lock.config ? (
+            <>
+              <button type="button" onClick={() => { close(); openLock("change"); }}>{strings.lock.change}</button>
+              <button type="button" onClick={() => { close(); openLock("remove"); }}>{strings.lock.remove}</button>
+            </>
+          ) : (
+            <button type="button" onClick={() => { close(); openLock("set"); }}>{strings.lock.set}</button>
           )}
         </div>
         <div class="menu-section" role="group" aria-label={strings.demo.try}>

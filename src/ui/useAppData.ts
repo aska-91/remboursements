@@ -35,6 +35,12 @@ if (typeof window !== "undefined") {
   });
 }
 
+/** Resolves once every change has been written to the device (gives up after 5 s). */
+export async function flushSaves(): Promise<void> {
+  const until = Date.now() + 5000;
+  while (savesInProgress > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 40));
+}
+
 /** Keeps the date current: re-checked every minute and when the app comes back to the foreground. */
 function useToday(): Ymd {
   const [t, setT] = useState(computeToday());
