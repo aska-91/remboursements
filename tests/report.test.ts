@@ -133,7 +133,7 @@ describe("period presets", () => {
 
 describe("store and sub-category when saving an expense", () => {
   const input = (p: Partial<A.ClaimInput>): A.ClaimInput => ({
-    date: TODAY, label: "Item", category: "item_return", store: "Zara", practitioner: "", subcategory: "Clothes", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "",
+    date: TODAY, label: "Item", category: "item_return", store: "Zara", practitioner: "", subcategory: "Clothes", beneficiary: "", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "",
     tracking: "", refundMode: "original_payment", needsRequest: false, claimBy: "", sentDate: "", items: A.defaultItems("item_return", TODAY, 3000), ...p,
   });
   it("shopping needs a store", () => {
@@ -183,19 +183,19 @@ describe("practitioners", () => {
   });
   it("health has two breakdowns, by type of care and by practitioner, each adding up to the total", () => {
     const r = buildReport(cs, { ...ALL_FILTER, group: "health" }, TODAY);
-    expect(r.breakdowns.map((b) => b.dimension)).toEqual(["category", "practitioner"]);
+    expect(r.breakdowns.map((b) => b.dimension)).toEqual(["category", "practitioner", "beneficiary"]);
     const byPractitioner = r.breakdowns[1]!.rows;
     expect(byPractitioner.map((b) => [b.key, b.count, b.advanced])).toEqual([["dr martin", 3, 9200], ["dr leger", 1, 6000], ["", 1, 2000]]);
     for (const b of r.breakdowns) expect(b.rows.reduce((s, x) => s + x.advanced, 0)).toBe(r.totals.advanced);
     expect(r.dimension).toBe("category"); // the first one stays the main one
   });
   it("shopping: by store and by sub-category; other: by sub-category; all: by family", () => {
-    expect(buildReport(claims, { ...ALL_FILTER, group: "shopping" }, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["store", "subcategory"]);
-    expect(buildReport(claims, { ...ALL_FILTER, group: "other" }, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["subcategory"]);
+    expect(buildReport(claims, { ...ALL_FILTER, group: "shopping" }, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["store", "subcategory", "beneficiary"]);
+    expect(buildReport(claims, { ...ALL_FILTER, group: "other" }, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["subcategory", "beneficiary"]);
     expect(buildReport(claims, ALL_FILTER, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["group"]);
   });
   it("an expense keeps its practitioner only when it is a health expense", () => {
-    const base = { date: TODAY, label: "Visit", category: "gp" as const, store: "", practitioner: " Dr Martin ", subcategory: "", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", refundMode: "original_payment" as const, needsRequest: false, claimBy: "", sentDate: "", items: A.defaultItems("gp", TODAY, 3000) };
+    const base = { date: TODAY, label: "Visit", category: "gp" as const, store: "", practitioner: " Dr Martin ", subcategory: "", beneficiary: "", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", refundMode: "original_payment" as const, needsRequest: false, claimBy: "", sentDate: "", items: A.defaultItems("gp", TODAY, 3000) };
     expect(A.createClaim(base, NOW).practitioner).toBe("Dr Martin");
     expect(A.createClaim({ ...base, category: "other", items: A.defaultItems("other", TODAY, 3000) }, NOW).practitioner).toBe("");
     expect(A.createClaim({ ...base, category: "item_return", store: "Zara", items: A.defaultItems("item_return", TODAY, 3000) }, NOW).practitioner).toBe("");

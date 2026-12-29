@@ -1,6 +1,6 @@
-# Refund Tracker
+# My expenses
 
-Personal web app (PWA) to keep track of expenses awaiting a refund: health care (Sécurité sociale, Mutuelle) and returned purchases. Works offline on Android and desktop; data stays on the device.
+Personal web app (PWA) to note each expense as it is made, sort it by family (health, shopping, travel, family, groceries, other) and follow the refund expected when there is one (Sécurité sociale, Mutuelle, store, trip grant). Works offline on Android and desktop; data stays on the device.
 
 ## Development
 

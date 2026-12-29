@@ -6,24 +6,39 @@ export type Cents = number;
 export type Timestamp = number;
 
 export const CATEGORIES = [
-  "gp", "specialist", "pharmacy", "dental_optical", "lab_tests", "item_return", "other",
+  "gp", "specialist", "pharmacy", "dental_optical", "lab_tests", "physio", "insurance",
+  "purchase", "item_return", "travel", "family", "groceries", "other",
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 /** The only "shopping" category (an item bought, then returned). */
 export const SHOP_CATEGORY: Category = "item_return";
 
-/** Main families. Health has fixed sub-categories; shopping is classified by store. */
-export const GROUPS = ["health", "shopping", "other"] as const;
+/** Main families. Health has fixed types; shopping is classified by store; the others by a free sub-category. */
+export const GROUPS = ["health", "shopping", "travel", "family", "groceries", "other"] as const;
 export type Group = (typeof GROUPS)[number];
-export const HEALTH_CATEGORIES = ["gp", "specialist", "pharmacy", "dental_optical", "lab_tests"] as const;
+export const HEALTH_CATEGORIES = ["gp", "specialist", "pharmacy", "dental_optical", "lab_tests", "physio", "insurance"] as const;
 export type HealthCategory = (typeof HEALTH_CATEGORIES)[number];
+/** A kept purchase, or an item bought to be sent back (with its return steps). */
+export const SHOPPING_CATEGORIES = ["purchase", "item_return"] as const;
 
 export function groupOf(category: Category): Group {
-  if (category === SHOP_CATEGORY) return "shopping";
-  return category === "other" ? "other" : "health";
+  switch (category) {
+    case "purchase": case "item_return": return "shopping";
+    case "travel": case "family": case "groceries": case "other": return category;
+    default: return "health";
+  }
 }
 
-export const SOURCES = ["social_security", "mutuelle", "retailer", "other"] as const;
+/** The categories to choose from inside a family (a single one for travel, family, groceries and other). */
+export function categoriesOf(group: Group): readonly Category[] {
+  switch (group) {
+    case "health": return HEALTH_CATEGORIES;
+    case "shopping": return SHOPPING_CATEGORIES;
+    default: return [group];
+  }
+}
+
+export const SOURCES = ["social_security", "mutuelle", "retailer", "grant", "other"] as const;
 export type Source = (typeof SOURCES)[number];
 
 export const REFUND_MODES = ["original_payment", "store_credit", "other"] as const;
@@ -59,8 +74,10 @@ export interface Claim {
   store: string;
   /** Health only: the practitioner (doctor, dentist…), free text, grouped case- and accent-insensitively. Optional. */
   practitioner: string;
-  /** Optional free sub-category, for shopping and other (e.g. "clothes"). */
+  /** Optional free sub-category, for every family but health (e.g. "clothes", "hotel", "fuel"). */
   subcategory: string;
+  /** Who the expense is for (a family member, a friend…), free text, grouped case- and accent-insensitively. Optional, any family. */
+  beneficiary: string;
   amount: Cents;
   ref: string;
   notes: string;
@@ -92,10 +109,12 @@ export type ItemState = "refused" | "received" | "gap" | "written_off" | "late" 
 
 export type ClaimStatus =
   | "cancelled" | "to_return" | "late" | "gap" | "to_send"
-  | "partial" | "pending" | "received" | "refused";
+  | "partial" | "pending" | "received" | "refused"
+  /** No refund expected: the expense is only tracked. */
+  | "no_refund";
 
 export const DEFAULT_DELAY_DAYS: Record<Source, number> = {
-  social_security: 7, mutuelle: 14, retailer: 14, other: 14,
+  social_security: 7, mutuelle: 14, retailer: 14, grant: 30, other: 14,
 };
 export const REFUND_DAYS_AFTER_RETURN = 14;
 export const CLAIM_DEADLINE_YEARS = 2;

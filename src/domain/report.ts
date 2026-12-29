@@ -40,14 +40,16 @@ export interface ReportFilter {
   store: string | "all";
   /** Practitioner key from `normKey` ("" = none); only for health. */
   practitioner: string | "all";
-  /** Sub-category key from `normKey` ("" = none); only for shopping and other. */
+  /** Sub-category key from `normKey` ("" = none); every family but health. */
   subcategory: string | "all";
+  /** Beneficiary key from `normKey` ("" = none); every family. */
+  beneficiary: string | "all";
   /** Inclusive bounds on the expense date; "" = no bound. */
   from: Ymd;
   to: Ymd;
 }
 
-export const ALL_FILTER: ReportFilter = { group: "all", category: "all", store: "all", practitioner: "all", subcategory: "all", from: "", to: "" };
+export const ALL_FILTER: ReportFilter = { group: "all", category: "all", store: "all", practitioner: "all", subcategory: "all", beneficiary: "all", from: "", to: "" };
 
 /** Cancelled expenses are not expenses any more: they are left out, as in the totals. */
 export function reportClaims(claims: Claim[], f: ReportFilter): Claim[] {
@@ -58,7 +60,8 @@ export function reportClaims(claims: Claim[], f: ReportFilter): Claim[] {
     if (f.group === "health" && f.category !== "all" && c.category !== f.category) return false;
     if (f.group === "health" && f.practitioner !== "all" && normKey(c.practitioner) !== f.practitioner) return false;
     if (f.group === "shopping" && f.store !== "all" && normKey(c.store) !== f.store) return false;
-    if ((f.group === "shopping" || f.group === "other") && f.subcategory !== "all" && normKey(c.subcategory) !== f.subcategory) return false;
+    if (f.group !== "all" && f.group !== "health" && f.subcategory !== "all" && normKey(c.subcategory) !== f.subcategory) return false;
+    if (f.beneficiary !== "all" && normKey(c.beneficiary) !== f.beneficiary) return false;
     if (f.from && c.date < f.from) return false;
     if (f.to && c.date > f.to) return false;
     return true;
@@ -117,12 +120,17 @@ export function practitionerChoices(claims: Claim[]): Choice[] {
   return choices(claims.filter((c) => groupOf(c.category) === "health" && !c.cancelled).map((c) => ({ text: c.practitioner, mod: c.mod })));
 }
 
+/** People the expenses were for, so far ("" key = none). */
+export function beneficiaryChoices(claims: Claim[]): Choice[] {
+  return choices(claims.filter((c) => !c.cancelled).map((c) => ({ text: c.beneficiary, mod: c.mod })));
+}
+
 /** Sub-categories used so far in the given families ("" key = none). */
 export function subcategoryChoices(claims: Claim[], groups: Group[]): Choice[] {
   return choices(claims.filter((c) => groups.includes(groupOf(c.category)) && !c.cancelled).map((c) => ({ text: c.subcategory, mod: c.mod })));
 }
 
-export type Dimension = "group" | "category" | "store" | "practitioner" | "subcategory";
+export type Dimension = "group" | "category" | "store" | "practitioner" | "subcategory" | "beneficiary";
 
 export interface BreakdownRow extends Totals {
   /** Group or category code, or normalised store / sub-category key. */
@@ -155,10 +163,14 @@ export interface Report {
 
 /** What the breakdowns split by, depending on the chosen family (the main one first). */
 export function dimensionsFor(f: ReportFilter): Dimension[] {
-  if (f.group === "health") return ["category", "practitioner"];
-  if (f.group === "shopping") return ["store", "subcategory"];
-  if (f.group === "other") return ["subcategory"];
-  return ["group"];
+  switch (f.group) {
+    case "health": return ["category", "practitioner", "beneficiary"];
+    case "shopping": return ["store", "subcategory", "beneficiary"];
+    case "travel": return ["subcategory", "beneficiary"];
+    case "family": return ["beneficiary", "subcategory"];
+    case "groceries": case "other": return ["subcategory", "beneficiary"];
+    default: return ["group"];
+  }
 }
 
 export function dimensionFor(f: ReportFilter): Dimension {
@@ -173,6 +185,7 @@ function breakdownOf(list: Claim[], dimension: Dimension, today: Ymd): Breakdown
       : dimension === "category" ? [c.category, c.category]
       : dimension === "store" ? [normKey(c.store), c.store.trim()]
       : dimension === "practitioner" ? [normKey(c.practitioner), c.practitioner.trim()]
+      : dimension === "beneficiary" ? [normKey(c.beneficiary), c.beneficiary.trim()]
       : [normKey(c.subcategory), c.subcategory.trim()];
     const b = buckets.get(key) ?? { label: text, claims: [], mod: 0 };
     b.claims.push(c);

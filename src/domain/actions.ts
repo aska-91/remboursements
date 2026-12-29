@@ -41,13 +41,24 @@ export function defaultDue(source: Source, date: Ymd, category: Category): Ymd {
   return category === SHOP_CATEGORY ? "" : addDays(date, DEFAULT_DELAY_DAYS[source]);
 }
 
-/** Pre-filled lines: Retailer for a return, Sécurité sociale + Mutuelle otherwise. */
+/**
+ * Pre-filled lines: Retailer for a return, Sécurité sociale + Mutuelle for care. Every other expense
+ * starts with none (no refund expected): a line is added by hand when one is.
+ */
 export function defaultItems(category: Category, date: Ymd, amount: Cents): Item[] {
   if (category === SHOP_CATEGORY) return [blankItem("retailer", "", amount)];
+  if (groupOf(category) !== "health" || category === "insurance") return [];
   return [
     blankItem("social_security", defaultDue("social_security", date, category)),
     blankItem("mutuelle", defaultDue("mutuelle", date, category)),
   ];
+}
+
+/** Source suggested for a line added by hand. */
+export function defaultSource(category: Category): Source {
+  if (category === SHOP_CATEGORY) return "retailer";
+  if (category === "travel") return "grant";
+  return groupOf(category) === "health" ? "mutuelle" : "other";
 }
 
 /** Suggested deadline to send a health claim (to check against the contract). */
@@ -65,7 +76,7 @@ export function defaultRefundDue(returnedDate: Ymd): Ymd {
  */
 export function copyInput(c: Claim, date: Ymd): ClaimInput {
   return {
-    date, label: c.label, category: c.category, store: c.store, practitioner: c.practitioner, subcategory: c.subcategory, amount: c.amount,
+    date, label: c.label, category: c.category, store: c.store, practitioner: c.practitioner, subcategory: c.subcategory, beneficiary: c.beneficiary, amount: c.amount,
     ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", refundMode: c.refundMode,
     needsRequest: c.needsRequest, claimBy: c.needsRequest ? defaultClaimBy(date) : "", sentDate: "",
     items: c.items.map((i) => ({ id: newId(), source: i.source, expected: i.expected, due: defaultDue(i.source, date, c.category) })),
@@ -79,6 +90,7 @@ export interface ClaimInput {
   store: string;
   practitioner: string;
   subcategory: string;
+  beneficiary: string;
   amount: Cents;
   ref: string;
   notes: string;
@@ -108,9 +120,10 @@ function applyInput(base: Claim, input: ClaimInput): Claim {
     date: input.date,
     label: input.label.trim(),
     category: input.category,
-    store: shop ? input.store.trim() : "",
+    store: groupOf(input.category) === "shopping" ? input.store.trim() : "",
     practitioner: groupOf(input.category) === "health" ? input.practitioner.trim() : "",
     subcategory: groupOf(input.category) === "health" ? "" : input.subcategory.trim(),
+    beneficiary: input.beneficiary.trim(),
     amount: input.amount,
     ref: input.ref.trim(),
     notes: input.notes.trim(),
@@ -134,7 +147,7 @@ function check(input: ClaimInput): void {
 export function createClaim(input: ClaimInput, now: Timestamp): Claim {
   check(input);
   const empty: Claim = {
-    id: newId(), date: input.date, label: "", category: input.category, store: "", practitioner: "", subcategory: "", amount: 0, ref: "", notes: "",
+    id: newId(), date: input.date, label: "", category: input.category, store: "", practitioner: "", subcategory: "", beneficiary: "", amount: 0, ref: "", notes: "",
     archived: false, cancelled: false, returnBy: "", returnedDate: "", tracking: "", refundMode: "original_payment",
     needsRequest: false, claimBy: "", sentDate: "", log: [], mod: now, items: [],
   };

@@ -1,8 +1,8 @@
 import { useMemo, useRef, useState } from "preact/hooks";
 import type { Category, Claim, Group, RefundMode, Source, Ymd } from "../../domain/types";
-import { DEFAULT_DELAY_DAYS, GROUPS, HEALTH_CATEGORIES, REFUND_MODES, SHOP_CATEGORY, SOURCES, groupOf } from "../../domain/types";
-import { practitionerChoices, storeChoices, subcategoryChoices } from "../../domain/report";
-import { blankItem, copyInput, defaultClaimBy, defaultDue, defaultItems, isLocked, newId, type ClaimInput } from "../../domain/actions";
+import { DEFAULT_DELAY_DAYS, GROUPS, HEALTH_CATEGORIES, REFUND_MODES, SHOP_CATEGORY, SOURCES, categoriesOf, groupOf } from "../../domain/types";
+import { beneficiaryChoices, practitionerChoices, storeChoices, subcategoryChoices } from "../../domain/report";
+import { blankItem, copyInput, defaultClaimBy, defaultDue, defaultItems, defaultSource, isLocked, newId, type ClaimInput } from "../../domain/actions";
 import { labelChoices, latestByLabel } from "../../domain/list";
 import { addDays } from "../../domain/dates";
 import { toCents, toEuros } from "../../domain/money";
@@ -53,6 +53,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
   const [store, setStore] = useState(claim?.store ?? init?.store ?? "");
   const [practitioner, setPractitioner] = useState(claim?.practitioner ?? init?.practitioner ?? "");
   const [subcategory, setSubcategory] = useState(claim?.subcategory ?? init?.subcategory ?? "");
+  const [beneficiary, setBeneficiary] = useState(claim?.beneficiary ?? init?.beneficiary ?? "");
   const [label, setLabel] = useState(claim?.label ?? init?.label ?? "");
   const [amount, setAmount] = useState(claim ? eurosText(claim.amount) : init ? eurosText(init.amount) : "");
   const [ref, setRef] = useState(claim?.ref ?? "");
@@ -87,15 +88,24 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
   const labelSuggestions = useMemo(() => (editing || copyOf ? [] : labelChoices(claims)), [claims, editing, copyOf]);
   const storeSuggestions = storeChoices(claims).filter((c) => c.key);
   const practitionerSuggestions = useMemo(() => practitionerChoices(claims).filter((c) => c.key), [claims]);
-  const subSuggestions = subcategoryChoices(claims, ["shopping", "other"]).filter((c) => c.key);
+  // Ready-made names of the chosen family, then the ones already used (without repeating a name).
+  const subSuggestions = useMemo(() => {
+    const used = subcategoryChoices(claims, [group]).filter((c) => c.key).map((c) => c.label);
+    const ready = group === "health" ? [] : strings.form.suggestions[group];
+    const seen = new Set<string>();
+    return [...used, ...ready].filter((s) => { const k = s.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  }, [claims, group]);
+  const beneficiarySuggestions = useMemo(() => beneficiaryChoices(claims).filter((c) => c.key), [claims]);
+  /** Where a claim to send by hand makes sense: care, a trip (grant) and the free family. */
+  const showRequest = !shop && (group === "health" || group === "travel" || group === "other");
 
   const val = (f: (v: string) => void) => (e: Event) => f((e.target as HTMLInputElement).value);
   const setRow = (id: string, patch: Partial<Row>) => setRows(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
 
   const changeGroup = (g: Group) => {
     setClassTouched(true);
-    // Health keeps its type when already health; shopping and other have a single category.
-    changeCategory(g === "shopping" ? SHOP_CATEGORY : g === "other" ? "other" : group === "health" ? category : HEALTH_CATEGORIES[0]);
+    // The type is kept when it already belongs to the family; otherwise the first one of the family.
+    changeCategory(g === group ? category : categoriesOf(g)[0]!);
   };
   /** The expected dates and the claim deadline follow the expense date, unless set by hand. */
   const changeDate = (v: string) => {
@@ -125,7 +135,8 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     setRow(r.id, { source, ...(recompute ? { due: addDays(date || today, DEFAULT_DELAY_DAYS[source]) } : {}) });
   };
   const addRow = () => {
-    const i = blankItem("mutuelle", defaultDue("mutuelle", date || today, category));
+    const source = defaultSource(category);
+    const i = blankItem(source, defaultDue(source, date || today, category));
     setRows([...rows, { id: newId(), source: i.source, expected: "", due: i.due, dueTouched: false, hasReceipt: false, locked: false }]);
   };
 
@@ -145,6 +156,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     setStore(c.store);
     setSubcategory(c.subcategory);
     setPractitioner(c.practitioner);
+    setBeneficiary(c.beneficiary);
     setAmount(eurosText(c.amount));
     setRefundMode(c.refundMode);
     setNeedsRequest(c.needsRequest);
@@ -166,10 +178,11 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     // Whitespace-only text passes the browser's "required" check: refuse it here, with a message.
     if (!label.trim()) return setError(strings.form.labelRequired);
     if (shop && !store.trim()) return setError(strings.form.storeRequired);
+    const request = showRequest && needsRequest;
     try {
       onSave({
-        date, label, category, store, practitioner, subcategory, amount: toCents(amount), ref, notes, returnBy, returnedDate, tracking, refundMode,
-        needsRequest, claimBy, sentDate,
+        date, label, category, store, practitioner, subcategory, beneficiary, amount: toCents(amount), ref, notes, returnBy, returnedDate, tracking, refundMode,
+        needsRequest: request, claimBy: request ? claimBy : "", sentDate: request ? sentDate : "",
         items: rows.map((r) => ({ id: r.id, source: r.source, expected: toCents(r.expected), due: r.due })),
       });
     } catch {
@@ -192,26 +205,26 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
             </select>
           </label>
         </div>
-        {group === "health" && (
+        {categoriesOf(group).length > 1 && (
           <div class="grid2">
             <label class="f">
-              {strings.form.healthType}
+              {group === "health" ? strings.form.healthType : strings.form.kind}
               <select value={category} onChange={val((v) => changeCategory(v as Category))}>
-                {HEALTH_CATEGORIES.map((c) => <option key={c} value={c}>{strings.categories[c]}</option>)}
+                {categoriesOf(group).map((c) => <option key={c} value={c}>{strings.categories[c]}</option>)}
               </select>
             </label>
-            <label class="f">
+            {group === "health" && <label class="f">
               {strings.form.practitioner}
               <input type="text" maxLength={60} list="practitioner-suggestions" placeholder={strings.form.practitionerPlaceholder} autoComplete="off"
                 value={practitioner} onInput={val((v) => { setClassTouched(true); setPractitioner(v); })} />
-            </label>
+            </label>}
           </div>
         )}
         {group === "shopping" && (
           <div class="f-group">
             <label class="f">
               {strings.form.store}
-              <input type="text" required maxLength={60} list="store-suggestions" placeholder={strings.form.storePlaceholder} autoComplete="off" aria-describedby="store-hint" value={store} onInput={val((v) => { setClassTouched(true); setStore(v); })} />
+              <input type="text" required={shop} maxLength={60} list="store-suggestions" placeholder={strings.form.storePlaceholder} autoComplete="off" aria-describedby="store-hint" value={store} onInput={val((v) => { setClassTouched(true); setStore(v); })} />
             </label>
             <p class="hint" id="store-hint">{strings.form.storeHint}</p>
           </div>
@@ -219,14 +232,19 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
         {group !== "health" && (
           <label class="f">
             {strings.form.subcategory}
-            <input type="text" maxLength={60} list="subcategory-suggestions" placeholder={strings.form.subcategoryPlaceholder} autoComplete="off" value={subcategory} onInput={val((v) => { setClassTouched(true); setSubcategory(v); })} />
+            <input type="text" maxLength={60} list="subcategory-suggestions" placeholder={strings.form.subcategoryPlaceholders[group]} autoComplete="off" value={subcategory} onInput={val((v) => { setClassTouched(true); setSubcategory(v); })} />
           </label>
         )}
+        <label class="f">
+          {strings.form.beneficiary}
+          <input type="text" maxLength={60} list="beneficiary-suggestions" placeholder={strings.form.beneficiaryPlaceholder} autoComplete="off" value={beneficiary} onInput={val((v) => { setClassTouched(true); setBeneficiary(v); })} />
+        </label>
         {prefilledFrom && <p class="hint" role="status">{strings.form.prefilled(prefilledFrom.label, prefilledFrom.date)}</p>}
         <datalist id="label-suggestions">{labelSuggestions.map((l) => <option key={l} value={l} />)}</datalist>
         <datalist id="practitioner-suggestions">{practitionerSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <datalist id="store-suggestions">{storeSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
-        <datalist id="subcategory-suggestions">{subSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
+        <datalist id="subcategory-suggestions">{subSuggestions.map((s) => <option key={s} value={s} />)}</datalist>
+        <datalist id="beneficiary-suggestions">{beneficiarySuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <label class="f">
           {strings.form.label}
           <input type="text" required maxLength={120} list={editing || copyOf ? undefined : "label-suggestions"} placeholder={strings.form.labelPlaceholder} data-autofocus value={label} autoComplete="off"
@@ -253,7 +271,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
             </div>
             <p class="hint">{strings.form.returnHint}</p>
           </fieldset>
-        ) : (
+        ) : showRequest && (
           <div class="block">
             <label class="chk">
               <input type="checkbox" checked={needsRequest} onChange={(e) => changeNeedsRequest((e.target as HTMLInputElement).checked)} />

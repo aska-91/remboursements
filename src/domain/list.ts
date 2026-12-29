@@ -7,7 +7,7 @@ export type ListFilter = (typeof LIST_FILTERS)[number];
 
 /** Urgency order used for sorting. */
 export const STATUS_PRIORITY: Record<ClaimStatus, number> = {
-  late: 0, gap: 1, to_return: 2, to_send: 3, partial: 4, pending: 5, received: 6, refused: 7, cancelled: 8,
+  late: 0, gap: 1, to_return: 2, to_send: 3, partial: 4, pending: 5, received: 6, no_refund: 6, refused: 7, cancelled: 8,
 };
 
 export function matchesFilter(c: Claim, f: ListFilter, today: Ymd): boolean {
@@ -16,9 +16,9 @@ export function matchesFilter(c: Claim, f: ListFilter, today: Ymd): boolean {
   if (c.archived) return false;
   const s = claimStatus(c, today);
   switch (f) {
-    case "in_progress": return s !== "received" && s !== "refused" && s !== "cancelled";
+    case "in_progress": return s !== "received" && s !== "no_refund" && s !== "refused" && s !== "cancelled";
     case "to_chase": return s === "late" || s === "gap";
-    case "done": return s === "received";
+    case "done": return s === "received" || s === "no_refund";
     case "refused_cancelled": return s === "refused" || s === "cancelled";
   }
 }
@@ -27,7 +27,7 @@ export function matchesFilter(c: Claim, f: ListFilter, today: Ymd): boolean {
 export function matchesSearch(c: Claim, query: string, categoryLabel = ""): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
-  const hay = [c.label, c.notes, c.ref, categoryLabel, c.store, c.practitioner, c.subcategory, c.tracking, ...c.log.map((l) => l.text)].join(" ").toLowerCase();
+  const hay = [c.label, c.notes, c.ref, categoryLabel, c.store, c.practitioner, c.subcategory, c.beneficiary, c.tracking, ...c.log.map((l) => l.text)].join(" ").toLowerCase();
   return hay.includes(q);
 }
 

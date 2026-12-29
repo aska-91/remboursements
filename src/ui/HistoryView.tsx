@@ -3,7 +3,7 @@ import { useSessionState } from "./useSessionState";
 import type { Category, Claim, Group, Ymd } from "../domain/types";
 import { GROUPS, HEALTH_CATEGORIES } from "../domain/types";
 import {
-  ALL_FILTER, PERIOD_PRESETS, buildReport, monthlySeries, normKey, periodRange, practitionerChoices, statusOf, storeChoices, subcategoryChoices,
+  ALL_FILTER, PERIOD_PRESETS, buildReport, monthlySeries, normKey, periodRange, beneficiaryChoices, practitionerChoices, statusOf, storeChoices, subcategoryChoices,
   type Breakdown as BreakdownDef, type BreakdownRow, type PeriodPreset, type Report, type ReportFilter, type Totals,
 } from "../domain/report";
 import { claimReceived, claimRemaining } from "../domain/status";
@@ -23,13 +23,14 @@ function monthLabel(month: string): string {
 
 const slug = (s: string) => normKey(s).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "all";
 
-function rowName(dimension: Report["dimension"], r: BreakdownRow, spellings: { store: Map<string, string>; practitioner: Map<string, string> }): string {
+function rowName(dimension: Report["dimension"], r: BreakdownRow, spellings: { store: Map<string, string>; practitioner: Map<string, string>; beneficiary: Map<string, string> }): string {
   switch (dimension) {
     case "group": return strings.groups[r.key as Group];
     case "category": return strings.categories[r.key as Category];
     case "store": return spellings.store.get(r.key) || r.label || strings.noStore;
     case "practitioner": return spellings.practitioner.get(r.key) || r.label || strings.noPractitioner;
     case "subcategory": return r.label || strings.noSubcategory;
+    case "beneficiary": return spellings.beneficiary.get(r.key) || r.label || strings.noBeneficiary;
   }
 }
 
@@ -58,6 +59,7 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
   const [wantedStore, setStore] = useSessionState<string>("history.store", "all");
   const [wantedPractitioner, setPractitioner] = useSessionState<string>("history.practitioner", "all");
   const [wantedSub, setSubcategory] = useSessionState<string>("history.subcategory", "all");
+  const [wantedBeneficiary, setBeneficiary] = useSessionState<string>("history.beneficiary", "all");
   const [preset, setPreset] = useSessionState<Preset>("history.preset", "all");
   const [custom, setCustom] = useSessionState("history.custom", { from: "", to: "" });
   const [newestFirst, setNewestFirst] = useSessionState("history.newestFirst", true);
@@ -68,7 +70,7 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
   const subs = useMemo(
     () => subcategoryChoices(
       group === "shopping" && store !== "all" ? claims.filter((c) => normKey(c.store) === store) : claims,
-      group === "other" ? ["other"] : ["shopping"],
+      group === "all" || group === "health" ? ["shopping"] : [group],
     ),
     [claims, group, store],
   );
@@ -81,16 +83,19 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
   const spellings = useMemo(() => ({
     store: new Map(storeChoices(claims).map((c) => [c.key, c.label])),
     practitioner: new Map(practitionerChoices(claims).map((c) => [c.key, c.label])),
+    beneficiary: new Map(beneficiaryChoices(claims).map((c) => [c.key, c.label])),
   }), [claims]);
+  const beneficiaries = useMemo(() => beneficiaryChoices(claims), [claims]);
+  const beneficiary = wantedBeneficiary === "all" || beneficiaries.some((b) => b.key === wantedBeneficiary) ? wantedBeneficiary : "all";
   const practitioner = wantedPractitioner === "all" || practitioners.some((p) => p.key === wantedPractitioner) ? wantedPractitioner : "all";
   const subcategory = wantedSub === "all" || subs.some((s) => s.key === wantedSub) ? wantedSub : "all";
 
   const range = preset === "custom" ? custom : periodRange(preset, today);
-  const filter: ReportFilter = { ...ALL_FILTER, group, category, store, practitioner, subcategory, ...range };
+  const filter: ReportFilter = { ...ALL_FILTER, group, category, store, practitioner, subcategory, beneficiary, ...range };
   const report = useMemo(
     () => buildReport(claims, filter, today, newestFirst),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [claims, group, category, store, practitioner, subcategory, range.from, range.to, today, newestFirst],
+    [claims, group, category, store, practitioner, subcategory, beneficiary, range.from, range.to, today, newestFirst],
   );
   const withoutStore = useMemo(
     () => claims.filter((c) => c.category === "item_return" && !c.cancelled && !c.store.trim()).length,
@@ -103,16 +108,18 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
     setPractitioner("all");
     setStore("all");
     setSubcategory("all");
+    setBeneficiary("all");
   };
 
   // What the report is about, for the printed header and the file names.
   const what =
     group === "health" ? (category === "all" ? strings.groups.health : strings.categories[category])
     : group === "shopping" ? (store === "all" ? strings.groups.shopping : stores.find((s) => s.key === store)?.label || strings.noStore)
-    : group === "other" ? strings.groups.other
+    : group !== "all" ? strings.groups[group]
     : strings.allFamilies;
   const practitionerLabel = group === "health" && practitioner !== "all" ? practitioners.find((p) => p.key === practitioner)?.label || strings.noPractitioner : "";
-  const subtitle = [what, practitionerLabel, subcategory !== "all" ? subs.find((s) => s.key === subcategory)?.label || strings.noSubcategory : ""].filter(Boolean).join(" · ");
+  const beneficiaryLabel = beneficiary !== "all" ? beneficiaries.find((b) => b.key === beneficiary)?.label || strings.noBeneficiary : "";
+  const subtitle = [what, practitionerLabel, subcategory !== "all" ? subs.find((s) => s.key === subcategory)?.label || strings.noSubcategory : "", beneficiaryLabel].filter(Boolean).join(" · ");
   const periodText = H.periodText(range.from, range.to);
 
   const exportCsv = () => {
@@ -175,12 +182,21 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
               </select>
             </label>
           )}
-          {(group === "shopping" || group === "other") && (
+          {group !== "all" && group !== "health" && (
             <label class="f">
               {H.subcategory}
               <select value={subcategory} onChange={(e) => setSubcategory((e.target as HTMLSelectElement).value)}>
                 <option value="all">{H.allSubcategories}</option>
                 {subs.map((s) => <option key={s.key} value={s.key}>{s.label || strings.noSubcategory}</option>)}
+              </select>
+            </label>
+          )}
+          {beneficiaries.some((b) => b.key) && (
+            <label class="f">
+              {H.beneficiary}
+              <select value={beneficiary} onChange={(e) => setBeneficiary((e.target as HTMLSelectElement).value)}>
+                <option value="all">{H.allBeneficiaries}</option>
+                {beneficiaries.map((b) => <option key={b.key} value={b.key}>{b.label || strings.noBeneficiary}</option>)}
               </select>
             </label>
           )}
@@ -210,7 +226,7 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
           <button type="button" class="btn small primary" onClick={print} disabled={!report.claims.length}>{H.print}</button>
         </div>
         <p class="hint">{H.cancelledNote}</p>
-        {withoutStore > 0 && group !== "health" && group !== "other" && <p class="hint warn">{H.withoutStore(withoutStore)}</p>}
+        {withoutStore > 0 && (group === "all" || group === "shopping") && <p class="hint warn">{H.withoutStore(withoutStore)}</p>}
       </div>
 
       {!report.claims.length ? (
@@ -251,7 +267,7 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
   );
 }
 
-function Breakdown({ breakdown, totals, spellings }: { breakdown: BreakdownDef; totals: Totals; spellings: { store: Map<string, string>; practitioner: Map<string, string> } }) {
+function Breakdown({ breakdown, totals, spellings }: { breakdown: BreakdownDef; totals: Totals; spellings: { store: Map<string, string>; practitioner: Map<string, string>; beneficiary: Map<string, string> } }) {
   const H = strings.history;
   const max = Math.max(...breakdown.rows.map((b) => b.advanced), 1);
   const cells = (x: Totals) => (
