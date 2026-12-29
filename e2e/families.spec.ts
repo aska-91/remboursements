@@ -169,3 +169,19 @@ for (const scheme of ["light", "dark"] as const) {
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`)).toEqual([]);
   });
 }
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`no accessibility violations in the French demo, list and history (${scheme})`, async ({ page }) => {
+    const { default: AxeBuilder } = await import("@axe-core/playwright");
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/?demo");
+    await page.getByLabel("Language").selectOption("fr");
+    await expect(page.getByRole("heading", { name: "Mes dépenses" })).toBeVisible();
+    const list = await new AxeBuilder({ page }).analyze();
+    expect(list.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`)).toEqual([]);
+    await page.getByRole("button", { name: "Historique" }).click();
+    await expect(page.getByRole("heading", { name: "Par personne" })).toBeVisible();
+    const hist = await new AxeBuilder({ page }).analyze();
+    expect(hist.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`)).toEqual([]);
+  });
+}

@@ -93,12 +93,12 @@ test.describe("demo mode", () => {
     await expect(page.locator(".banner.demo")).toBeVisible();
     await openMenu(page);
     const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export a full backup" }).click()]);
-    expect(dl.suggestedFilename()).toMatch(/^demo-refund-tracker-backup-/);
+    expect(dl.suggestedFilename()).toMatch(/^demo-my-expenses-backup-/);
     const file = info.outputPath("demo-backup.json");
     await dl.saveAs(file);
     expect(JSON.parse(await readFile(file, "utf8")).demo).toBe(true);
     const [csv] = await Promise.all([page.waitForEvent("download"), (async () => { await openMenu(page); await page.getByRole("button", { name: "Export to CSV (spreadsheet)" }).click(); })()]);
-    expect(csv.suggestedFilename()).toMatch(/^demo-refund-tracker-/);
+    expect(csv.suggestedFilename()).toMatch(/^demo-my-expenses-detail-/);
     // Real data refuses it, whatever the confirmation: nothing is added.
     await page.getByRole("button", { name: "Leave the demo" }).first().click();
     await expect(page.locator(".banner.demo")).toHaveCount(0);

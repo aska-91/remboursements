@@ -250,6 +250,15 @@ export function buildDemoDoc(today: Ymd): Doc {
     claims.push(A.cancelClaim(c, L("Entered twice", "Saisie deux fois"), at(d(-13))));
   }
 
+  // Spread the "For" field so the by-person breakdown has something to show.
+  const WHOLE = L("Whole family", "Toute la famille");
+  for (const c of claims) {
+    if (c.beneficiary) continue;
+    if (c.category === "groceries" || c.category === "purchase") c.beneficiary = WHOLE;
+    else if (c.practitioner === "Dr Leroy" || c.category === "item_return") c.beneficiary = "Léa";
+    else if (c.category === "gp" || c.category === "specialist") c.beneficiary = L("Me", "Moi");
+  }
+
   claims.sort((a, b) => b.date.localeCompare(a.date));
   return { version: 3, claims, deleted: {} };
 }

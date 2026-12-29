@@ -278,7 +278,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
           <div class="block">
             <label class="chk">
               <input type="checkbox" checked={needsRequest} onChange={(e) => changeNeedsRequest((e.target as HTMLInputElement).checked)} />
-              <span>{strings.form.needsRequest}</span>
+              <span>{group === "health" ? strings.form.needsRequest : strings.form.needsRequestOther}</span>
             </label>
             {needsRequest && (
               <>
@@ -286,7 +286,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
                   <label class="f">{strings.form.claimBy}<input type="date" value={claimBy} onInput={val((v) => { setClaimBy(v); setClaimByTouched(true); })} /></label>
                   <label class="f">{strings.form.sentDate}<input type="date" value={sentDate} onInput={val(setSentDate)} /></label>
                 </div>
-                <p class="hint">{strings.form.requestHint}</p>
+                <p class="hint">{group === "health" ? strings.form.requestHint : strings.form.requestHintOther}</p>
               </>
             )}
           </div>

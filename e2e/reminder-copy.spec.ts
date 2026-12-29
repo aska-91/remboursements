@@ -22,7 +22,7 @@ test.describe("backup reminder", () => {
     await expect(page.locator("#last-backup")).toHaveText("No full backup exported yet.");
     await page.keyboard.press("Escape");
     const [dl] = await Promise.all([page.waitForEvent("download"), banner(page).getByRole("button", { name: "Export a backup now" }).click()]);
-    expect(dl.suggestedFilename()).toMatch(/^refund-tracker-backup-/);
+    expect(dl.suggestedFilename()).toMatch(/^my-expenses-backup-/);
     await expect(banner(page)).toHaveCount(0);
     await openMenu(page);
     await expect(page.locator("#last-backup")).toHaveText(`Last full backup: ${fmt(ymd(0))}`);
