@@ -1,11 +1,13 @@
-# Suivi des remboursements attendus
+# Mes dépenses (suivi des dépenses et des remboursements attendus)
 
 ## Objectif
-Application personnelle pour ne jamais perdre de vue une dépense dont on attend un remboursement, avec un historique complet. Deux cas principaux :
+Application personnelle pour **noter chaque dépense dès qu'elle est faite** (date, note, catégorie, montant, à qui elle est destinée), **suivre le remboursement attendu quand il y en a un** (facultatif, total ou partiel) et **suivre une catégorie en direct** (sommes, évolution, budget) sans attendre le relevé bancaire. Elle ne lit aucun compte bancaire. La classification saisie ici sert ensuite à classer les dépenses dans l'outil précédent (analyse du relevé bancaire) : d'où l'export de la liste classée. Historique complet. Cas de remboursement principaux :
 - **Santé** : consultation (généraliste, spécialiste), pharmacie, dentiste/optique, examens. Remboursement par la Sécurité sociale et/ou la mutuelle.
 - **Shopping** : article acheté puis retourné, remboursement par l'enseigne (carte, avoir ou bon d'achat).
 
-**Familles** : Santé (sous-catégories fixes : médecin généraliste, médecin spécialiste, pharmacie, dentiste / optique, examens / analyses), Achats (classés par **enseigne**, avec une sous-catégorie libre facultative), Autre (sous-catégorie libre facultative). Le choix se fait à la saisie d'une dépense.
+**Familles** (six) : Santé (types fixes : médecin généraliste, médecin spécialiste, pharmacie, dentiste / optique, examens / analyses, kinésithérapie, mutuelle (cotisation) ; praticien facultatif), Achats (« Achat » gardé ou « Achat à retourner » avec les étapes de retour ; classés par **enseigne**, obligatoire seulement pour un retour), Voyages (subventions attendues : source « Subvention », à 30 jours), Famille, Courses, Autre. Toutes sauf Santé ont une **sous-catégorie libre facultative** avec des suggestions prêtes (voyage : transport, hébergement, restauration sur place, déménagement, location de véhicule, carburant, péages…) ; toutes ont un champ **« Pour »** (bénéficiaire, libre, regroupé sans casse ni accents). Le choix se fait à la saisie d'une dépense.
+
+**Remboursement facultatif** : seules les dépenses de santé (sauf la cotisation de mutuelle) et les retours démarrent avec des lignes ; les autres n'en ont aucune. Une dépense sans ligne ni demande à envoyer a l'état **« sans remboursement »** (`no_refund`) : terminée côté remboursement (vue « Terminées », archivable), jamais « en cours ». C'est la seule différence assumée avec le prototype.
 
 Usage pour une seule personne pour l'instant (pas de partage). Doit fonctionner aussi bien sur Android que sur ordinateur (mise en page adaptative, tactile et clavier/souris).
 
@@ -17,7 +19,7 @@ Usage pour une seule personne pour l'instant (pas de partage). Doit fonctionner 
 `prototype/index.html` est un prototype fonctionnel en un seul fichier (HTML, CSS, JS sans dépendance). Il sert de référence pour le comportement et le design. Reprendre ses règles métier telles quelles, puis structurer le code proprement.
 
 ## Modèle de données
-**Dépense (claim)** : id, date, libellé, catégorie (Médecin généraliste, Médecin spécialiste, Pharmacie, Dentiste / Optique, Examens / Analyses, Retour d'article = famille Achats, Autre ; la famille se déduit de la catégorie), enseigne (obligatoire pour les achats, regroupée sans tenir compte de la casse ni des accents), praticien (santé, facultatif, libre, regroupé sans tenir compte de la casse ni des accents), sous-catégorie libre (achats et autre), montant avancé, référence, notes, archivée (bool), issue (vide ou « annulée »), mod (horodatage de dernière modification), journal.
+**Dépense (claim)** : id, date, libellé, catégorie (gp, specialist, pharmacy, dental_optical, lab_tests, physio, insurance = famille Santé ; purchase, item_return = Achats ; travel, family, groceries, other ; la famille se déduit de la catégorie, `groupOf`), enseigne (achats ; obligatoire seulement pour « achat à retourner », regroupée sans tenir compte de la casse ni des accents), praticien (santé, facultatif, libre, regroupé sans tenir compte de la casse ni des accents), sous-catégorie libre (toutes familles sauf Santé), bénéficiaire (`beneficiary`, toutes familles), montant avancé, référence, notes, archivée (bool), issue (vide ou « annulée »), mod (horodatage de dernière modification), journal.
 - Champs shopping : date limite de retour, date de retour effectif, n° de suivi, mode de remboursement (moyen de paiement, avoir/bon d'achat, autre).
 - Champs santé : « demande à envoyer moi-même » (bool), date limite pour réclamer (proposée à date + 2 ans, à vérifier selon le contrat), date d'envoi.
 - Journal : liste d'événements {horodatage, texte}, jamais supprimés.
@@ -45,15 +47,19 @@ Usage pour une seule personne pour l'instant (pas de partage). Doit fonctionner 
 8. **Mode démonstration** : base séparée (`refund-tracker-demo`) remplie d'une trentaine de dépenses d'exemple couvrant tous les statuts et toutes les alertes (`src/demo/`), dates relatives à aujourd'hui, textes dans la langue active. Le mode vit dans l'onglet (sessionStorage) : l'adresse `?demo` l'ouvre, « Quitter la démonstration » supprime ses données et revient aux données réelles, qui ne sont jamais touchées. Pas d'enregistrement automatique en fichier ni d'effacement en démo.
 9. **Rappel de sauvegarde** (`src/domain/reminder.ts`) : bandeau si les données n'ont jamais été exportées (données vieilles de 7 jours) ou si des modifications de plus de 14 jours ne sont pas dans la dernière sauvegarde complète ; « me le rappeler dans une semaine » ; jamais en démo ni quand l'enregistrement automatique dans un fichier est actif ; seul l'export JSON complet compte (pas le CSV). Les deux dates sont dans localStorage (`src/storage/backupState.ts`) et sont effacées avec « Effacer toutes mes données ».
 10. **Dupliquer** une dépense et **pré-remplissage** : quitter le champ libellé d'une nouvelle dépense avec le libellé exact d'une dépense précédente (sans tenir compte de la casse ni des accents) reprend type, enseigne, montant et lignes (rien n'est écrasé si quelque chose est déjà saisi) ; mêmes règles pour le bouton « Dupliquer » (`copyInput` dans `src/domain/actions.ts` : nouvelle date, rien de reçu, envoyé ni retourné).
-11. **Sauvegarde** : export CSV (une ligne par remboursement, journal inclus), export JSON complet, import JSON par fusion sans perte (la version la plus récente gagne, suppressions suivies), **effacer toutes mes données** (confirmation ; arrête l'enregistrement automatique sans modifier le fichier ; les autres fenêtres ouvertes se rechargent ; les données de l'ancien prototype ne sont pas réimportées).
+11. **Sauvegarde** : export de la **liste classée** (une ligne datée par dépense avec famille, type, sous-catégorie, « Pour », montants, statut), export CSV (une ligne par remboursement, journal inclus), export JSON complet, import JSON par fusion sans perte (la version la plus récente gagne, suppressions suivies), **effacer toutes mes données** (confirmation ; arrête l'enregistrement automatique sans modifier le fichier ; les autres fenêtres ouvertes se rechargent ; les données de l'ancien prototype ne sont pas réimportées).
 12. **Verrouillage par code** (simple, `src/lock/lock.ts`, `src/ui/{LockScreen,useLock}.ts*`, `src/ui/dialogs/LockDialog.tsx`) : code de 4 à 64 caractères, seule une empreinte salée (PBKDF2-SHA-256) est gardée dans localStorage (`refund-tracker-lock`). Verrouillé = rechargement de la page : au démarrage rien n'est lu dans IndexedDB tant que le code n'est pas saisi ; l'état « déverrouillé » n'existe qu'en mémoire. Délai croissant après 3 essais ratés (5 s, 30 s, 5 min, conservé après rechargement) ; verrouillage automatique après 1/5/15/30 min sans utilisation ou en arrière-plan, ou à la demande (« Verrouiller ») ; « Code oublié ? » = tout effacer (confirmation). Jamais en démo. Ne chiffre pas les données (le dit l'interface) : les sauvegardes et la copie automatique restent lisibles.
 
 ## À ajouter ensuite (par ordre de priorité)
-1. Rappels (notification ou e-mail hebdomadaire) pour les éléments à traiter.
-2. Pièces à fournir par dépense (feuille de soins, ordonnance, facture, preuve de retour), avec case « envoyée » et pièces jointes (photos, PDF).
-3. Bénéficiaire (membre de la famille) et filtre associé.
-4. Rapprochement avec un relevé bancaire (import CSV) pour pointer les remboursements reçus.
-5. Dépassements d'honoraires : reste à charge prévu comparé au reste à charge réel.
+Généralisation « Mes dépenses » (décidée avec l'utilisateur), en plusieurs PR :
+1. *(fait)* Familles Voyages / Famille / Courses, remboursement facultatif, « Pour » (bénéficiaire), export de la liste classée, renommage.
+2. **Budgets et alertes** : budget **mensuel par catégorie** et budget **par campagne d'achats ou par voyage** (regroupement « projet »), alerte à l'approche du plafond.
+3. **Dépenses récurrentes** enregistrées automatiquement (mutuelle, abonnements…).
+4. **Tableau de suivi en direct** par catégorie (sommes, évolution du mois, budget) et **saisie rapide** (Courses).
+5. Rappels (notification ou e-mail hebdomadaire) pour les éléments à traiter.
+6. Pièces à fournir par dépense (feuille de soins, ordonnance, facture, preuve de retour), avec case « envoyée » et pièces jointes (photos, PDF).
+7. Rapprochement avec un relevé bancaire (import CSV) pour pointer les remboursements reçus.
+8. Dépassements d'honoraires : reste à charge prévu comparé au reste à charge réel.
 
 ## Contraintes techniques souhaitées
 - Application web installable sur téléphone (PWA), qui fonctionne hors ligne.

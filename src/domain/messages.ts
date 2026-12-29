@@ -8,8 +8,8 @@ import { formatMoney as m } from "./money";
 import { getLang, type Lang } from "./locale";
 
 const SOURCES_BY_LANG: Record<Lang, Record<Source, string>> = {
-  en: { social_security: "Sécurité sociale", mutuelle: "Mutuelle", retailer: "Retailer", other: "Other" },
-  fr: { social_security: "Sécurité sociale", mutuelle: "Mutuelle", retailer: "Enseigne", other: "Autre" },
+  en: { social_security: "Sécurité sociale", mutuelle: "Mutuelle", retailer: "Retailer", grant: "Grant", other: "Other" },
+  fr: { social_security: "Sécurité sociale", mutuelle: "Mutuelle", retailer: "Enseigne", grant: "Subvention", other: "Autre" },
 };
 
 export function sourceNames(lang: Lang = getLang()): Record<Source, string> {

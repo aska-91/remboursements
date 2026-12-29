@@ -107,7 +107,7 @@ test.describe("practitioner", () => {
     const [rep] = await Promise.all([page.waitForEvent("download"), panel(page).getByRole("button", { name: "Export to CSV" }).click()]);
     const repRows = (await readFile(await rep.path(), "utf8")).replace(/^﻿/, "").trimEnd().split("\r\n");
     const repCol = repRows[0]!.split(";").indexOf("Practitioner");
-    expect(repCol).toBe(3);
+    expect(repCol).toBe(4);
     expect(repRows.slice(1).map((r) => r.split(";")[repCol]).sort()).toEqual(["Dr Leroy", "Dr Martin", "Dr Petit", "dr martin"].sort());
     void info;
   });

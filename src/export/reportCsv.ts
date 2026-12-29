@@ -26,9 +26,11 @@ export function buildReportCsv(report: Report, today: Ymd): string {
     lines.push([
       cell(formatDate(c.date)),
       cell(strings.groups[groupOf(c.category)]),
+      cell(strings.categories[c.category]),
       cell(typeOrStore(c), true),
       cell(c.practitioner, true),
       cell(c.subcategory, true),
+      cell(c.beneficiary, true),
       cell(c.label, true),
       cell(c.ref, true),
       num(advanced), num(received), num(remaining), num(advanced - received - remaining),

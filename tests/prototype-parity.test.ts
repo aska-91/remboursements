@@ -33,6 +33,12 @@ const source = [
 ].join("\n");
 const P = new Function(source)() as Record<string, any>;
 
+/**
+ * The one deliberate difference with the prototype: an expense with no refund line (and no claim to send)
+ * is "no refund expected", where the prototype called it "pending" and kept it in progress forever.
+ */
+const noRefund = (c: { items: unknown[]; needsRequest: boolean; cancelled: boolean; category: string }) => !c.items.length && !c.needsRequest && !c.cancelled && c.category !== "item_return";
+
 const ITEM: Record<string, ItemState> = { refuse: "refused", recu: "received", ecart: "gap", solde: "written_off", retard: "late", attente: "pending" };
 const STATUS: Record<string, ClaimStatus> = {
   annule: "cancelled", aretourner: "to_return", retard: "late", ecart: "gap", aenvoyer: "to_send",
@@ -86,18 +92,28 @@ describe("same results as the prototype", () => {
   });
   it("expense statuses and amounts", () => {
     old.forEach((c, k) => {
-      expect(claimStatus(neu[k]!, TODAY), `claim ${k}`).toBe(STATUS[P.claimStatus(c)]);
+      const expected = noRefund(neu[k]!) && P.claimStatus(c) === "attente" ? "no_refund" : STATUS[P.claimStatus(c)];
+      expect(claimStatus(neu[k]!, TODAY), `claim ${k}`).toBe(expected);
       expect(claimRemaining(neu[k]!, TODAY), `claim ${k}`).toBe(cents(P.claimRemaining(c)));
       expect(claimReceived(neu[k]!), `claim ${k}`).toBe(cents(P.claimReceived(c)));
       expect(nextDue(neu[k]!, TODAY), `claim ${k}`).toBe(P.nextDue(c));
     });
   });
   it("list filters and urgency order", () => {
-    for (const f of LIST_FILTERS) old.forEach((c, k) => expect(matchesFilter(neu[k]!, f, TODAY)).toBe(P.inFilter(c, FILTER[f])));
+    for (const f of LIST_FILTERS) {
+      old.forEach((c, k) => {
+        // A claim without lines moves from "in progress" to "done".
+        if (noRefund(neu[k]!) && P.claimStatus(c) === "attente" && (f === "in_progress" || f === "done")) {
+          expect(matchesFilter(neu[k]!, f, TODAY)).toBe(f === "done" && !neu[k]!.archived);
+          return;
+        }
+        expect(matchesFilter(neu[k]!, f, TODAY)).toBe(P.inFilter(c, FILTER[f]));
+      });
+    }
     const prio = (c: unknown) => P.PRIO[P.claimStatus(c)];
     for (let k = 0; k + 1 < old.length; k++) {
       const a = prio(old[k]), b = prio(old[k + 1]);
-      if (a !== b) expect(Math.sign(compareClaims(neu[k]!, neu[k + 1]!, TODAY))).toBe(Math.sign(a - b));
+      if (a !== b && !noRefund(neu[k]!) && !noRefund(neu[k + 1]!)) expect(Math.sign(compareClaims(neu[k]!, neu[k + 1]!, TODAY))).toBe(Math.sign(a - b));
     }
   });
   it("to-do list (same entries, same order)", () => {

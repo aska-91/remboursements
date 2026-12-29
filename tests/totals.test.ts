@@ -19,7 +19,7 @@ describe("summary", () => {
     });
   });
   it("by source", () => {
-    expect(remainingBySource(claims, TODAY)).toEqual({ social_security: 700, mutuelle: 2300, retailer: 0, other: 0 });
+    expect(remainingBySource(claims, TODAY)).toEqual({ social_security: 700, mutuelle: 2300, retailer: 0, grant: 0, other: 0 });
   });
   it("by year, newest first", () => {
     expect(yearlyTotals(claims, TODAY)).toEqual([

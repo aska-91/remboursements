@@ -48,6 +48,8 @@ export function claimStatus(c: Claim, today: Ymd): ClaimStatus {
   if (c.cancelled) return "cancelled";
   if (awaitingReturn(c)) return c.returnBy && c.returnBy < today ? "late" : "to_return";
   if (c.needsRequest && !c.sentDate && c.claimBy && c.claimBy < today) return "late";
+  // Nothing expected back: the expense is only tracked (groceries, family, a trip without a grant…).
+  if (!c.items.length && !c.needsRequest && !isShop(c)) return "no_refund";
   const states = c.items.map((i) => itemState(c, i, today));
   const open = c.items.some((i) => itemOpen(c, i, today));
   if (!open && c.items.length) return states.includes("refused") ? "refused" : "received";
@@ -60,7 +62,7 @@ export function claimStatus(c: Claim, today: Ymd): ClaimStatus {
 /** A claim can be archived only once it is over. */
 export function isClosed(c: Claim, today: Ymd): boolean {
   const s = claimStatus(c, today);
-  return s === "received" || s === "refused" || s === "cancelled";
+  return s === "received" || s === "refused" || s === "cancelled" || s === "no_refund";
 }
 
 export function claimRemaining(c: Claim, today: Ymd): number {

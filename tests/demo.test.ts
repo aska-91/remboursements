@@ -24,7 +24,7 @@ describe("demo data", () => {
 
   it("covers every expense status", () => {
     const statuses = new Set(doc.claims.map((c) => claimStatus(c, TODAY)));
-    for (const s of ["pending", "partial", "received", "late", "gap", "to_return", "to_send", "refused", "cancelled"]) expect(statuses.has(s as never), s).toBe(true);
+    for (const s of ["pending", "partial", "received", "late", "gap", "to_return", "to_send", "refused", "cancelled", "no_refund"]) expect(statuses.has(s as never), s).toBe(true);
   });
 
   it("covers every line state", () => {
@@ -37,8 +37,8 @@ describe("demo data", () => {
     for (const k of ["return_overdue", "return_soon", "request_overdue", "request_soon", "item_late", "item_gap"]) expect(kinds.has(k as never), k).toBe(true);
   });
 
-  it("covers the three families, archives, two years, and one store written three ways", () => {
-    expect(new Set(doc.claims.map((c) => groupOf(c.category)))).toEqual(new Set(["health", "shopping", "other"]));
+  it("covers the six families, archives, two years, and one store written three ways", () => {
+    expect(new Set(doc.claims.map((c) => groupOf(c.category)))).toEqual(new Set(["health", "shopping", "travel", "family", "groceries", "other"]));
     expect(doc.claims.some((c) => c.archived)).toBe(true);
     expect(new Set(doc.claims.map((c) => c.date.slice(0, 4))).size).toBeGreaterThanOrEqual(2);
     const decathlon = doc.claims.filter((c) => normKey(c.store) === "decathlon");

@@ -13,9 +13,9 @@ export default defineConfig({
       manifest: {
         id: "./",
         // The UI is bilingual; the home-screen name is in French, the user's language.
-        name: "Mes remboursements",
-        short_name: "Remboursements",
-        description: "Suivi des dépenses en attente de remboursement / Track expenses awaiting a refund.",
+        name: "Mes dépenses",
+        short_name: "Mes dépenses",
+        description: "Suivi des dépenses et des remboursements attendus / Track your expenses and the refunds you expect.",
         lang: "fr",
         start_url: "./",
         scope: "./",

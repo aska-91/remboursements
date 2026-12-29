@@ -126,7 +126,7 @@ test("backup: import asks first, merges once, rejects bad files; CSV export", as
 test("French: switch, remembered after reload, journal in French", async ({ page }) => {
   await start(page, { demo: true });
   await page.getByLabel("Language").selectOption("fr");
-  await expect(page.locator("h1")).toHaveText("Mes remboursements");
+  await expect(page.locator("h1")).toHaveText("Mes dépenses");
   await page.locator("button.chip", { hasText: "Tous" }).click();
   await expect(page.locator(".tile .v").first()).toHaveText("351,59 €");
   const card = page.locator("article", { hasText: "Dr Martin" });
@@ -137,7 +137,7 @@ test("French: switch, remembered after reload, journal in French", async ({ page
   await saved(page);
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("lang", "fr");
-  await expect(page.locator("h1")).toHaveText("Mes remboursements");
+  await expect(page.locator("h1")).toHaveText("Mes dépenses");
 });
 
 test("works offline once loaded", async ({ page, context }) => {

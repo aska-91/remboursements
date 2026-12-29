@@ -24,6 +24,7 @@ test.describe("classification when entering an expense", () => {
     await expect(f.getByLabel("Type of care")).toBeVisible();
     await f.getByLabel("Family").selectOption("shopping");
     await expect(f.getByLabel("Type of care")).toHaveCount(0);
+    await f.locator("label.f", { hasText: "Kind" }).locator("select").selectOption("item_return"); // a purchase to return needs its store
     // Suggestions come from the stores already used, one entry per store.
     const suggestions = await f.locator("#store-suggestions option").evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
     expect(suggestions).toHaveLength(4);
@@ -43,6 +44,7 @@ test.describe("classification when entering an expense", () => {
     await page.getByRole("button", { name: "Add my first expense" }).click();
     const f = page.getByRole("dialog");
     await f.getByLabel("Family").selectOption("shopping");
+    await f.locator("label.f", { hasText: "Kind" }).locator("select").selectOption("item_return");
     await f.getByLabel("Description (who, what)").fill("Sweater");
     await f.getByLabel("Amount paid (€)").fill("45");
     await f.getByRole("combobox", { name: "Store", exact: true }).fill("   ");
@@ -211,9 +213,9 @@ test.describe("history", () => {
     expect(dl.suggestedFilename()).toMatch(/^history-shopping-\d{4}-\d{2}-\d{2}\.csv$/);
     const text = (await readFile(await dl.path(), "utf8")).replace(/^﻿/, "").trimEnd();
     const rows = text.split("\r\n");
-    expect(rows[0]).toBe("Date;Family;Type / Store;Practitioner;Sub-category;Description;Reference;Paid;Refunded;To receive;Out-of-pocket;Status");
+    expect(rows[0]).toBe("Date;Family;Category;Type / Store;Practitioner;Sub-category;For;Description;Reference;Paid;Refunded;To receive;Out-of-pocket;Status");
     expect(rows).toHaveLength(1 + 5); // 5 shopping expenses in 2026
-    expect(rows[1]!.startsWith("05/08/2026;Shopping;DECATHLON;;Sport;Backpack;;49,00;0,00;49,00;0,00;")).toBe(true);
+    expect(rows[1]!.startsWith("05/08/2026;Shopping;Purchase to return;DECATHLON;;Sport;;Backpack;;49,00;0,00;49,00;0,00;")).toBe(true);
   });
 
   test("print: the page asks the browser to print, and the printed page only shows the report", async ({ page }) => {

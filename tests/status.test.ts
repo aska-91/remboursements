@@ -56,8 +56,17 @@ describe("claim status", () => {
     expect(claimStatus(claim({ items: [item({ received: 1000 }), item()] }), TODAY)).toBe("partial");
     expect(claimStatus(claim(), TODAY)).toBe("pending");
   });
-  it("a claim without lines stays pending", () => {
-    expect(claimStatus(claim({ items: [] }), TODAY)).toBe("pending");
+  it("a claim without lines expects no refund, and is finished as far as refunds go", () => {
+    expect(claimStatus(claim({ items: [] }), TODAY)).toBe("no_refund");
+    expect(isClosed(claim({ items: [] }), TODAY)).toBe(true);
+  });
+  it("a claim without lines but with a request to send still has something to do", () => {
+    expect(claimStatus(claim({ items: [], needsRequest: true, claimBy: "2027-01-01" }), TODAY)).toBe("to_send");
+    expect(claimStatus(claim({ items: [], needsRequest: true, claimBy: "2026-01-01" }), TODAY)).toBe("late");
+  });
+  it("a purchase to return keeps its return steps even without lines, and is never 'no refund' once returned", () => {
+    expect(claimStatus(claim({ category: "item_return", store: "Zara", items: [] }), TODAY)).toBe("to_return");
+    expect(claimStatus(claim({ category: "item_return", store: "Zara", items: [], returnedDate: "2026-06-10" }), TODAY)).toBe("pending");
   });
   it("isClosed", () => {
     expect(isClosed(claim({ items: [item({ received: 1000 })] }), TODAY)).toBe(true);

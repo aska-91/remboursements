@@ -11,6 +11,8 @@ import type { AutoSave } from "./useAutoSave";
 import { download } from "./download";
 import { startDemo, leaveDemo } from "../demo/mode";
 import type { LockState } from "./useLock";
+import { ALL_FILTER, buildReport } from "../domain/report";
+import { buildReportCsv } from "../export/reportCsv";
 import { strings } from "./strings";
 
 
@@ -64,6 +66,13 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, demo, lock,
     download(strings.backup.csvFile(data.today), buildCsv(data.doc.claims, data.today), "text/csv;charset=utf-8");
     toast(strings.backup.exported);
   };
+  /** One dated row per expense, with the chosen names: the list to match against the bank statement. */
+  const exportList = () => {
+    close();
+    const report = buildReport(data.doc.claims, ALL_FILTER, data.today, false);
+    download(strings.backup.listFile(data.today), buildReportCsv(report, data.today), "text/csv;charset=utf-8");
+    toast(strings.backup.exported);
+  };
   const exportJson = () => {
     close();
     exportFullBackup(data.doc, data.today, demo);
@@ -107,6 +116,7 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, demo, lock,
       <summary class="btn">{strings.backup.menu}</summary>
       <div class="menu-pop" role="group" aria-label={strings.backup.menu}>
         <button type="button" onClick={exportCsv}>{strings.backup.exportCsv}</button>
+        <button type="button" onClick={exportList}>{strings.backup.exportList}</button>
         <button type="button" onClick={exportJson}>{strings.backup.exportJson}</button>
         <button type="button" onClick={() => { close(); file.current?.click(); }}>{strings.backup.importJson}</button>
         <p class="hint">{strings.backup.hint}</p>
