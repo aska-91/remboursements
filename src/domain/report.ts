@@ -169,7 +169,7 @@ export function dimensionsFor(f: ReportFilter): Dimension[] {
     case "travel": return ["subcategory", "beneficiary"];
     case "family": return ["beneficiary", "subcategory"];
     case "groceries": case "other": return ["subcategory", "beneficiary"];
-    default: return ["group"];
+    default: return ["group", "beneficiary"];
   }
 }
 

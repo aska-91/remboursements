@@ -170,7 +170,7 @@ export function ClaimCard({ c, today, actions }: { c: Claim; today: Ymd; actions
           <div class="meta">{strings.card.paid(c.amount)}</div>
           {c.cancelled ? (
             <b>{strings.card.cancelled}</b>
-          ) : (
+          ) : st === "no_refund" ? null : (
             <>
               <b>{formatMoney(remaining > 0 ? remaining : claimReceived(c))}</b>
               <div class="meta">{remaining > 0 ? strings.card.stillToReceive : strings.card.receivedTotal}</div>

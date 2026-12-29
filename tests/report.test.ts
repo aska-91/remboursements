@@ -192,7 +192,7 @@ describe("practitioners", () => {
   it("shopping: by store and by sub-category; other: by sub-category; all: by family", () => {
     expect(buildReport(claims, { ...ALL_FILTER, group: "shopping" }, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["store", "subcategory", "beneficiary"]);
     expect(buildReport(claims, { ...ALL_FILTER, group: "other" }, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["subcategory", "beneficiary"]);
-    expect(buildReport(claims, ALL_FILTER, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["group"]);
+    expect(buildReport(claims, ALL_FILTER, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["group", "beneficiary"]);
   });
   it("an expense keeps its practitioner only when it is a health expense", () => {
     const base = { date: TODAY, label: "Visit", category: "gp" as const, store: "", practitioner: " Dr Martin ", subcategory: "", beneficiary: "", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", refundMode: "original_payment" as const, needsRequest: false, claimBy: "", sentDate: "", items: A.defaultItems("gp", TODAY, 3000) };

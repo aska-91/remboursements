@@ -118,7 +118,8 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     setClassTouched(true);
     setCategory(c);
     // New expense: pre-fill the lines that fit the category. Editing keeps the user's lines.
-    if (!editing) setRows(rowsFor(c, date, amount));
+    // Editing keeps the user's lines, except that a purchase turned into a return gets its Retailer line (the refund must be followed).
+    if (!editing || (c === SHOP_CATEGORY && rows.length === 0)) setRows(rowsFor(c, date, amount));
   };
   const changeAmount = (v: string) => {
     setAmount(v);
@@ -129,6 +130,8 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     setClassTouched(true);
     setNeedsRequest(checked);
     if (checked && !claimBy) setClaimBy(defaultClaimBy(date || today));
+    // A claim to send is a refund to follow: start a line, or the expense would stay "pending" with nothing expected.
+    if (checked && rows.length === 0) addRow();
   };
   const changeSource = (r: Row, source: Source) => {
     const recompute = !r.dueTouched && !r.hasReceipt && !shop;

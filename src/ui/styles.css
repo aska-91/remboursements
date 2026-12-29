@@ -70,7 +70,7 @@ h1 { font-family: var(--font-display); font-size: 28px; line-height: 1.1; margin
 .card.s-received { border-left-color: var(--ok); }
 .card.s-late, .card.s-refused { border-left-color: var(--late); }
 .card.s-gap { border-left-color: var(--gap); }
-.card.s-cancelled { border-left-color: var(--off); }
+.card.s-cancelled, .card.s-no_refund { border-left-color: var(--off); }
 /* Archived: dashed border (an opacity would lower the text contrast below the accessible minimum). */
 .card.archived { border-style: dashed dashed dashed solid; }
 .card-top { display: flex; flex-wrap: wrap; gap: 8px 16px; justify-content: space-between; align-items: flex-start; }
@@ -84,7 +84,7 @@ h1 { font-family: var(--font-display); font-size: 28px; line-height: 1.1; margin
 .p-received { background: var(--ok-bg); color: var(--ok); }
 .p-late, .p-refused { background: var(--late-bg); color: var(--late); }
 .p-gap { background: var(--gap-bg); color: var(--gap); }
-.p-cancelled, .p-archived { background: var(--off-bg); color: var(--off); }
+.p-cancelled, .p-archived, .p-no_refund { background: var(--off-bg); color: var(--off); }
 .money { text-align: right; font-variant-numeric: tabular-nums; }
 .money b { font-family: var(--font-display); font-size: 20px; }
 

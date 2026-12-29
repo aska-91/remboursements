@@ -80,6 +80,33 @@ test.describe("expenses with and without a refund", () => {
   });
 });
 
+test.describe("the refund is never forgotten", () => {
+  test("a kept purchase edited into a return gets its Retailer line, so the refund is followed", async ({ page }) => {
+    await start(page);
+    const f = await fill(page, { family: "shopping", label: "Desk lamp", amount: "29.99" });
+    await f.getByRole("button", { name: "Save" }).click();
+    await page.locator("button.chip", { hasText: /^Done/ }).click();
+    await page.locator("article", { hasText: "Desk lamp" }).getByRole("button", { name: "Edit" }).click();
+    const e = page.getByRole("dialog");
+    await expect(e.getByRole("group", { name: /Refund line/ })).toHaveCount(0);
+    await field(e, "Kind").selectOption("item_return");
+    await e.getByRole("combobox", { name: "Store", exact: true }).fill("IKEA");
+    await expect(e.getByRole("group", { name: "Refund line 1" })).toBeVisible();
+    await field(e.getByRole("group", { name: "Refund line 1" }) as never, "Source").selectOption("retailer").catch(() => {});
+    await e.getByRole("button", { name: "Save" }).click();
+    await allView(page);
+    await expect(page.locator("article", { hasText: "Desk lamp" }).locator(".pill").first()).toHaveText("To return");
+  });
+
+  test("ticking 'a claim to send' on a trip adds a line to follow", async ({ page }) => {
+    await start(page);
+    const f = await fill(page, { family: "travel", label: "Flight", amount: "300" });
+    await expect(f.getByRole("group", { name: /Refund line/ })).toHaveCount(0);
+    await f.getByLabel("I have a claim to send myself", { exact: false }).check();
+    await expect(f.getByRole("group", { name: "Refund line 1" })).toBeVisible();
+  });
+});
+
 test.describe("who an expense is for", () => {
   test("the person is shown on the card, offered again, filterable in the history, and in the classified list", async ({ page }) => {
     await start(page);
@@ -113,9 +140,9 @@ test.describe("who an expense is for", () => {
     expect(dl.suggestedFilename()).toMatch(/^my-expenses-\d{4}-\d{2}-\d{2}\.csv$/);
     const rows = (await readFile(await dl.path(), "utf8")).replace(/^﻿/, "").trimEnd().split("\r\n");
     expect(rows).toHaveLength(4);
-    expect(rows[0]).toContain("Date;Family;Type / Store;Practitioner;Sub-category;For;Description");
+    expect(rows[0]).toContain("Date;Family;Category;Type / Store;Practitioner;Sub-category;For;Description");
     const gift = rows.find((r) => r.includes("Birthday gift"))!.split(";");
-    expect([gift[1], gift[4], gift[5]]).toEqual(["Family", "Gift", "Léa"]);
+    expect([gift[1], gift[2], gift[5], gift[6]]).toEqual(["Family", "Family", "Gift", "Léa"]);
     expect(rows.find((r) => r.includes("Supermarket"))).toContain("No refund expected");
   });
 });

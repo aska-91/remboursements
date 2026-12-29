@@ -49,7 +49,7 @@ export function claimStatus(c: Claim, today: Ymd): ClaimStatus {
   if (awaitingReturn(c)) return c.returnBy && c.returnBy < today ? "late" : "to_return";
   if (c.needsRequest && !c.sentDate && c.claimBy && c.claimBy < today) return "late";
   // Nothing expected back: the expense is only tracked (groceries, family, a trip without a grant…).
-  if (!c.items.length && !c.needsRequest) return "no_refund";
+  if (!c.items.length && !c.needsRequest && !isShop(c)) return "no_refund";
   const states = c.items.map((i) => itemState(c, i, today));
   const open = c.items.some((i) => itemOpen(c, i, today));
   if (!open && c.items.length) return states.includes("refused") ? "refused" : "received";

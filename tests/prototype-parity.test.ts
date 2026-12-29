@@ -37,7 +37,7 @@ const P = new Function(source)() as Record<string, any>;
  * The one deliberate difference with the prototype: an expense with no refund line (and no claim to send)
  * is "no refund expected", where the prototype called it "pending" and kept it in progress forever.
  */
-const noRefund = (c: { items: unknown[]; needsRequest: boolean; cancelled: boolean }) => !c.items.length && !c.needsRequest && !c.cancelled;
+const noRefund = (c: { items: unknown[]; needsRequest: boolean; cancelled: boolean; category: string }) => !c.items.length && !c.needsRequest && !c.cancelled && c.category !== "item_return";
 
 const ITEM: Record<string, ItemState> = { refuse: "refused", recu: "received", ecart: "gap", solde: "written_off", retard: "late", attente: "pending" };
 const STATUS: Record<string, ClaimStatus> = {

@@ -35,7 +35,7 @@ export const en = {
   } satisfies Record<Category, string>,
   groups: { health: "Health", shopping: "Shopping", travel: "Travel", family: "Family", groceries: "Groceries", other: "Other" } satisfies Record<Group, string>,
   noStore: "No store",
-  noBeneficiary: "Nobody in particular",
+  noBeneficiary: "Not specified",
   noSubcategory: "No sub-category",
   noPractitioner: "No practitioner",
   sources: sourceNames("en") satisfies Record<Source, string>,
@@ -280,7 +280,7 @@ export const en = {
     started: (file: string) => `Automatic saving to “${file}” started`,
     stopped: "Automatic saving stopped",
     suggestedName: "refund-tracker-data.json",
-    fileType: "Refund Tracker data",
+    fileType: "My expenses data",
   },
   history: {
     title: "History",
@@ -348,7 +348,7 @@ export const en = {
     printTitle: (what: string, period: string) => `History · ${what}${period ? ` · ${period}` : ""}`,
     periodText: (from: string, to: string) => (from && to ? `${formatDate(from)} – ${formatDate(to)}` : from ? `from ${formatDate(from)}` : to ? `until ${formatDate(to)}` : "All time"),
     csvFile: (what: string, date: string) => `history-${what}-${date}.csv`,
-    csvHeaders: ["Date", "Family", "Type / Store", "Practitioner", "Sub-category", "For", "Description", "Reference", "Paid", "Refunded", "To receive", "Out-of-pocket", "Status"],
+    csvHeaders: ["Date", "Family", "Category", "Type / Store", "Practitioner", "Sub-category", "For", "Description", "Reference", "Paid", "Refunded", "To receive", "Out-of-pocket", "Status"],
     printedOn: (date: string) => `Printed on ${date}`,
   },
   csv: {

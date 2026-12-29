@@ -108,7 +108,6 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
     setPractitioner("all");
     setStore("all");
     setSubcategory("all");
-    setBeneficiary("all");
   };
 
   // What the report is about, for the printed header and the file names.

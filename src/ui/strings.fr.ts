@@ -36,7 +36,7 @@ export const fr: Strings = {
   },
   groups: { health: "Santé", shopping: "Achats", travel: "Voyages", family: "Famille", groceries: "Courses", other: "Autre" },
   noStore: "Sans enseigne",
-  noBeneficiary: "Personne en particulier",
+  noBeneficiary: "Non précisé",
   noSubcategory: "Sans sous-catégorie",
   noPractitioner: "Sans praticien",
   sources: sourceNames("fr"),
@@ -273,7 +273,7 @@ export const fr: Strings = {
     started: (file) => `Enregistrement automatique dans « ${file} » activé`,
     stopped: "Enregistrement automatique arrêté",
     suggestedName: "remboursements-donnees.json",
-    fileType: "Données Mes remboursements",
+    fileType: "Données Mes dépenses",
   },
   history: {
     title: "Historique",
@@ -341,7 +341,7 @@ export const fr: Strings = {
     printTitle: (what, period) => `Historique · ${what}${period ? ` · ${period}` : ""}`,
     periodText: (from, to) => (from && to ? `${fd(from)} – ${fd(to)}` : from ? `à partir du ${fd(from)}` : to ? `jusqu'au ${fd(to)}` : "Depuis toujours"),
     csvFile: (what, date) => `historique-${what}-${date}.csv`,
-    csvHeaders: ["Date", "Famille", "Type / Enseigne", "Praticien", "Sous-catégorie", "Pour", "Libellé", "Référence", "Avancé", "Remboursé", "À recevoir", "Reste à charge", "Statut"],
+    csvHeaders: ["Date", "Famille", "Catégorie", "Type / Enseigne", "Praticien", "Sous-catégorie", "Pour", "Libellé", "Référence", "Avancé", "Remboursé", "À recevoir", "Reste à charge", "Statut"],
     printedOn: (date) => `Imprimé le ${date}`,
   },
   csv: {
