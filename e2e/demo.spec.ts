@@ -9,7 +9,7 @@ const mine = {
   claims: [{ ...historyData.claims.find((c) => c.id === "s3")!, id: "mine", label: "My own expense" }],
 };
 const openMenu = (page: Page) => page.locator("summary", { hasText: /Backup|Sauvegarde/ }).click();
-const allView = (page: Page) => page.locator("button.chip", { hasText: /^(All|Tous)/ }).click();
+const allView = (page: Page) => page.locator("button.chip", { hasText: /^(All|Toutes)/ }).click();
 
 test.describe("demo mode", () => {
   test("from the empty screen: sample data covering every case, then back to a blank app", async ({ page }) => {

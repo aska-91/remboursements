@@ -24,11 +24,14 @@ export function matchesFilter(c: Claim, f: ListFilter, today: Ymd): boolean {
 }
 
 /** Free-text search over label, notes, reference, tracking number and journal. */
+/** Lower case without accents, so "lea" finds "Léa". */
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
 export function matchesSearch(c: Claim, query: string, categoryLabel = ""): boolean {
-  const q = query.trim().toLowerCase();
+  const q = fold(query);
   if (!q) return true;
-  const hay = [c.label, c.notes, c.ref, categoryLabel, c.store, c.practitioner, c.subcategory, c.beneficiary, c.tracking, ...c.log.map((l) => l.text)].join(" ").toLowerCase();
-  return hay.includes(q);
+  const hay = [c.label, c.notes, c.ref, categoryLabel, c.store, c.practitioner, c.subcategory, c.beneficiary, c.tracking, ...c.log.map((l) => l.text)].join(" ");
+  return fold(hay).includes(q);
 }
 
 export interface ListQuery {

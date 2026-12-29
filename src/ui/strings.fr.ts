@@ -15,6 +15,8 @@ export const fr: Strings = {
   appName: "Mes dépenses",
   tagline: "Notez chaque dépense dès que vous la faites, suivez ce que l'on doit vous rembourser et voyez où vous en êtes.",
   loading: "Chargement…",
+  startFailed: "Les données de cet appareil n'ont pas pu être ouvertes. Fermez les autres fenêtres de l'application et réessayez. Rien n'a été effacé.",
+  startRetry: "Réessayer",
   storageNotPersistent: "Stockage indisponible dans cette fenêtre : les modifications seront perdues à sa fermeture.",
   migrated: (n) => `${plural(n, "dépense importée", "dépenses importées")} depuis la version précédente.`,
   saveFailed: "Enregistrement impossible sur cet appareil. La dernière modification risque d'être perdue si vous fermez l'application.",
@@ -68,7 +70,7 @@ export const fr: Strings = {
     done: "Terminées",
     refused_cancelled: "Refusées / annulées",
     archived: "Archives",
-    all: "Tous",
+    all: "Toutes",
   },
   filtersLabel: "Filtres",
   searchPlaceholder: "Rechercher (médecin, enseigne, note, journal…)",
@@ -220,7 +222,7 @@ export const fr: Strings = {
     requestSoon: (deadline, inDays, label) => `Demande à envoyer avant le ${fd(deadline)} (${inDays}) : ${label}`,
     itemLate: (source, days, amount, label) => `${source} en retard de ${jours(days)} (${m(amount)}) : ${label}`,
     itemGap: (amount, source, label) => `Il manque ${m(amount)} ${deFr(source)} : ${label}`,
-    showMore: (n) => `Afficher les ${n} autres`,
+    showMore: (n) => (n === 1 ? "Afficher l'autre" : `Afficher les ${n} autres`),
     showLess: "Réduire",
   },
   yearly: {
@@ -248,7 +250,7 @@ export const fr: Strings = {
     demoFile: "Ce fichier a été exporté depuis la démonstration (données d'exemple). Il ne peut pas être importé dans vos propres données.",
     invalidFile: "Ce fichier n'est pas une sauvegarde valide",
     confirmTitle: "Importer une sauvegarde",
-    confirmMessage: (n) => `Fusionner les ${plural(n, "dépense", "dépenses")} de ce fichier avec vos données ? Rien n'est perdu : pour chaque dépense, la version la plus récente est gardée.`,
+    confirmMessage: (n) => `Fusionner ${n === 1 ? "la" : "les"} ${plural(n, "dépense", "dépenses")} de ce fichier avec vos données ? Rien n'est perdu : pour chaque dépense, la version la plus récente est gardée.`,
     confirmOk: "Importer",
     imported: (added, updated, removed) =>
       added + updated + removed === 0
@@ -334,7 +336,7 @@ export const fr: Strings = {
     cost: "Reste à charge",
     empty: "Aucune dépense ne correspond à ces filtres.",
     emptyHint: "Essayez une période plus longue ou une autre famille.",
-    withoutStore: (n) => `${plural(n, "achat sans enseigne", "achats sans enseigne")} : modifiez-les pour en ajouter une.`,
+    withoutStore: (n) => `${plural(n, "achat sans enseigne", "achats sans enseigne")} : ${n === 1 ? "modifiez-le" : "modifiez-les"} pour en ajouter une.`,
     print: "Imprimer / Enregistrer en PDF",
     exportCsv: "Exporter en CSV",
     cancelledNote: "Les dépenses annulées ne sont pas comptées.",
@@ -483,7 +485,7 @@ export const fr: Strings = {
     title: "Effacer toutes mes données",
     message: (n) =>
       `Effacer ${n === 1 ? "la dépense" : `les ${n} dépenses`} et tout l'historique de cet appareil ? Cette action est irréversible. Si vous voulez en garder une copie, exportez d'abord une sauvegarde complète.`,
-    messageAutosave: (file) => ` L'enregistrement automatique dans « ${file} » sera arrêté ; ce fichier n'est pas modifié et garde vos dernières données. Si vous le choisissez à nouveau plus tard, ces données reviendront.`,
+    messageAutosave: (file) => ` L'enregistrement automatique dans « ${file} » sera arrêté ; ce fichier n'est pas modifié et garde vos dernières données. Pour les retrouver, utilisez « Importer une sauvegarde » (choisir à nouveau le même fichier pour l'enregistrement automatique risque de le vider).`,
     ok: "Tout effacer",
     nothing: "Il n'y a rien à effacer.",
   },

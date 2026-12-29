@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import * as A from "../src/domain/actions";
-import { normalizeClaim, upgradeClaim } from "../src/domain/data";
-import { listClaims } from "../src/domain/list";
+import { normalizeClaim, readDoc, upgradeClaim } from "../src/domain/data";
+import { listClaims, matchesSearch } from "../src/domain/list";
 import { ALL_FILTER, beneficiaryChoices, buildReport, reportClaims } from "../src/domain/report";
 import { claimStatus } from "../src/domain/status";
 import { CATEGORIES, GROUPS, categoriesOf, groupOf, type Category } from "../src/domain/types";
@@ -140,5 +140,21 @@ describe("history by family and by person", () => {
     expect(row[head.indexOf("For")]).toBe("Léa");
     expect(row[1]).toBe("Family");
     expect(csv.some((l) => l.endsWith("No refund expected"))).toBe(true);
+  });
+});
+
+describe("audit fixes", () => {
+  const base = { label: "X", category: "other" as const, store: "", practitioner: "", subcategory: "", beneficiary: "", amount: 1000, ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", sentDate: "", refundMode: "original_payment" as const, needsRequest: false, claimBy: "", items: [] };
+  it("refuses a date outside a sane range instead of silently replacing it later", () => {
+    expect(() => A.createClaim({ ...base, date: "0026-12-28" }, NOW)).toThrow(/range/);
+    expect(() => A.createClaim({ ...base, date: "9999-12-01" }, NOW)).toThrow(/range/);
+    expect(() => A.createClaim({ ...base, date: "2026-12-28" }, NOW)).not.toThrow();
+  });
+  it("search ignores accents and case", () => {
+    expect(matchesSearch(claim({ beneficiary: "Léa" }), "lea")).toBe(true);
+    expect(matchesSearch(claim({ label: "Vétérinaire" }), "VETERINAIRE")).toBe(true);
+  });
+  it("refuses a backup written by a newer version instead of misreading it", () => {
+    expect(() => readDoc({ version: 4, claims: [] }, TODAY)).toThrow(/newer/);
   });
 });

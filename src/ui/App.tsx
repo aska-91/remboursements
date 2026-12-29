@@ -25,11 +25,20 @@ import { applyLang, getLang, LANGS, strings, type Lang } from "./strings";
 export function App() {
   const [opened, setOpened] = useState<OpenedStorage | null>(null);
   // Behind a code, nothing is read from the device until it is typed. The demo is never locked.
+  const [failed, setFailed] = useState(false);
   const [unlocked, setUnlocked] = useState(() => isDemo() || !readLock());
   useEffect(() => {
-    if (unlocked) void openStorage({ demo: isDemo() }).then(setOpened);
+    if (unlocked) void openStorage({ demo: isDemo() }).then(setOpened, () => setFailed(true));
   }, [unlocked]);
   if (!unlocked) return <LockScreen onUnlock={() => setUnlocked(true)} />;
+  if (failed) {
+    return (
+      <main class="wrap">
+        <p role="alert">{strings.startFailed}</p>
+        <button type="button" class="btn" onClick={() => location.reload()}>{strings.startRetry}</button>
+      </main>
+    );
+  }
   if (!opened) return <main class="wrap"><p>{strings.loading}</p></main>;
   return <Main opened={opened} />;
 }

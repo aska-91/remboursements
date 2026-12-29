@@ -127,7 +127,7 @@ test("French: switch, remembered after reload, journal in French", async ({ page
   await start(page, { demo: true });
   await page.getByLabel("Language").selectOption("fr");
   await expect(page.locator("h1")).toHaveText("Mes dépenses");
-  await page.locator("button.chip", { hasText: "Tous" }).click();
+  await page.locator("button.chip", { hasText: "Toutes" }).click();
   await expect(page.locator(".tile .v").first()).toHaveText("351,59 €");
   const card = page.locator("article", { hasText: "Dr Martin" });
   await card.getByRole("button", { name: "Marquer reçu" }).click();

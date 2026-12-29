@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { fileSaveSupported, type FileHandleLike, type FileMirror, type MirrorStatus } from "../storage/fileMirror";
 import { importBackup } from "../domain/data";
-import { parseBackup } from "../export/json";
+import { isDemoBackup, parseBackup } from "../export/json";
 import type { AppData } from "./useAppData";
 import { strings } from "./strings";
 
@@ -40,7 +40,7 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
     const previous = await mirror.enable(handle);
     // The file already holds a backup (same file chosen again, or from another computer): merge it first.
     let merged = false;
-    if (previous.trim()) {
+    if (previous.trim() && !isDemoBackup(previous)) {
       try {
         const incoming = parseBackup(previous, data.today);
         data.updateDoc((current) => importBackup(current, incoming).doc);

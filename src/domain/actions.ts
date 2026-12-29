@@ -141,6 +141,7 @@ function applyInput(base: Claim, input: ClaimInput): Claim {
 /** A shopping expense needs a store, otherwise the history by store would be incomplete. */
 function check(input: ClaimInput): void {
   if (!input.label.trim()) throw new Error("Label is required");
+  if (!/^(19[5-9]\d|20\d\d|21[0-4]\d)-\d\d-\d\d$/.test(input.date)) throw new Error("Date is out of range");
   if (input.category === SHOP_CATEGORY && !input.store.trim()) throw new Error("Store is required");
 }
 

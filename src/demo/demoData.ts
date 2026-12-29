@@ -1,5 +1,5 @@
 /**
- * Sample data for the demo mode: about 25 invented expenses covering every case
+ * Sample data for the demo mode: about forty invented expenses covering every status, alert and family
  * (each status, each alert, the three families, several stores, last year...).
  * Built with the real actions, so the journals read exactly like real ones.
  * Dates are relative to `today`, so late items and alerts always make sense.
@@ -216,7 +216,7 @@ export function buildDemoDoc(today: Ymd): Doc {
   // ---------------- Other ----------------
   claims.push(receive(create({
     date: d(-33), label: L("Vet visit", "Vétérinaire"), category: "other", subcategory: L("Pets", "Animaux"), amount: 60,
-    lines: [[MU, 30, d(-26)]],
+    lines: [["other" as Source, 30, d(-26)]],
   }), 0, 30, d(-25)));
 
   // ---------------- Travel, family, groceries, kept purchases, other care ----------------

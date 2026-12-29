@@ -6,7 +6,7 @@ import { historyData } from "./historyData";
 const fmt = (s: string) => s.split("-").reverse().join("/");
 const openMenu = (page: Page) => page.locator("summary", { hasText: /Backup|Sauvegarde/ }).click();
 const banner = (page: Page) => page.locator(".banner.warn", { hasText: /backup|sauvegarde/i });
-const allView = (page: Page) => page.locator("button.chip", { hasText: /^(All|Tous)/ }).click();
+const allView = (page: Page) => page.locator("button.chip", { hasText: /^(All|Toutes)/ }).click();
 
 /** The same data, made today: nothing to remind about yet. */
 const freshData = () => ({
