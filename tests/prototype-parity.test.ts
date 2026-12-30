@@ -69,12 +69,21 @@ function randomRawClaim(k: number) {
       refusedReason: "x", lastChase: "",
     };
   });
+  const cat = pick(["Médecin généraliste", "Pharmacie", "Retour d'article", "Retour d'article", "Autre"]);
+  let returnedDate = maybe(pick(DATES));
+  let sentDate = maybe(pick(DATES), 0.3);
+  const needsRequest = rnd() < 0.4;
+  // Two deliberate differences from the prototype (audit): a claim whose lines are all settled no longer has to be sent,
+  // and an item refused by the shop before it was returned no longer has to be returned. Those cases are kept out of the comparison.
+  const settled = items.length > 0 && items.every((i) => i.received != null || i.refused);
+  if (settled && !sentDate) sentDate = pick(DATES);
+  if (items.length > 0 && items.every((i) => i.refused) && !returnedDate) returnedDate = pick(DATES);
   return {
     id: `c${k}`, date: pick(DATES), label: `L${k}`, amount: round2(euros() * 3),
-    cat: pick(["Médecin généraliste", "Pharmacie", "Retour d'article", "Retour d'article", "Autre"]),
+    cat,
     archived: rnd() < 0.2, outcome: rnd() < 0.1 ? "annule" : "",
-    returnBy: maybe(pick(DATES)), returnedDate: maybe(pick(DATES)), needsRequest: rnd() < 0.4,
-    claimBy: maybe(pick(DATES), 0.7), sentDate: maybe(pick(DATES), 0.3),
+    returnBy: maybe(pick(DATES)), returnedDate, needsRequest,
+    claimBy: maybe(pick(DATES), 0.7), sentDate,
     log: [], mod: Math.floor(rnd() * 5), items,
   };
 }

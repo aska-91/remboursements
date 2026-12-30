@@ -6,7 +6,8 @@ export function useToast(): [string | null, (msg: string) => void] {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!msg) return;
-    const t = setTimeout(() => setMsg(null), 2800);
+    // Time to read it: at least 2.8 s, more for long messages.
+    const t = setTimeout(() => setMsg(null), Math.min(12000, Math.max(2800, msg.length * 60)));
     return () => clearTimeout(t);
   }, [msg, tick]);
   return [msg, (m: string) => { setMsg(m); setTick((n) => n + 1); }];

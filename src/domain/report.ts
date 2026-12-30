@@ -92,7 +92,7 @@ function betterSpelling(candidate: { text: string; mod: number }, current: { lab
   return a !== b ? a < b : candidate.text < current.label;
 }
 
-function choices(values: { text: string; mod: number }[]): Choice[] {
+export function choices(values: { text: string; mod: number }[]): Choice[] {
   const map = new Map<string, Choice & { mod: number }>();
   for (const v of values) {
     const key = normKey(v.text);

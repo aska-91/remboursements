@@ -1,0 +1,28 @@
+# Audit 2 / Second audit — « Mes dépenses » (au 30/12/2026)
+
+Réalisé par un relecteur indépendant (lecture de `src/`, scripts jetables, 338 tests) puis vérifié dans le code. / Done by an independent reviewer, then checked in the code.
+
+## Corrigé dans cette version / Fixed in this version
+| Constat | Correction |
+|---|---|
+| M3 — demande remboursée mais jamais « envoyée » redevenait « En retard » (alerte, notification, agenda) | `requestPending` / `allLinesSettled` (`src/domain/status.ts`) : plus d'alerte ni de retard quand toutes les lignes sont réglées |
+| M4 — retour refusé par l'enseigne : alerte sans fin, non archivable | un retour dont toutes les lignes sont refusées est « refusé » (archivable), sans alerte ni agenda |
+| M7 — une sauvegarde réelle importée dans la démo échappait au verrou et à l'effacement | l'import dans la démo n'accepte que ses propres fichiers |
+| M8 — budget et récurrence : un clic à côté perdait la saisie | boîtes de dialogue larges (le fond ne les ferme plus) |
+| M9 — messages d'erreur trop brefs (2,8 s) | durée proportionnelle à la longueur (jusqu'à 12 s) |
+| `parseAmount("0,125")` = 125 € | refusé |
+| Recherche : apostrophe courbe, espaces multiples | normalisés |
+| Démo : cas absents (demandes envoyées, versements cumulés, notes, archives refusée/annulée, hebdomadaire, trimestrielle, campagnes, dépenses futures, 15 mois d'historique) | ajoutés (~275 dépenses) |
+| Graphiques : lecteurs d'écran (rôles) et débordement horizontal du tableau caché | corrigés, axe vérifié clair/sombre en EN et FR |
+
+## Ouvert, à traiter ensuite / Still open (by priority)
+1. **E1** Champs inconnus détruits par une ancienne fenêtre ou un import (`normalizeClaim`, `save()`), `version` jamais augmentée : à corriger **avant d'ajouter un champ** (pièces jointes).
+2. **E2** L'enregistrement automatique écrase le fichier au démarrage sans le relire (deux ordinateurs en alternance) : lire, fusionner, puis écrire.
+3. **M1** Fichier importé piégé (date de journal hors limites, catégorie « constructor », montants négatifs) : borner, `Object.hasOwn`, barrière d'erreur avec export JSON.
+4. **M2** `onBlocking` sur la base avant tout changement de `DB_VERSION`.
+5. M5 archive rouverte ; dépense du quotidien absente de « En cours » ; focus après le menu ; `aria-live` sur toute la liste ; formulaire ouvert sur Santé.
+6. Rendu sans limite (50 par 50) ; campagne dans l'historique et les CSV ; CSP ; contrastes des bordures de champs.
+7. Finitions : espaces insécables dans `formatMoney` et le journal, « de la Sécurité sociale », vocabulaire.
+
+## Vérifié correct / Checked
+Aucun appel réseau tiers, aucun `innerHTML`, calculs en centimes, fuseau Paris 2025-2028, aller-retour JSON identique, formules CSV neutralisées, notification limitée à des nombres, rien lu avant le code, tableau ou liste équivalente pour chaque graphique, performance (5 000 dépenses : ~10 ms par calcul).

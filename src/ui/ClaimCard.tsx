@@ -1,5 +1,5 @@
 import type { Claim, Item, Ymd } from "../domain/types";
-import { claimReceived, claimRemaining, claimStatus, gap, isClosed, isShop, itemOpen, itemState } from "../domain/status";
+import { claimReceived, claimRemaining, claimStatus, gap, isClosed, isShop, itemOpen, itemState, requestPending, returnMoot } from "../domain/status";
 import { daysBetween, formatDateTime } from "../domain/dates";
 import { formatMoney } from "../domain/money";
 import { lastCancelReason } from "../domain/actions";
@@ -91,14 +91,15 @@ function ShopSteps({ c, today, actions }: { c: Claim; today: Ymd; actions: Claim
   const d = c.returnBy ? daysBetween(today, c.returnBy) : null;
   const closedAll = !!c.returnedDate && c.items.length > 0 && !c.items.some((i) => itemOpen(c, i, today));
   const late = c.items.some((i) => itemState(c, i, today) === "late");
-  const step1 = c.returnedDate ? "done" : d !== null && d < 0 ? "bad" : "cur";
-  const step3 = closedAll ? "done" : late ? "bad" : c.returnedDate ? "cur" : "";
+  const moot = returnMoot(c) && !c.returnedDate;
+  const step1 = c.returnedDate || moot ? "done" : d !== null && d < 0 ? "bad" : "cur";
+  const step3 = closedAll || moot ? "done" : late ? "bad" : c.returnedDate ? "cur" : "";
   return (
     <ol class="steps">
       <li class={`step ${step1}`}>
         <b>{strings.shop.step1}</b>
-        <span>{c.returnedDate ? strings.shop.done : c.returnBy ? strings.shop.returnBefore(c.returnBy, strings.inDays(d!)) : strings.shop.noDeadline}</span>
-        {!c.returnedDate && !c.cancelled && <Btn label={strings.actions.markReturned} onClick={() => actions.markReturned(c)} />}
+        <span>{c.returnedDate || moot ? strings.shop.done : c.returnBy ? strings.shop.returnBefore(c.returnBy, strings.inDays(d!)) : strings.shop.noDeadline}</span>
+        {!c.returnedDate && !c.cancelled && !returnMoot(c) && <Btn label={strings.actions.markReturned} onClick={() => actions.markReturned(c)} />}
       </li>
       <li class={`step ${c.returnedDate ? "done" : ""}`}>
         <b>{strings.shop.step2}</b>
@@ -106,7 +107,7 @@ function ShopSteps({ c, today, actions }: { c: Claim; today: Ymd; actions: Claim
       </li>
       <li class={`step ${step3}`}>
         <b>{strings.shop.step3(strings.refundModes[c.refundMode])}</b>
-        <span>{closedAll ? strings.shop.done : c.returnedDate ? strings.shop.left(claimRemaining(c, today)) : strings.shop.afterReturn}</span>
+        <span>{closedAll || moot ? strings.shop.done : c.returnedDate ? strings.shop.left(claimRemaining(c, today)) : strings.shop.afterReturn}</span>
       </li>
     </ol>
   );
@@ -114,16 +115,19 @@ function ShopSteps({ c, today, actions }: { c: Claim; today: Ymd; actions: Claim
 
 function RequestLine({ c, today, actions }: { c: Claim; today: Ymd; actions: ClaimActions }) {
   const d = c.claimBy ? daysBetween(today, c.claimBy) : null;
-  const tone = c.sentDate ? "done" : d !== null && d < 0 ? "bad" : "";
+  const pending = requestPending(c);
+  const tone = c.sentDate || !pending ? "done" : d !== null && d < 0 ? "bad" : "";
   const text = c.sentDate
     ? strings.request.sent(c.sentDate)
-    : c.claimBy
+    : !pending
+      ? strings.request.notNeeded
+      : c.claimBy
       ? strings.request.toSendBefore(c.claimBy, strings.inDays(d!))
       : strings.request.toSendNoDeadline;
   return (
     <div class={`reqline ${tone}`}>
       <span>{text}</span>
-      {!c.sentDate && !c.cancelled && <Btn label={strings.actions.markSent} onClick={() => actions.markSent(c)} />}
+      {pending && !c.cancelled && <Btn label={strings.actions.markSent} onClick={() => actions.markSent(c)} />}
     </div>
   );
 }

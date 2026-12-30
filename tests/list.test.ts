@@ -66,3 +66,12 @@ describe("suggestions from earlier expenses", () => {
     expect(latestByLabel(cs, "  ")).toBeUndefined();
   });
 });
+
+describe("search is forgiving (audit)", () => {
+  it("finds a word with a curly apostrophe typed with a straight one, and ignores double spaces", () => {
+    const c = claim({ label: "Billet d\u2019avion" });
+    expect(matchesSearch(c, "d'avion")).toBe(true);
+    expect(matchesSearch(c, "billet   d\u2019avion")).toBe(true);
+    expect(matchesSearch(claim({ label: "Billet d'avion" }), "d\u2019avion")).toBe(true);
+  });
+});

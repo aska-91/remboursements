@@ -25,7 +25,7 @@ export function matchesFilter(c: Claim, f: ListFilter, today: Ymd): boolean {
 
 /** Free-text search over label, notes, reference, tracking number and journal. */
 /** Lower case without accents, so "lea" finds "Léa". */
-const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2018\u2019\u02bc]/g, "'").replace(/\s+/g, " ").toLowerCase().trim();
 
 export function matchesSearch(c: Claim, query: string, categoryLabel = ""): boolean {
   const q = fold(query);

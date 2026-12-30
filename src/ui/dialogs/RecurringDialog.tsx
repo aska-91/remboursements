@@ -70,7 +70,7 @@ export function RecurringDialog({ recurring, today, onSave, preview, onClose }: 
   };
 
   return (
-    <Dialog title={recurring ? R.dialogEdit : R.dialogNew} onClose={onClose}>
+    <Dialog size="wide" title={recurring ? R.dialogEdit : R.dialogNew} onClose={onClose}>
       <form class="budget-form" onSubmit={submit}>
         <label class="f">
           {R.label}

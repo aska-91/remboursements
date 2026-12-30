@@ -104,9 +104,11 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
     if (!f) return;
     try {
       const text = await f.text();
+      const incoming = parseBackup(text, data.today); // refuses what is not a backup, with its own message
       // A file exported from the demo holds sample data: never mix it into the user's own data.
       if (!demo && isDemoBackup(text)) return toast(strings.backup.demoFile);
-      const incoming = parseBackup(text, data.today);
+      // And the other way round: the demo is not locked, wiped or protected like the real data, so nothing real goes into it.
+      if (demo && !isDemoBackup(text)) return toast(strings.backup.realFileInDemo);
       // Ask first, as the prototype did: the merge loses nothing but changes the data.
       confirm({
         title: strings.backup.confirmTitle,

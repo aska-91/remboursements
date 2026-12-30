@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { claimReceived, claimRemaining, claimStatus, isClosed, itemState, nextDue } from "../src/domain/status";
+import { buildAlerts } from "../src/domain/alerts";
+import { datedReminders } from "../src/domain/reminders";
 import { claim, item, shop, TODAY } from "./fixtures";
 
 describe("item state", () => {
@@ -39,9 +41,9 @@ describe("claim status", () => {
     expect(claimStatus(shop({ returnBy: "2026-06-14" }), TODAY)).toBe("late");
   });
   it("late when the claim deadline has passed without sending", () => {
-    const c = claim({ needsRequest: true, claimBy: "2026-06-14", items: [item({ received: 1000 })] });
+    const c = claim({ needsRequest: true, claimBy: "2026-06-14", items: [item({ received: 400 }), item({ expected: 500 })] });
     expect(claimStatus(c, TODAY)).toBe("late");
-    expect(claimStatus({ ...c, sentDate: "2026-06-10" }, TODAY)).toBe("received");
+    expect(claimStatus({ ...c, sentDate: "2026-06-10" }, TODAY)).not.toBe("late");
   });
   it("received / refused when every line is closed", () => {
     expect(claimStatus(claim({ items: [item({ received: 1000 }), item({ received: 500, writeOff: true })] }), TODAY)).toBe("received");
@@ -90,5 +92,37 @@ describe("claim amounts", () => {
     const c = claim({ items: [item({ due: "2026-07-10" }), item({ due: "2026-07-01", received: 1000 }), item({ due: "2026-07-05" })] });
     expect(nextDue(c, TODAY)).toBe("2026-07-05");
     expect(nextDue(claim({ items: [] }), TODAY)).toBe("9999-12-31");
+  });
+});
+
+describe("settled expenses stop asking for action (audit)", () => {
+  it("a claim paid without ever being sent is received, not late, and raises no alert", () => {
+    const c = claim({ id: "paid", needsRequest: true, claimBy: "2026-06-01", items: [item({ expected: 1000, received: 1000, receivedDate: "2026-05-20" })] });
+    expect(claimStatus(c, TODAY)).toBe("received");
+    expect(buildAlerts([c], TODAY)).toEqual([]);
+    expect(datedReminders([c], TODAY)).toEqual([]);
+    expect(isClosed(c, TODAY)).toBe(true);
+  });
+  it("but one still waiting for money is still late when its deadline has passed", () => {
+    const c = claim({ id: "late", needsRequest: true, claimBy: "2026-06-01", items: [item({ expected: 1000, received: 400, receivedDate: "2026-05-20", due: "2026-07-01" }), item({ expected: 500, due: "2026-07-01" })] });
+    expect(claimStatus(c, TODAY)).toBe("late");
+  });
+  it("an item refused by the shop before it was sent back is over: no return alert, can be archived", () => {
+    const c = shop({ id: "r", returnBy: "2026-06-20", items: [item({ source: "retailer", expected: 3000, due: "", refused: true, refusedReason: "No longer accepted" })] });
+    expect(claimStatus(c, TODAY)).toBe("refused");
+    expect(buildAlerts([c], TODAY)).toEqual([]);
+    expect(datedReminders([c], TODAY)).toEqual([]);
+    expect(isClosed(c, TODAY)).toBe(true);
+  });
+  it("a shop item not refused is still to return", () => {
+    expect(claimStatus(shop({ returnBy: "2026-06-20" }), TODAY)).toBe("to_return");
+  });
+});
+
+describe("a partly paid claim still has to be sent (audit)", () => {
+  it("keeps the sending alert while money is still missing", () => {
+    const c = claim({ id: "p", needsRequest: true, claimBy: "2026-06-20", items: [item({ expected: 1000, received: 200, receivedDate: "2026-06-01", due: "2026-07-01" })] });
+    expect(buildAlerts([c], TODAY).some((a) => a.kind === "request_soon")).toBe(true);
+    expect(claimStatus({ ...c, claimBy: "2026-06-01" }, TODAY)).toBe("late");
   });
 });

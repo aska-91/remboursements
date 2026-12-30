@@ -40,7 +40,7 @@ export function BudgetDialog({ budget, projects, onSave, onClose }: Props) {
   };
 
   return (
-    <Dialog title={budget ? B.dialogEdit : B.dialogNew} onClose={onClose}>
+    <Dialog size="wide" title={budget ? B.dialogEdit : B.dialogNew} onClose={onClose}>
       <form class="budget-form" onSubmit={submit}>
         <label class="f">
           {B.kind}
