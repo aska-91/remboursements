@@ -316,6 +316,7 @@ label.f.inline { flex-direction: row; align-items: center; gap: 8px; }
 .plain-list .live-sub.stacked { display: block; }
 .plain-list > li { align-items: baseline; flex-wrap: nowrap; gap: 12px; }
 .plain-list > li > strong { white-space: nowrap; }
+.plain-list > li > span { min-width: 0; overflow-wrap: anywhere; }
 .quick form { display: flex; flex-direction: column; gap: 10px; }
 .quick .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .budget.inline { border: 0; border-left: 0; padding: 0; background: none; }

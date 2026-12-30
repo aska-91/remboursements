@@ -21,12 +21,13 @@ describe("this month so far", () => {
     expect(liveSummary([g("2026-06-02", 100)], [], "groceries", TODAY).changePercent).toBeNull();
   });
   it("has a running total per day: this month up to today, last month over its whole length", () => {
-    expect(s.days).toHaveLength(30);
+    expect(s.days).toHaveLength(31); // as long as the longer of the two months
     expect(s.days[0]).toEqual({ day: 1, current: 0, previous: 0 });
     expect(s.days[1]).toEqual({ day: 2, current: 4000, previous: 0 });
     expect(s.days[14]).toEqual({ day: 15, current: 5000, previous: 3000 });
     expect(s.days[15]).toEqual({ day: 16, current: null, previous: 3000 });
     expect(s.days[29]).toEqual({ day: 30, current: null, previous: 5000 });
+    expect(s.days[30]).toEqual({ day: 31, current: null, previous: 5000 });
   });
 });
 
@@ -80,5 +81,38 @@ describe("quick entry", () => {
   it("refuses a missing amount, a missing label, or a date out of range", () => {
     const ok = { group: "groceries" as const, amount: 100, subcategory: "", label: "X", beneficiary: "", date: TODAY };
     for (const bad of [{ amount: 0 }, { amount: 1.5 }, { amount: 2e9 }, { label: " " }, { date: "1900-01-01" }]) expect(() => quickClaim({ ...ok, ...bad }, NOW)).toThrow();
+  });
+});
+
+describe("edge cases found in review", () => {
+  it("keeps the end of last month when it is longer than this one", () => {
+    const s = liveSummary([g("2026-01-31", 1000)], [], "groceries", "2026-02-28");
+    expect(s.previousTotal).toBe(1000);
+    expect(s.days).toHaveLength(31);
+    expect(s.days[30]).toEqual({ day: 31, current: null, previous: 1000 });
+  });
+  it("does not mix a type of care with a sub-category of the same name, whatever the order", () => {
+    const care = claim({ category: "insurance", date: "2026-06-02", amount: 1000, items: [] });
+    const other = claim({ category: "family", date: "2026-06-03", amount: 1000, items: [], subcategory: "insurance" });
+    for (const claims of [[care, other], [other, care]]) {
+      const lines = liveSummary(claims, [], "all", TODAY).breakdown;
+      expect(lines).toHaveLength(2);
+      expect(lines.map((l) => [l.label, l.isCategory, l.amount]).sort()).toEqual([["insurance", false, 1000], ["insurance", true, 1000]]);
+    }
+  });
+  it("tells how much dated later this month the budget counts but the figures do not", () => {
+    const s = liveSummary([g("2026-06-02", 8500), g("2026-06-28", 4000)], [budget("groceries", 10000)], "groceries", TODAY);
+    expect(s.paid).toBe(8500);
+    expect(s.paidAfterToday).toBe(4000);
+    expect(s.budget).toMatchObject({ spent: 12500, level: "over" });
+  });
+  it("keeps the percentage honest: never 0 when amounts differ, never -100 when something was paid, capped", () => {
+    const pct = (paid: number, before: number) => liveSummary([g("2026-06-01", paid), g("2026-05-01", before)], [], "groceries", TODAY).changePercent;
+    expect(pct(100000, 100100)).toBe(-1);
+    expect(pct(100100, 100000)).toBe(1);
+    expect(pct(100000, 100000)).toBe(0);
+    expect(pct(100, 100000)).toBe(-99); // 0.1 % of the base would round to -100, but something was paid
+    expect(pct(100000000, 100)).toBe(999);
+    expect(pct(0, 100000)).toBe(-100); // nothing paid: -100 is true
   });
 });

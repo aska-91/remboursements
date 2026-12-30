@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import type { MonthlySeries } from "../domain/report";
 import { formatMoney } from "../domain/money";
 import { getLang, strings } from "./strings";
+import { compactMoney as compact, niceMax } from "./chartScale";
 
 /** Narrowest and widest bar step (SVG units); the plot height is fixed. */
 const MIN_STEP = 30;
@@ -11,19 +12,6 @@ const LEFT = 56;
 const RIGHT = 10;
 const TOP = 14;
 const BOTTOM = 44;
-
-/** Rounds up to 1, 2 or 5 times a power of ten, so the scale has round numbers. */
-function niceMax(cents: number): number {
-  if (cents <= 0) return 100;
-  const p = 10 ** Math.floor(Math.log10(cents));
-  const n = cents / p;
-  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
-}
-
-const compact = (cents: number) =>
-  new Intl.NumberFormat(getLang() === "fr" ? "fr-FR" : "en-IE", { style: "currency", currency: "EUR", notation: "compact", maximumFractionDigits: 1 })
-    .format(cents / 100)
-    .replace(/[  ]/g, " ");
 
 function monthName(month: string, style: "short" | "long"): string {
   return new Intl.DateTimeFormat(getLang(), { month: style, ...(style === "long" ? { year: "numeric" as const } : {}), timeZone: "UTC" }).format(

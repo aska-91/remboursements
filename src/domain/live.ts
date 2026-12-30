@@ -41,6 +41,8 @@ export interface LiveSummary {
   /** What stays at your expense (paid minus refunds received or expected). */
   outOfPocket: Cents;
   count: number;
+  /** Expenses dated later this month, which the budget counts and the figures above do not. */
+  paidAfterToday: Cents;
   /** Paid in the previous month over the same days, and over the whole month. */
   previousToDate: Cents;
   previousTotal: Cents;
@@ -53,6 +55,16 @@ export interface LiveSummary {
 }
 
 const dayOf = (d: Ymd) => Number(d.slice(8));
+
+/** Change in percent: never "0" when the amounts differ, never below -99 when something was paid, capped at 999. */
+function changeOf(paid: Cents, before: Cents): number | null {
+  if (before <= 0) return null;
+  if (paid === before) return 0;
+  const pct = Math.round(((paid - before) / before) * 100);
+  if (pct === 0) return paid > before ? 1 : -1;
+  if (pct <= -100 && paid > 0) return -99;
+  return Math.min(999, pct);
+}
 
 export function liveSummary(claims: Claim[], budgets: Budget[], scope: LiveScope, today: Ymd): LiveSummary {
   const month = today.slice(0, 7);
@@ -68,15 +80,17 @@ export function liveSummary(claims: Claim[], budgets: Budget[], scope: LiveScope
   const lines = new Map<string, BreakdownLine & { mod: number }>();
   const inMonth: Claim[] = [];
   let outOfPocket = 0;
+  let paidAfterToday = 0;
   for (const c of mine) {
     const m = c.date.slice(0, 7);
     if (m === previousMonth) prev[dayOf(c.date)]! += c.amount;
+    if (m === month && c.date > today) paidAfterToday += c.amount;
     if (m !== month || c.date > today) continue;
     cur[dayOf(c.date)]! += c.amount;
     inMonth.push(c);
     outOfPocket += costOf(c, today);
     const health = groupOf(c.category) === "health";
-    const key = health ? c.category : normKey(c.subcategory);
+    const key = health ? `cat:${c.category}` : `sub:${normKey(c.subcategory)}`;
     const label = health ? c.category : c.subcategory.trim();
     const line = lines.get(key) ?? { key, label, isCategory: health, amount: 0, count: 0, mod: c.mod };
     line.amount += c.amount;
@@ -94,14 +108,14 @@ export function liveSummary(claims: Claim[], budgets: Budget[], scope: LiveScope
     if (d <= thisDays && d <= todayDay) runCur += cur[d]!;
     if (d <= prevDays) runPrev += prev[d]!;
     if (d === Math.min(todayDay, prevDays)) previousToDate = runPrev;
-    if (d <= thisDays) days.push({ day: d, current: d <= todayDay ? runCur : null, previous: d <= prevDays ? runPrev : null });
+    days.push({ day: d, current: d <= thisDays && d <= todayDay ? runCur : null, previous: d <= prevDays ? runPrev : null });
   }
   const paid = runCur;
   const previousTotal = runPrev;
   const b = budgets.find((x) => x.kind === "monthly" && x.scope === scope);
   return {
-    scope, month, previousMonth, paid, outOfPocket, count: inMonth.length, previousToDate, previousTotal,
-    changePercent: previousToDate > 0 ? Math.round(((paid - previousToDate) / previousToDate) * 100) : null,
+    scope, month, previousMonth, paid, outOfPocket, count: inMonth.length, paidAfterToday, previousToDate, previousTotal,
+    changePercent: changeOf(paid, previousToDate),
     budget: b ? budgetStatus(b, claims, today) : null,
     breakdown: [...lines.values()].map(({ mod: _mod, ...l }) => l).sort((x, y) => y.amount - x.amount || x.label.localeCompare(y.label)),
     days,

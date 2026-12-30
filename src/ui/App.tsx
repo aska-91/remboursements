@@ -12,6 +12,7 @@ import { RecurringView } from "./RecurringView";
 import { LiveView } from "./LiveView";
 import { quickClaim, type LiveScope, type QuickInput } from "../domain/live";
 import { formatMoney } from "../domain/money";
+import { today as todayNow } from "../domain/dates";
 import { RecurringDialog } from "./dialogs/RecurringDialog";
 import { deleteRecurring, dueOccurrences, generateDue, saveRecurring, setRecurringPaused, type RecurringInput } from "../domain/recurring";
 import type { Recurring } from "../domain/types";
@@ -77,8 +78,10 @@ function Main({ opened }: { opened: OpenedStorage }) {
   const close = () => setDialog(null);
   const [liveScope, setLiveScope] = useState<LiveScope>("groceries");
   const addQuick = (q: QuickInput) => {
-    quickClaim(q, 0); // checked first, so that a refusal reaches the form
-    data.updateDoc((d, now) => ({ ...d, claims: [quickClaim(q, now), ...d.claims] }));
+    // The date is read now, not when the screen was drawn: an entry just after midnight is dated today.
+    const input = { ...q, date: todayNow() };
+    quickClaim(input, 0); // checked first, so that a refusal reaches the form
+    data.updateDoc((d, now) => ({ ...d, claims: [quickClaim(input, now), ...d.claims] }));
     toast(strings.live.quickAdded(formatMoney(q.amount), strings.groups[q.group]));
   };
   const budgets = data.doc.budgets ?? [];

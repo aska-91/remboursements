@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { formatMoney } from "../domain/money";
-import { parseAmount } from "../domain/money";
+import { formatMoney, parseAmount } from "../domain/money";
 import { liveSummary, type LiveScope, type LiveSummary, type QuickInput } from "../domain/live";
-import { subcategoryChoices } from "../domain/report";
+import { normKey, subcategoryChoices } from "../domain/report";
+import { compactMoney, niceMax } from "./chartScale";
 import { GROUPS, type Budget, type Claim, type Group, type Ymd } from "../domain/types";
 import { formatDate } from "../domain/dates";
 import { kindLabel } from "./labels";
@@ -11,16 +11,8 @@ import { getLang, strings } from "./strings";
 const monthName = (month: string) =>
   new Intl.DateTimeFormat(getLang(), { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-15T12:00:00Z`));
 
-/** Rounds up to 1, 2 or 5 times a power of ten, so the scale has round numbers. */
-function niceMax(cents: number): number {
-  if (cents <= 0) return 1000;
-  const p = 10 ** Math.floor(Math.log10(cents));
-  const n = cents / p;
-  return (n <= 1 ? 1 : n <= 2 ? 2 : n <= 5 ? 5 : 10) * p;
-}
-
 const H = 200;
-const L = 52;
+const L = 48;
 const R = 10;
 const T = 12;
 const B = 26;
@@ -42,7 +34,7 @@ function LiveChart({ s }: { s: LiveSummary }) {
     return () => o.disconnect();
   }, []);
   const W = width;
-  const max = niceMax(Math.max(...s.days.map((d) => Math.max(d.current ?? 0, d.previous ?? 0)), 0));
+  const max = niceMax(Math.max(...s.days.map((d) => Math.max(d.current ?? 0, d.previous ?? 0)), 0), 1000);
   const n = s.days.length;
   const x = (day: number) => L + ((day - 1) / Math.max(1, n - 1)) * (W - L - R);
   const y = (cents: number) => T + (H - T - B) - (cents / max) * (H - T - B);
@@ -63,7 +55,7 @@ function LiveChart({ s }: { s: LiveSummary }) {
         {ticks.map((t) => (
           <g key={t}>
             <line x1={L - 4} x2={W - R} y1={y(t)} y2={y(t)} class="grid" />
-            <text x={L - 8} y={y(t) + 4} text-anchor="end" class="axis">{formatMoney(t)}</text>
+            <text x={L - 8} y={y(t) + 4} text-anchor="end" class="axis">{compactMoney(t)}</text>
           </g>
         ))}
         {xTicks.map((d) => <text key={d} x={x(d)} y={H - 8} text-anchor="middle" class="axis">{d}</text>)}
@@ -92,25 +84,26 @@ function LiveChart({ s }: { s: LiveSummary }) {
 interface QuickProps {
   group: Exclude<Group, "health">;
   claims: Claim[];
-  today: Ymd;
+  /** Paid so far this month, for the confirmation. */
+  paid: number;
   onAdd: (q: QuickInput) => void;
 }
 
 /** Amount first: the form is made to add an everyday expense in a few seconds, and stays ready for the next one. */
-function QuickEntry({ group, claims, today, onAdd }: QuickProps) {
+function QuickEntry({ group, claims, paid, onAdd }: QuickProps) {
   const V = strings.live;
   const [amount, setAmount] = useState("");
   const [sub, setSub] = useState("");
   const [label, setLabel] = useState("");
   const [who, setWho] = useState("");
   const [error, setError] = useState("");
+  /** What was just added: stays on screen (the toast goes away, and a phone keyboard may hide it). */
+  const [added, setAdded] = useState("");
   const amountRef = useRef<HTMLInputElement>(null);
-  // Another family: its own sub-categories, nothing carried over.
-  useEffect(() => { setSub(""); setLabel(""); setError(""); }, [group]);
   const used = subcategoryChoices(claims, [group]).filter((c) => c.key).sort((a, b) => b.count - a.count).slice(0, 6).map((c) => c.label);
   const ready = strings.form.suggestions[group];
   const seen = new Set<string>();
-  const chips = [...used, ...ready].filter((s) => { const k = s.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
+  const chips = [...used, ...ready].filter((s) => { const k = normKey(s); if (seen.has(k)) return false; seen.add(k); return true; });
   const submit = (e: Event) => {
     e.preventDefault();
     const cents = parseAmount(amount);
@@ -120,33 +113,34 @@ function QuickEntry({ group, claims, today, onAdd }: QuickProps) {
       return;
     }
     try {
-      onAdd({ group, amount: cents, subcategory: sub.trim(), label: label.trim() || sub.trim() || strings.groups[group], beneficiary: who.trim(), date: today });
+      onAdd({ group, amount: cents, subcategory: sub.trim(), label: label.trim() || sub.trim() || strings.groups[group], beneficiary: who.trim(), date: "" });
     } catch {
       setError(V.quickInvalid);
       return;
     }
-    setAmount(""); setLabel(""); setError("");
+    setAmount(""); setLabel(""); setError(""); setAdded(formatMoney(cents));
     amountRef.current?.focus();
   };
   return (
-    <section class="panel quick" aria-labelledby="quick-title">
+    <section class="panel quick no-print" aria-labelledby="quick-title">
       <h3 class="section-title" id="quick-title">{V.quickTitle}</h3>
-      <form onSubmit={submit}>
+      <form onSubmit={submit} noValidate>
         <label class="f">
           {V.quickAmount}
           <input ref={amountRef} type="text" inputMode="decimal" required autoComplete="off" value={amount} aria-invalid={error ? true : undefined} aria-describedby={error ? "quick-error" : undefined}
-            onInput={(e) => { setAmount((e.target as HTMLInputElement).value); setError(""); }} />
+            onInput={(e) => { setAmount((e.target as HTMLInputElement).value); setError(""); setAdded(""); }} />
         </label>
-        <div role="group" aria-label={V.quickSubs} class="chips">
+        {chips.length > 0 && <div role="group" aria-label={V.quickSubs} class="chips">
           {chips.map((c) => (
             <button key={c} type="button" class="chip" aria-pressed={sub.toLowerCase() === c.toLowerCase()} onClick={() => setSub(sub.toLowerCase() === c.toLowerCase() ? "" : c)}>{c}</button>
           ))}
-        </div>
+        </div>}
         <label class="f">{V.quickSub}<input type="text" maxLength={60} autoComplete="off" value={sub} onInput={(e) => setSub((e.target as HTMLInputElement).value)} /></label>
         <div class="grid2">
           <label class="f">{V.quickLabel}<input type="text" maxLength={120} autoComplete="off" value={label} onInput={(e) => setLabel((e.target as HTMLInputElement).value)} /></label>
           <label class="f">{V.quickFor}<input type="text" maxLength={60} autoComplete="off" value={who} onInput={(e) => setWho((e.target as HTMLInputElement).value)} /></label>
         </div>
+        {added && !error && <p class="hint" role="status">{V.quickDone(added, formatMoney(paid))}</p>}
         {error && <p id="quick-error" class="form-error" role="alert">{error}</p>}
         <div class="row"><button type="submit" class="btn primary">{V.quickAdd}</button></div>
       </form>
@@ -184,6 +178,11 @@ export function LiveView({ claims, budgets, today, scope, onScope, onAdd, onSeeB
         </label>
       </div>
       <p class="hint">{V.month(monthName(s.month))}</p>
+      {scope !== "all" && scope !== "health" ? (
+        <QuickEntry key={scope} group={scope} claims={claims} paid={s.paid} onAdd={onAdd} />
+      ) : (
+        <p class="hint">{scope === "health" ? V.quickHealth : V.quickAll}</p>
+      )}
       <section class="tiles" aria-label={V.month(monthName(s.month))}>
         <div class="tile main"><span class="k">{V.paid}</span><span class="v">{formatMoney(s.paid)}</span><span class="n">{V.expenses(s.count)}</span></div>
         <div class="tile"><span class="k">{V.outOfPocket}</span><span class="v">{formatMoney(s.outOfPocket)}</span></div>
@@ -198,17 +197,13 @@ export function LiveView({ claims, budgets, today, scope, onScope, onAdd, onSeeB
               <span class="bar" aria-hidden="true"><i style={{ width: `${ratio}%` }} /></span>
               <p class="budget-fig"><strong>{V.budgetLine(s.budget.spent, s.budget.limit, pct)}</strong> <span class={`pill b-${s.budget.level}`}>{strings.budgets.level[s.budget.level]}</span></p>
             </div>
+            {s.paidAfterToday > 0 && <p class="hint">{V.afterToday(formatMoney(s.paidAfterToday))}</p>}
             <div class="row"><button type="button" class="btn small" onClick={onSeeBudgets}>{V.seeBudgets}</button></div>
           </>
         ) : (
-          <p class="hint">{V.noBudget} <button type="button" class="linklike" onClick={onSeeBudgets}>{V.addBudget}</button></p>
+          <p class="hint">{scope === "all" ? V.noBudgetAll : V.noBudget} <button type="button" class="linklike" onClick={onSeeBudgets}>{V.addBudget}</button></p>
         )}
       </section>
-      {scope !== "all" && scope !== "health" ? (
-        <QuickEntry group={scope} claims={claims} today={today} onAdd={onAdd} />
-      ) : (
-        <p class="hint">{scope === "health" ? V.quickHealth : V.quickAll}</p>
-      )}
       <LiveChart s={s} />
       <div class="live-grid">
         <section class="panel" aria-labelledby="live-by">
@@ -217,7 +212,7 @@ export function LiveView({ claims, budgets, today, scope, onScope, onAdd, onSeeB
             <ul class="plain-list">
               {s.breakdown.map((l) => (
                 <li key={l.key} class="row spread">
-                  <span>{l.isCategory ? strings.categories[l.label as keyof typeof strings.categories] : l.label || V.none} <span class="live-sub">· {V.expenses(l.count)}</span></span>
+                  <span>{l.isCategory ? strings.categories[l.label as keyof typeof strings.categories] : l.label || strings.noSubcategory} <span class="live-sub">· {V.expenses(l.count)}</span></span>
                   <strong>{formatMoney(l.amount)}</strong>
                 </li>
               ))}

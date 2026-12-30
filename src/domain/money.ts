@@ -31,7 +31,7 @@ export const MAX_BUDGET: Cents = 1_000_000_000;
  * Returns null when the text is not an amount.
  */
 export function parseAmount(text: string): Cents | null {
-  const s = text.replace(/[€\s\u00a0\u202f]/g, "");
+  const s = text.replace(/[€\s\u00a0\u202f]/g, "").replace(/^([.,])/, "0$1").replace(/(\d)[.,]$/, "$1");
   const m = s.match(/^(\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,](\d{1,2}))?$/);
   if (!m) return null;
   const whole = Number(m[1]!.replace(/[.,]/g, ""));

@@ -18,6 +18,8 @@ test.describe("live view and quick entry", () => {
     await expect(q.getByRole("button", { name: "Food", exact: true })).toHaveAttribute("aria-pressed", "true");
     await q.getByRole("button", { name: "Add expense" }).click();
     await expect(page.getByText("€12.50 added to Groceries")).toBeVisible();
+    // The confirmation also stays in the form, with the new total, after the toast is gone.
+    await expect(q.getByRole("status")).toHaveText("€12.50 added · this month so far: €12.50");
     await expect(page.locator(".tile.main .v")).toHaveText("€12.50");
     await expect(page.locator("#live-recent")).toBeVisible();
     await expect(page.locator(".panel", { has: page.locator("#live-recent") })).toContainText("Food");
@@ -36,6 +38,37 @@ test.describe("live view and quick entry", () => {
     await tab(page, "Tracking");
     await allView(page);
     await expect(page.locator("article", { hasText: "Food" })).toHaveCount(2);
+  });
+
+  test("axis amounts fit in the chart margin even above a thousand euros, and the page does not overflow", async ({ page }) => {
+    await start(page);
+    await tab(page, "Live");
+    const q = page.locator(".quick");
+    await q.getByLabel("Amount (€)").fill("12 500");
+    await q.getByRole("button", { name: "Add expense" }).click();
+    await expect(page.locator(".tile.main .v")).toHaveText("€12,500.00");
+    const clipped = await page.locator("svg.live-chart .axis").evaluateAll((els) => els.filter((e) => (e as SVGTextElement).getBBox().x < 0).map((e) => e.textContent));
+    expect(clipped).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+  });
+
+  test("a long description does not push the amount out of its panel", async ({ page }) => {
+    await start(page);
+    await tab(page, "Live");
+    const q = page.locator(".quick");
+    await q.getByLabel("Amount (€)").fill("5");
+    await q.getByLabel("Description (optional)").fill("https://example.com/" + "a".repeat(90));
+    await q.getByRole("button", { name: "Add expense" }).click();
+    const panel = page.locator(".panel", { has: page.locator("#live-recent") });
+    const [p, a] = await Promise.all([panel.boundingBox(), panel.locator("strong").first().boundingBox()]);
+    expect(a!.x + a!.width).toBeLessThanOrEqual(p!.x + p!.width);
+  });
+
+  test("an empty amount gets the app's own message, not the browser's", async ({ page }) => {
+    await start(page);
+    await tab(page, "Live");
+    await page.locator(".quick").getByRole("button", { name: "Add expense" }).click();
+    await expect(page.locator(".quick").getByRole("alert")).toHaveText("Enter an amount above zero, for example 12.50.");
   });
 
   test("refuses a missing or wrong amount with a message", async ({ page }) => {
