@@ -8,13 +8,26 @@ import type { Doc } from "../src/domain/types";
 import { claim } from "./fixtures";
 
 let n = 0;
-const doc = (claims: Doc["claims"], deleted: Doc["deleted"] = {}): Doc => ({ version: 3, claims, deleted });
+const doc = (claims: Doc["claims"], deleted: Doc["deleted"] = {}, budgets: NonNullable<Doc["budgets"]> = []): Doc => ({ version: 3, claims, budgets, deleted });
 const freshDb = () => openDatabase(`test-${++n}`);
 
 function contract(name: string, make: () => Promise<Storage>) {
   describe(`${name} storage`, () => {
     it("starts empty", async () => {
       expect(await (await make()).load()).toEqual(doc([]));
+    });
+    it("keeps budgets: newest version wins, a later deletion removes them, erase clears them", async () => {
+      const s = await make();
+      const b1 = { id: "b1", kind: "monthly" as const, scope: "groceries", amount: 40000, mod: 10 };
+      await s.save(doc([], {}, [b1]));
+      await s.save(doc([], {}, [{ ...b1, amount: 30000, mod: 20 }, { id: "b2", kind: "project" as const, scope: "Summer", amount: 90000, mod: 5 }]));
+      await s.save(doc([], {}, [{ ...b1, amount: 99999, mod: 15 }])); // older: ignored
+      const loaded = (await s.load()).budgets!.slice().sort((x, y) => x.id.localeCompare(y.id));
+      expect(loaded.map((x) => [x.id, x.amount])).toEqual([["b1", 30000], ["b2", 90000]]);
+      await s.save(doc([], { b2: 30 }));
+      expect((await s.load()).budgets!.map((x) => x.id)).toEqual(["b1"]);
+      await s.erase();
+      expect((await s.load()).budgets).toEqual([]);
     });
     it("saves and loads back", async () => {
       const s = await make();
@@ -187,7 +200,8 @@ describe("seeding the demo database", () => {
   });
   it("seeds again only on a new database, and keeps what the user did in it", async () => {
     const db = await freshDb();
-    expect(await seedOnce(db, "seeded", [claim({ id: "x" })])).toBe(true);
+    expect(await seedOnce(db, "seeded", [claim({ id: "x" })], [{ id: "bud", kind: "monthly", scope: "all", amount: 100, mod: 1 }])).toBe(true);
+    expect((await indexedDbStorage(db).load()).budgets).toHaveLength(1);
     await indexedDbStorage(db).save(doc([claim({ id: "mine" })]));
     expect(await seedOnce(db, "seeded", [claim({ id: "y" })])).toBe(false);
     expect((await indexedDbStorage(db).load()).claims.map((c) => c.id).sort()).toEqual(["mine", "x"]);

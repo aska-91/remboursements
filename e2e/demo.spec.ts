@@ -122,7 +122,7 @@ test.describe("demo mode", () => {
     }
     const countA = await a.locator(".card").count();
     expect(countA).toBeGreaterThanOrEqual(24);
-    expect(countA).toBeLessThan(40);
+    expect(countA).toBeLessThan(60); // a doubled sample would be about twice as many
     await a.reload();
     await allView(a);
     expect(await a.locator(".card").count()).toBe(countA);

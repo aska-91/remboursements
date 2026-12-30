@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { buildDemoDoc } from "../src/demo/demoData";
+import { budgetStatuses } from "../src/domain/budget";
 import { buildAlerts } from "../src/domain/alerts";
 import { setLang } from "../src/domain/locale";
 import { ALL_FILTER, buildReport, normKey } from "../src/domain/report";
@@ -14,6 +15,10 @@ describe("demo data", () => {
 
   it("is a valid data set with unique ids and a journal on every expense", () => {
     expect(doc.claims.length).toBeGreaterThanOrEqual(24);
+    // Budgets: at least one over its limit and one close to it, whatever the day of the month.
+    const levels = budgetStatuses(doc.claims, doc.budgets ?? [], TODAY).map((s) => s.level);
+    expect(levels).toContain("over");
+    expect(levels).toContain("near");
     expect(new Set(doc.claims.map((c) => c.id)).size).toBe(doc.claims.length);
     for (const c of doc.claims) {
       expect(c.label).toBeTruthy();

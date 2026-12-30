@@ -125,6 +125,11 @@ export function beneficiaryChoices(claims: Claim[]): Choice[] {
   return choices(claims.filter((c) => !c.cancelled).map((c) => ({ text: c.beneficiary, mod: c.mod })));
 }
 
+/** Campaigns / trips used so far ("" key = none). */
+export function projectChoices(claims: Claim[]): Choice[] {
+  return choices(claims.filter((c) => !c.cancelled).map((c) => ({ text: c.project, mod: c.mod })));
+}
+
 /** Sub-categories used so far in the given families ("" key = none). */
 export function subcategoryChoices(claims: Claim[], groups: Group[]): Choice[] {
   return choices(claims.filter((c) => groups.includes(groupOf(c.category)) && !c.cancelled).map((c) => ({ text: c.subcategory, mod: c.mod })));

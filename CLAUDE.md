@@ -53,7 +53,7 @@ Usage pour une seule personne pour l'instant (pas de partage). Doit fonctionner 
 ## À ajouter ensuite (par ordre de priorité)
 Généralisation « Mes dépenses » (décidée avec l'utilisateur), en plusieurs PR :
 1. *(fait)* Familles Voyages / Famille / Courses, remboursement facultatif, « Pour » (bénéficiaire), export de la liste classée, renommage.
-2. **Budgets et alertes** : budget **mensuel par catégorie** et budget **par campagne d'achats ou par voyage** (regroupement « projet »), alerte à l'approche du plafond.
+2. *(fait)* **Budgets et alertes** (`src/domain/budget.ts`, `src/ui/BudgetsView.tsx`) : budget **mensuel par famille** (ou toutes) et budget **par campagne ou voyage** (champ libre « Campagne ou voyage » sur la dépense, `project`, regroupé sans casse ni accents, toutes familles sauf Santé). Ce qui compte est le **reste à charge** (payé − reçu − reste à recevoir, jamais négatif par dépense, annulées ignorées) ; « près de la limite » dès 80 %, « dépassée » au-delà ; panneau d'alerte dans le suivi et onglet **Budgets**. Un budget par famille et par campagne (réenregistrer remplace la limite). Stockés sous leur propre clé (`budgets`, IndexedDB `meta`) pour qu'une ancienne fenêtre ne les efface pas ; fusion par `mod` le plus récent, suppression suivie dans `deleted`, présents dans l'export JSON complet. Pas encore dans les exports CSV.
 3. **Dépenses récurrentes** enregistrées automatiquement (mutuelle, abonnements…).
 4. **Tableau de suivi en direct** par catégorie (sommes, évolution du mois, budget) et **saisie rapide** (Courses).
 5. Rappels (notification ou e-mail hebdomadaire) pour les éléments à traiter.

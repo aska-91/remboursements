@@ -6,6 +6,11 @@ import { makeClaimActions, type DialogSpec } from "./claimActions";
 import { BackupMenu } from "./BackupMenu";
 import { ClaimList } from "./ClaimList";
 import { HistoryView } from "./HistoryView";
+import { BudgetAlerts, BudgetsView, budgetName } from "./BudgetsView";
+import { BudgetDialog } from "./dialogs/BudgetDialog";
+import { deleteBudget, saveBudget, type BudgetInput } from "../domain/budget";
+import { projectChoices } from "../domain/report";
+import type { Budget } from "../domain/types";
 import { Sources, Tiles, ToDo, YearTotals } from "./Overview";
 import { ActionDialog } from "./dialogs/ActionDialog";
 import { ClaimForm } from "./dialogs/ClaimForm";
@@ -56,13 +61,32 @@ function Main({ opened }: { opened: OpenedStorage }) {
     document.title = `${strings.demo.titlePrefix} · ${strings.appName}`;
   }, [opened.demo, lang]);
   const [dialog, setDialog] = useState<DialogSpec | null>(null);
-  const [view, setView] = useState<"tracking" | "history">("tracking");
+  const [view, setView] = useState<"tracking" | "history" | "budgets">("tracking");
   const [toastMsg, toast] = useToast();
   const autosave = useAutoSave(data, opened.mirror, toast);
   const backup = useBackupReminder(data.doc, { autosaveActive: autosave.status.state === "active" || !autosave.ready, demo: !!opened.demo, today: data.today });
   const lock = useLock(opened);
   const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data]);
   const close = () => setDialog(null);
+  const budgets = data.doc.budgets ?? [];
+  const saveBudgetInput = (input: BudgetInput) => {
+    data.updateDoc((d, now) => saveBudget(d, input, now));
+    toast(strings.budgets.saved);
+  };
+  const askDeleteBudget = (b: Budget) =>
+    setDialog({
+      kind: "confirm",
+      cfg: {
+        title: strings.budgets.deleteTitle,
+        message: strings.budgets.deleteMessage(budgetName(b)),
+        okLabel: strings.budgets.remove,
+        danger: true,
+        onOk: () => {
+          data.updateDoc((d, now) => deleteBudget(d, b.id, now));
+          toast(strings.budgets.deleted);
+        },
+      },
+    });
 
   return (
     <>
@@ -85,7 +109,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
           </div>
         </header>
         <nav class="views no-print" aria-label={strings.views.label}>
-          {(["tracking", "history"] as const).map((v) => (
+          {(["tracking", "history", "budgets"] as const).map((v) => (
             <button key={v} type="button" class="view-tab" aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}>
               {strings.views[v]}
             </button>
@@ -122,7 +146,9 @@ function Main({ opened }: { opened: OpenedStorage }) {
         )}
         {data.migrated > 0 && <p class="banner" role="status">{strings.migrated(data.migrated)}</p>}
         {/* Phone: overview above the list. Desktop: overview in a side column. */}
-        {view === "history" ? (
+        {view === "budgets" ? (
+          <BudgetsView claims={data.doc.claims} budgets={budgets} today={data.today} onAdd={() => setDialog({ kind: "budget" })} onEdit={(b) => setDialog({ kind: "budget", budgetId: b.id })} onDelete={askDeleteBudget} />
+        ) : view === "history" ? (
           <main class="main">
             <HistoryView lang={lang} claims={data.doc.claims} today={data.today} toast={toast} />
           </main>
@@ -131,6 +157,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
             <aside class="side no-print">
               <Tiles claims={data.doc.claims} today={data.today} />
               <ToDo claims={data.doc.claims} today={data.today} actions={actions} />
+              <BudgetAlerts claims={data.doc.claims} budgets={budgets} today={data.today} onSeeAll={() => setView("budgets")} />
               <Sources claims={data.doc.claims} today={data.today} />
               <YearTotals claims={data.doc.claims} today={data.today} />
             </aside>
@@ -143,6 +170,14 @@ function Main({ opened }: { opened: OpenedStorage }) {
 
       {dialog?.kind === "action" && <ActionDialog cfg={dialog.cfg} onClose={close} />}
       {dialog?.kind === "confirm" && <ConfirmDialog cfg={dialog.cfg} onClose={close} />}
+      {dialog?.kind === "budget" && (
+        <BudgetDialog
+          budget={dialog.budgetId ? budgets.find((x) => x.id === dialog.budgetId) : undefined}
+          projects={projectChoices(data.doc.claims).filter((c) => c.key).map((c) => c.label)}
+          onSave={saveBudgetInput}
+          onClose={close}
+        />
+      )}
       {dialog?.kind === "receipt" && (() => {
         const c = data.doc.claims.find((x) => x.id === dialog.claimId);
         const i = c?.items.find((x) => x.id === dialog.itemId);
