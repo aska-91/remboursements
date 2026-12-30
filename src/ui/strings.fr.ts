@@ -572,6 +572,30 @@ export const fr: Strings = {
     unavailable: "La démonstration nécessite un navigateur qui autorise le stockage de session. Elle ne peut pas démarrer ici.",
     titlePrefix: "Démo",
   },
+  reminders: {
+    menu: "Rappels",
+    notifyTitle: "Mes dépenses",
+    notifyBody: (overdue, soon) => {
+      const parts = [overdue ? `${overdue} en retard` : "", soon ? `${soon} à suivre` : ""].filter(Boolean);
+      return `À traiter\u00a0: ${parts.join(", ")}. Ouvrez l'application pour les voir.`;
+    },
+    notify: "Me notifier une fois par jour quand j'ouvre l'application",
+    notifyHint: "L'application n'a pas de serveur : elle ne peut pas se réveiller toute seule quand elle est fermée, la notification arrive à l'ouverture. Elle indique seulement combien d'éléments sont à traiter. Pour un rappel application fermée, utilisez le fichier de calendrier ci-dessous.",
+    denied: "Les notifications sont bloquées pour ce site dans les réglages de votre navigateur.",
+    unsupported: "Ce navigateur n'affiche pas de notifications (sur iPhone, ajoutez d'abord l'application à l'écran d'accueil).",
+    notAnswered: "Aucune réponse à la question du navigateur : les notifications restent désactivées.",
+    joiner: "\u00a0: ",
+    notifyOn: "Notification quotidienne activée.",
+    calendar: "Exporter les dates vers un calendrier (.ics)",
+    calendarHint: "Un événement sur la journée pour chaque date à venir à traiter ou à surveiller (dernier jour pour renvoyer un article, dernier jour pour envoyer une demande, remboursement attendu), avec une alerte à 9\u00a0h la veille. Importez le fichier dans votre calendrier\u00a0: dans Google Agenda, cela se fait sur calendar.google.com depuis un ordinateur, et l'alerte n'est conservée que si l'agenda la respecte, vérifiez donc ses réglages de notification. Les événements terminés restent dans l'agenda\u00a0: supprimez-les-y.",
+    withLabels: "Mettre les descriptions des dépenses dans les événements",
+    withLabelsHint: "Désactivé par défaut : la plupart des calendriers sont synchronisés avec un serveur, et une description peut révéler des informations de santé ou personnelles.",
+    calendarFile: (date) => `mes-depenses-dates-${date}.ics`,
+    calendarName: "Mes dépenses : dates",
+    calendarNone: "Aucune date à venir à exporter (ce qui est en retard est dans «\u00a0À traiter\u00a0»).",
+    calendarDone: (n) => `${plural(n, "date", "dates")} exportée${n > 1 ? "s" : ""} dans un fichier de calendrier.`,
+    titles: { return_by: "Dernier jour pour renvoyer un article", send_by: "Dernier jour pour envoyer une demande", refund_due: "Remboursement attendu" },
+  },
   reminder: {
     never: (days) => `Vous n'avez pas encore exporté de sauvegarde, et vos données ont déjà ${plural(days, "jour", "jours")}. Elles ne vivent que sur cet appareil : une sauvegarde les protège.`,
     old: (days) => `Votre dernière sauvegarde a ${plural(days, "jour", "jours")} et vous avez fait des modifications depuis. Exportez-en une nouvelle pour les garder en sécurité.`,

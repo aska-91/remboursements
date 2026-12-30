@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { readAttempts, readLock, recordFailure, recordSuccess, removeLock, secondsToWait, verifyCode, type LockConfig } from "../lock/lock";
 import { indexedDbStorage, openDatabase } from "../storage/indexedDb";
 import { clearBackupState } from "../storage/backupState";
+import { clearReminderSettings } from "../storage/reminderState";
 import { Dialog } from "./components/Dialog";
 import { strings } from "./strings";
 
@@ -13,6 +14,7 @@ async function eraseEverything(): Promise<boolean> {
     return false; // not erased: the lock stays
   }
   clearBackupState();
+  clearReminderSettings();
   removeLock();
   return true;
 }

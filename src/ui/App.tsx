@@ -28,6 +28,7 @@ import { Toast, useToast } from "./components/Toast";
 import { useAppData } from "./useAppData";
 import { useAutoSave } from "./useAutoSave";
 import { useBackupReminder } from "./useBackupReminder";
+import { useReminders } from "./useReminders";
 import { LockScreen } from "./LockScreen";
 import { LockDialog } from "./dialogs/LockDialog";
 import { useLock } from "./useLock";
@@ -73,6 +74,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
   const [toastMsg, toast] = useToast();
   const autosave = useAutoSave(data, opened.mirror, toast);
   const backup = useBackupReminder(data.doc, { autosaveActive: autosave.status.state === "active" || !autosave.ready, demo: !!opened.demo, today: data.today });
+  const reminders = useReminders(data.doc, { demo: !!opened.demo, today: data.today });
   const lock = useLock(opened);
   const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data]);
   const close = () => setDialog(null);
@@ -149,7 +151,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
                 {LANGS.map((l) => <option key={l} value={l} lang={l}>{l === "en" ? "English" : "Français"}</option>)}
               </select>
             </label>
-            <BackupMenu backup={backup} demo={!!opened.demo} data={data} toast={toast} confirm={(cfg) => setDialog({ kind: "confirm", cfg })} autosave={autosave} lock={lock} openLock={(mode) => setDialog({ kind: "lock", mode })} />
+            <BackupMenu backup={backup} reminders={reminders} demo={!!opened.demo} data={data} toast={toast} confirm={(cfg) => setDialog({ kind: "confirm", cfg })} autosave={autosave} lock={lock} openLock={(mode) => setDialog({ kind: "lock", mode })} />
             {lock.config && <button type="button" class="btn" onClick={() => void lock.lockNow()}>{strings.lock.lockNow}</button>}
             <button type="button" class="btn primary" onClick={() => setDialog({ kind: "form" })}>{strings.newExpense}</button>
           </div>

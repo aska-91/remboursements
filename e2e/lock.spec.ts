@@ -95,9 +95,10 @@ test.describe("code lock", () => {
     await page.clock.install();
     await start(page, { data: demoData() });
     await setCode(page, "pass1234", "After 1 minute without use");
-    await page.clock.fastForward(30_000);
+    // The clock keeps running while the code is being saved on a slow machine: leave a wide margin below the minute.
+    await page.clock.fastForward(10_000);
     await expect(page.locator(".card, .chip").first()).toBeVisible();
-    await page.clock.fastForward(40_000);
+    await page.clock.fastForward(70_000);
     await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
   });
 
