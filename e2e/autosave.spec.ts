@@ -4,8 +4,17 @@ import { expect, start, test } from "./fixtures";
 /** Replaces the native file picker with a file in the browser's private file system (same API). */
 async function fakePicker(page: Page) {
   await page.addInitScript(() => {
-    (window as unknown as { showSaveFilePicker: () => Promise<FileSystemFileHandle> }).showSaveFilePicker = async () =>
-      (await navigator.storage.getDirectory()).getFileHandle("autosave.json", { create: true });
+    const w = window as unknown as { showSaveFilePicker: () => Promise<FileSystemFileHandle>; showOpenFilePicker: () => Promise<FileSystemFileHandle[]> };
+    const file = async () => (await navigator.storage.getDirectory()).getFileHandle("autosave.json", { create: true });
+    // Like the real Save dialog, an existing file is emptied before the page gets its handle.
+    w.showSaveFilePicker = async () => {
+      const h = await file();
+      const wr = await h.createWritable();
+      await wr.close();
+      return h;
+    };
+    // The real Open dialog leaves the file as it is.
+    w.showOpenFilePicker = async () => [await file()];
   });
 }
 const readFile = (page: Page) =>
@@ -34,7 +43,7 @@ test("saves to the chosen file after every change, and stops when asked", async 
   await start(page, { demo: true });
   await writeFile(page, "");
   await openMenu(page);
-  await page.getByRole("button", { name: "Save automatically to a file…" }).click();
+  await page.getByRole("button", { name: "Save automatically to a new file…" }).click();
   await expect(page.locator(".toast")).toHaveText("Automatic saving to “autosave.json” started");
   await expect.poll(async () => JSON.parse((await readFile(page)) || "{}").claims?.length).toBe(8);
   await openMenu(page);
@@ -61,12 +70,12 @@ test("saves to the chosen file after every change, and stops when asked", async 
   expect(await readFile(page)).toBe(before);
 });
 
-test("choosing a file that already holds a backup merges it first", async ({ page }) => {
+test("choosing an existing file that holds a backup merges it first (and the Save dialog would have emptied it)", async ({ page }) => {
   await fakePicker(page);
   await start(page);
   await writeFile(page, JSON.stringify({ version: 3, claims: [{ id: "from-file", label: "From the file", category: "pharmacy", amount: 1000, date: "2026-01-05", items: [], log: [], mod: 1 }], deleted: {} }));
   await openMenu(page);
-  await page.getByRole("button", { name: "Save automatically to a file…" }).click();
+  await page.getByRole("button", { name: "Use an existing file…" }).click();
   await page.locator("button.chip", { hasText: "All" }).click();
   await expect(page.locator(".card .title")).toHaveText(["From the file"]);
   await expect.poll(() => readFile(page)).toContain("From the file");
@@ -77,7 +86,7 @@ test("browsers without file access show the manual backup instead", async ({ pag
   await start(page);
   await openMenu(page);
   await expect(page.getByText("needs Chrome or Edge on a computer")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Save automatically to a file…" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Save automatically to a new file…" })).toHaveCount(0);
 });
 
 test("erasing right after a change still leaves that change in the file", async ({ page }) => {
@@ -85,7 +94,7 @@ test("erasing right after a change still leaves that change in the file", async 
   await start(page, { demo: true });
   await writeFile(page, "");
   await openMenu(page);
-  await page.getByRole("button", { name: "Save automatically to a file…" }).click();
+  await page.getByRole("button", { name: "Save automatically to a new file…" }).click();
   await expect.poll(async () => JSON.parse((await readFile(page)) || "{}").claims?.length).toBe(8);
   // Add a note and erase at once: the debounced write has not happened yet.
   const card = page.locator("article", { hasText: "Dr Martin" });
@@ -99,4 +108,22 @@ test("erasing right after a change still leaves that change in the file", async 
   const text = await readFile(page);
   expect(JSON.parse(text).claims).toHaveLength(8); // the file was not emptied
   expect(text).toContain("Last change before erasing");
+});
+
+test("after an erase, choosing the same file with 'Use an existing file' brings the data back", async ({ page }) => {
+  await fakePicker(page);
+  await start(page, { demo: true });
+  await writeFile(page, "");
+  await openMenu(page);
+  await page.getByRole("button", { name: "Save automatically to a new file…" }).click();
+  await expect.poll(async () => JSON.parse((await readFile(page)) || "{}").claims?.length).toBe(8);
+  await openMenu(page);
+  await page.getByRole("button", { name: "Erase all my data…" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Erase everything" }).click();
+  await expect(page.locator(".empty")).toBeVisible();
+  await openMenu(page);
+  await page.getByRole("button", { name: "Use an existing file…" }).click();
+  await page.locator("button.chip", { hasText: "All" }).click();
+  await expect(page.locator(".card")).toHaveCount(8);
+  expect(JSON.parse(await readFile(page)).claims).toHaveLength(8);
 });

@@ -11,12 +11,14 @@ export interface AutoSave {
   status: MirrorStatus;
   /** False while the app is still finding out whether a file is linked (the status is "off" meanwhile). */
   ready: boolean;
-  choose(): Promise<void>;
+  /** "new": the browser's Save dialog (it empties a file that already exists); "existing": the Open dialog, which keeps the file so its backup can be merged. */
+  choose(mode?: "new" | "existing"): Promise<void>;
   resume(): Promise<void>;
   stop(): Promise<void>;
 }
 
-type Picker = (opts: object) => Promise<FileHandleLike>;
+type SavePicker = (opts: object) => Promise<FileHandleLike>;
+type OpenPicker = (opts: object) => Promise<FileHandleLike[]>;
 
 export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast: (msg: string) => void): AutoSave {
   const [status, setStatus] = useState<MirrorStatus>(mirror?.status ?? { state: "off" });
@@ -26,14 +28,19 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
     return mirror.subscribe(setStatus);
   }, [mirror]);
 
-  const choose = async () => {
+  const choose = async (mode: "new" | "existing" = "new") => {
     if (!mirror) return;
+    const types = [{ description: strings.autosave.fileType, accept: { "application/json": [".json"] } }];
     let handle: FileHandleLike;
     try {
-      handle = await (window as unknown as { showSaveFilePicker: Picker }).showSaveFilePicker({
-        suggestedName: strings.autosave.suggestedName,
-        types: [{ description: strings.autosave.fileType, accept: { "application/json": [".json"] } }],
-      });
+      if (mode === "existing") {
+        // The Open dialog does not touch the file; writing needs the user's permission, asked here (inside the click).
+        const w = window as unknown as { showOpenFilePicker: OpenPicker };
+        handle = (await w.showOpenFilePicker({ types, multiple: false }))[0]!;
+        if (handle.requestPermission && (await handle.requestPermission({ mode: "readwrite" })) !== "granted") return;
+      } else {
+        handle = await (window as unknown as { showSaveFilePicker: SavePicker }).showSaveFilePicker({ suggestedName: strings.autosave.suggestedName, types });
+      }
     } catch {
       return; // picker closed
     }

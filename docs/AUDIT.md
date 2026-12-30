@@ -46,9 +46,9 @@ Périmètre / Scope : application réelle **et mode démonstration**, textes **f
 
 ## 3. À traiter ensuite / Still open (not changed here)
 
-**Élevé / High**
-- **Enregistrement automatique : choisir un fichier existant peut le vider** (la boîte « Enregistrer sous » tronque le fichier avant que l'application le lise, d'après la spécification et Chromium ; non reproduit avec un vrai sélecteur). Le texte d'effacement ne promet plus un retour automatique ; correction technique prévue (sélecteur « Ouvrir » + permission d'écriture). En attendant : passer par « Importer une sauvegarde ».
-  *Auto-save: choosing an existing file may empty it (the save picker truncates the file before the app reads it; not reproduced with a real picker). The erase text no longer promises an automatic comeback; a proper fix (open picker + write permission) is planned. Meanwhile use "Import a backup".*
+**Élevé / High** — *corrigé après la PR #10 / fixed after PR #10*
+- **Enregistrement automatique** : le bouton propose maintenant « nouveau fichier » (boîte Enregistrer sous, qui remplace un fichier du même nom) **et** « utiliser un fichier existant » (boîte Ouvrir, qui ne touche pas au fichier, demande l'autorisation d'écriture puis fusionne son contenu). « Choisir le fichier » après une erreur utilise la seconde voie.
+  *Auto-save now offers "new file" (Save dialog, replaces a same-name file) and "use an existing file" (Open dialog, leaves the file alone, asks write permission, then merges it). "Choose the file" after an error uses the second path.*
 
 **Moyen / Medium**
 - Réouvrir une dépense archivée (ajout d'une ligne, « Défaire ») la laisse archivée alors qu'elle redevient à suivre. *Reopening an archived expense leaves it archived although it needs follow-up.*

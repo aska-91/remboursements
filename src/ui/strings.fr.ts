@@ -263,9 +263,10 @@ export const fr: Strings = {
   },
   autosave: {
     title: "Enregistrement automatique dans un fichier",
-    choose: "Enregistrer automatiquement dans un fichier…",
+    choose: "Enregistrer automatiquement dans un nouveau fichier…",
+    chooseExisting: "Utiliser un fichier existant…",
     unsupported: "L'enregistrement automatique dans un fichier nécessite Chrome ou Edge sur ordinateur. Ici, utilisez « Exporter une sauvegarde complète ».",
-    help: "Après chaque modification, vos données sont aussi écrites dans un fichier de votre choix (par exemple dans Documents ou un dossier OneDrive / Google Drive). Il résiste à l'effacement des données du navigateur.",
+    help: "Après chaque modification, vos données sont aussi écrites dans un fichier de votre choix (par exemple dans Documents ou un dossier OneDrive / Google Drive). Il résiste à l'effacement des données du navigateur. « Nouveau fichier » remplace un fichier du même nom ; pour garder un fichier qui contient déjà une sauvegarde (d'un autre ordinateur, ou après un effacement), utilisez « Utiliser un fichier existant » : son contenu est d'abord fusionné.",
     active: (file, at) => `Enregistrement dans « ${file} »${at ? ` · dernier enregistrement ${formatDateTime(at)}` : ""}`,
     stop: "Arrêter l'enregistrement automatique",
     paused: (file) => `L'enregistrement automatique dans « ${file} » est en pause : le navigateur demande à nouveau votre autorisation.`,
@@ -485,7 +486,7 @@ export const fr: Strings = {
     title: "Effacer toutes mes données",
     message: (n) =>
       `Effacer ${n === 1 ? "la dépense" : `les ${n} dépenses`} et tout l'historique de cet appareil ? Cette action est irréversible. Si vous voulez en garder une copie, exportez d'abord une sauvegarde complète.`,
-    messageAutosave: (file) => ` L'enregistrement automatique dans « ${file} » sera arrêté ; ce fichier n'est pas modifié et garde vos dernières données. Pour les retrouver, utilisez « Importer une sauvegarde » (choisir à nouveau le même fichier pour l'enregistrement automatique risque de le vider).`,
+    messageAutosave: (file) => ` L'enregistrement automatique dans « ${file} » sera arrêté ; ce fichier n'est pas modifié et garde vos dernières données. Pour les retrouver, choisissez à nouveau ce fichier avec « Utiliser un fichier existant… » (ou utilisez « Importer une sauvegarde »).`,
     ok: "Tout effacer",
     nothing: "Il n'y a rien à effacer.",
   },

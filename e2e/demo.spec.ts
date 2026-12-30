@@ -52,7 +52,7 @@ test.describe("demo mode", () => {
     await saved(page);
     await openMenu(page);
     await expect(page.getByRole("button", { name: "Erase all my data…" })).toHaveCount(0);
-    await expect(page.getByText("Save automatically to a file…")).toHaveCount(0);
+    await expect(page.getByText("Save automatically to a new file…")).toHaveCount(0);
     await page.getByRole("button", { name: "Leave the demo" }).last().click();
     await expect(page.locator(".banner.demo")).toHaveCount(0);
     await expect(page.locator("article", { hasText: "My own expense" })).toHaveCount(1);

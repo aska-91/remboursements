@@ -270,9 +270,10 @@ export const en = {
   },
   autosave: {
     title: "Automatic save to a file",
-    choose: "Save automatically to a file…",
+    choose: "Save automatically to a new file…",
+    chooseExisting: "Use an existing file…",
     unsupported: "Automatic saving to a file needs Chrome or Edge on a computer. Here, use “Export a full backup”.",
-    help: "After every change, your data is also written to a file of your choice (for example in Documents or a OneDrive / Google Drive folder). It survives clearing the browser's data.",
+    help: "After every change, your data is also written to a file of your choice (for example in Documents or a OneDrive / Google Drive folder). It survives clearing the browser's data. “New file” replaces a file of the same name; to keep a file that already holds a backup (from another computer, or after an erase), use “Use an existing file”: its content is merged first.",
     active: (file: string, at?: number) => `Saving to “${file}”${at ? ` · last saved ${formatDateTime(at)}` : ""}`,
     stop: "Stop automatic saving",
     paused: (file: string) => `Automatic saving to “${file}” is paused: the browser needs your permission again.`,
@@ -494,7 +495,7 @@ export const en = {
     title: "Erase all my data",
     message: (n: number) =>
       `Erase ${n === 1 ? "the 1 expense" : `all ${n} expenses`} and their whole history from this device? This cannot be undone. If you want to keep a copy, export a full backup first.`,
-    messageAutosave: (file: string) => ` Automatic saving to “${file}” will be stopped; that file is not changed and keeps your last data. To get that data back, use “Import a backup” (choosing the same file again for automatic saving may empty it).`,
+    messageAutosave: (file: string) => ` Automatic saving to “${file}” will be stopped; that file is not changed and keeps your last data. To get that data back, choose that file again with “Use an existing file…” (or use “Import a backup”).`,
     ok: "Erase everything",
     nothing: "There is nothing to erase.",
   },
