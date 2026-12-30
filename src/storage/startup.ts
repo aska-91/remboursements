@@ -74,6 +74,15 @@ async function openDemo(): Promise<OpenedStorage> {
   }
 }
 
+/** How long the start waits for the linked file to be read. */
+const FILE_WAIT_MS = 3000;
+
+/** Merges the text of a linked file into the stored data; refuses what is not a backup of this app's own data. */
+export async function absorbFile(storage: Storage, text: string): Promise<Doc> {
+  if (isDemoBackup(text)) throw new Error("demo file");
+  return storage.save(parseBackup(text, today()));
+}
+
 export async function openStorage(opts: { demo?: boolean } = {}): Promise<OpenedStorage> {
   if (opts.demo) return openDemo();
   let db: Db;
@@ -98,12 +107,11 @@ export async function openStorage(opts: { demo?: boolean } = {}): Promise<Opened
     undefined,
     undefined,
     // What the file already holds (written by another computer sharing it) is merged in before it is overwritten.
-    async (text) => {
-      if (isDemoBackup(text)) throw new Error("demo file");
-      return storage.save(parseBackup(text, today()));
-    },
+    (text) => absorbFile(storage, text),
   );
-  // Only a linked file makes the start wait (to read and merge it); otherwise the app shows at once.
-  await mirror.init(doc);
-  return { storage, doc: mirror.status.state === "off" ? doc : await storage.load(), persistent: true, migrated, mirror };
+  // A linked file is read and merged before the start (so the app shows it), but never for more than a few seconds:
+  // an offline drive must not keep the app on "Loading". The merge then finishes in the background, writes held back until it is done.
+  await Promise.race([mirror.init(doc).catch(() => undefined), new Promise<void>((r) => setTimeout(r, FILE_WAIT_MS))]);
+  const merged = mirror.status.state === "active" || mirror.status.state === "paused";
+  return { storage, doc: merged ? await storage.load() : doc, persistent: true, migrated, mirror };
 }

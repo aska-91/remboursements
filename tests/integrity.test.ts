@@ -87,3 +87,72 @@ describe("the automatic file is read before it is written over (E2)", () => {
     expect(m.status.state).toBe("active");
   });
 });
+
+describe("the file mirror under pressure (review of the integrity PR)", () => {
+  const mine = docOf(claim({ id: "mine", mod: 5 }));
+  const theirs = docOf(claim({ id: "theirs", mod: 6 }));
+  const merge = (current: Doc) => async (text: string): Promise<Doc> => ({ ...current, claims: [...current.claims, ...parseBackup(text, TODAY).claims.filter((c) => !current.claims.some((x) => x.id === c.id))] });
+  const ids = (text: string) => parseBackup(text, TODAY).claims.map((c) => c.id).sort();
+
+  it("a change typed while the file is being read after a pause does not overwrite it first", async () => {
+    const file = fakeFile(buildBackup(theirs, 1));
+    // The file is slow to read.
+    const slow = { ...file, getFile: async () => { await new Promise((r) => setTimeout(r, 30)); return file.getFile(); } } as unknown as typeof file;
+    slow.createWritable = file.createWritable;
+    const m = new FileMirror({ get: async () => slow, set: async () => {} }, (d) => buildBackup(d, 2), 5, () => 0, async (t) => merge(mine)(t));
+    slow.queryPermission = async () => "prompt";
+    slow.requestPermission = async () => "granted";
+    await m.init(mine); // paused: waiting for permission
+    expect(m.status.state).toBe("paused");
+    const resuming = m.resume();
+    m.schedule(docOf(...mine.claims, claim({ id: "typed-meanwhile" })));
+    await resuming;
+    await m.flush();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(ids(file.text)).toContain("theirs");
+  });
+  it("after a resume, the old waiting document is not written again over the merged one", async () => {
+    const file = fakeFile(buildBackup(theirs, 1));
+    file.queryPermission = async () => "prompt";
+    file.requestPermission = async () => "granted";
+    const m = new FileMirror(store(file), (d) => buildBackup(d, 2), 0, () => 0, merge(mine));
+    await m.init(mine);
+    await m.resume();
+    await m.flush();
+    expect(ids(file.text)).toEqual(["mine", "theirs"]);
+  });
+  it("every write keeps what another computer added meanwhile", async () => {
+    const file = fakeFile(buildBackup(mine, 1));
+    const m = new FileMirror(store(file), (d) => buildBackup(d, 2), 0, () => 0, merge(mine));
+    await m.init(mine);
+    file.text = buildBackup(docOf(...mine.claims, claim({ id: "from-b" })), 3); // the other computer wrote
+    m.schedule(mine);
+    await m.flush();
+    expect(ids(file.text)).toEqual(["from-b", "mine"]);
+  });
+  it("a link that fails to read does not make init reject, and leaves the file alone", async () => {
+    const file = fakeFile("kept");
+    file.queryPermission = async () => { throw new Error("drive offline"); };
+    const m = new FileMirror(store(file), (d) => buildBackup(d, 2), 0, () => 0, merge(mine));
+    await expect(m.init(mine)).resolves.toBeUndefined();
+    expect(m.status.state).toBe("error");
+    expect(file.text).toBe("kept");
+  });
+});
+
+describe("reading a linked file into the stored data", () => {
+  it("does not bring back an expense deleted here when an old file still has it", async () => {
+    const { absorbFile } = await import("../src/storage/startup");
+    const { memoryStorage } = await import("../src/storage/memory");
+    const old = docOf(claim({ id: "gone", mod: 1 }));
+    const file = buildBackup(old, 1);
+    const storage = memoryStorage({ ...docOf(), deleted: { gone: 10 } });
+    const merged = await absorbFile(storage, file);
+    expect(merged.claims.map((c) => c.id)).not.toContain("gone");
+  });
+  it("refuses a file exported from the demo", async () => {
+    const { absorbFile } = await import("../src/storage/startup");
+    const { memoryStorage } = await import("../src/storage/memory");
+    await expect(absorbFile(memoryStorage(), buildBackup(docOf(claim({ id: "d" })), 1, true))).rejects.toThrow();
+  });
+});

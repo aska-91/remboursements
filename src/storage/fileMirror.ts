@@ -104,13 +104,20 @@ export class FileMirror {
       this.handle = await this.store.get();
       if (!this.handle) return this.set({ state: "off" });
       if (await hasPermission(this.handle)) {
-        this.set({ state: "active", fileName: this.handle.name });
+        // Active only once the file has been read: until then nothing may write to it.
         const merged = await this.reconcile(this.handle, doc);
-        if (merged) await this.writeNow(merged);
+        if (merged) {
+          this.pending = undefined;
+          this.set({ state: "active", fileName: this.handle.name });
+          await this.writeNow(merged, true);
+        }
       } else {
         this.pending = doc;
         this.set({ state: "paused", fileName: this.handle.name });
       }
+    } catch {
+      // The link or the file cannot be used right now (offline drive, moved file): say so, leave the file alone.
+      if (this.handle) this.set({ state: "error", fileName: this.handle.name });
     } finally {
       this.ready = true;
       this.set({ ...this.current }); // tell the listeners: the real status is known now
@@ -146,11 +153,12 @@ export class FileMirror {
     if (!h) return undefined;
     const state = h.requestPermission ? await h.requestPermission(RW) : "granted";
     if (state !== "granted") return undefined;
+    // Still paused while the file is read, so that no write can slip in before the merge.
+    const merged = this.pending ? await this.reconcile(h, this.pending) : undefined;
     this.set({ state: "active", fileName: h.name });
-    if (!this.pending) return undefined;
-    const merged = await this.reconcile(h, this.pending);
-    if (!merged) return undefined;
-    await this.writeNow(merged);
+    if (!this.pending || !merged) return undefined;
+    this.pending = undefined;
+    await this.writeNow(merged, true);
     return merged;
   }
 
@@ -177,21 +185,28 @@ export class FileMirror {
     await this.writing;
   }
 
-  private writeNow(doc: Doc): Promise<void> {
+  private writeNow(doc: Doc, reconciled = false): Promise<void> {
     const h = this.handle;
     if (!h) return Promise.resolve();
     // One write at a time, in order.
+    const original = doc;
     this.writing = this.writing.then(async () => {
       try {
+        // Another computer may have written the file since we last did: read it and keep what it added.
+        if (!reconciled) {
+          const merged = await this.reconcile(h, doc);
+          if (!merged) return;
+          doc = merged;
+        }
         const w = await h.createWritable();
         await w.write(this.serialize(doc));
         await w.close();
-        if (this.pending === doc) this.pending = undefined;
+        if (this.pending === original) this.pending = undefined;
         this.set({ state: "active", fileName: h.name, lastSaved: this.now() });
       } catch (e) {
         // Permission withdrawn: ask again. Anything else (disk full, file moved…): show an error.
         const denied = e instanceof DOMException && e.name === "NotAllowedError";
-        this.pending = doc;
+        this.pending = original;
         this.set(denied ? { state: "paused", fileName: h.name } : { state: "error", fileName: h.name });
       }
     });

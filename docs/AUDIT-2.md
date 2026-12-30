@@ -21,6 +21,8 @@ Réalisé par un relecteur indépendant (lecture de `src/`, scripts jetables, 33
 3. **M1** horodatages bornés, montants positifs et bornés, `Object.hasOwn`, clés dangereuses ignorées, écran de secours (`ErrorBoundary`) avec copie brute des données (`src/storage/rescue.ts`).
 4. **M2** `onBlocking` sur la base réelle : une fenêtre ancienne se ferme et recharge.
 
+Limites connues de ce correctif (relecture) / Known limits: E1 ne protège que les champs ajoutés aux dépenses et aux lignes ; une **nouvelle catégorie, source, fréquence**, un champ ajouté au journal, aux récurrences ou aux budgets, ou une clé ajoutée à la racine du fichier, est encore ramené à une valeur connue par une ancienne fenêtre : à traiter (ou à faire passer par une montée de `version`) avant d'en ajouter. Si la fenêtre rechargée après une montée de base reçoit encore l'ancien code, l'application démarre en mémoire (bandeau d'avertissement).
+
 ## Ouvert, à traiter ensuite / Still open (by priority)
 1. M5 archive rouverte ; dépense du quotidien absente de « En cours » ; focus après le menu ; `aria-live` sur toute la liste ; formulaire ouvert sur Santé.
 2. Rendu sans limite (50 par 50) ; campagne dans l'historique et les CSV ; CSP ; contrastes des bordures de champs.

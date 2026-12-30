@@ -8,9 +8,9 @@ export async function rawDump(): Promise<string> {
   const db = await openDatabase();
   try {
     const claims = await db.getAll("claims");
-    const meta: Record<string, unknown> = {};
-    for (const k of ["deleted", "budgets", "recurring"]) meta[k] = await db.get("meta", k);
-    return JSON.stringify({ version: 3, app: "refund-tracker", raw: true, exportedAt: new Date().toISOString(), claims, meta }, null, 2);
+    // Laid out like a backup file (everything at the root), so the file can be imported back.
+    const [deleted, budgets, recurring] = await Promise.all(["deleted", "budgets", "recurring"].map((k) => db.get("meta", k)));
+    return JSON.stringify({ version: 3, app: "refund-tracker", raw: true, exportedAt: new Date().toISOString(), claims, budgets: budgets ?? [], recurring: recurring ?? [], deleted: deleted ?? {} }, null, 2);
   } finally {
     db.close();
   }

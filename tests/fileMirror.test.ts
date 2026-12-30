@@ -53,7 +53,7 @@ describe("start-up of the automatic save", () => {
     await none.init(doc(1));
     expect(none.initialized).toBe(true);
     const failing = new FileMirror({ get: async () => { throw new Error("db"); }, set: async () => {} }, serialize);
-    await expect(failing.init(doc(1))).rejects.toThrow();
+    await expect(failing.init(doc(1))).resolves.toBeUndefined(); // no longer rejects: the app starts, the status stays "off"
     expect(failing.initialized).toBe(true);
   });
 });

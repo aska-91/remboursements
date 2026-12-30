@@ -1,6 +1,7 @@
 import { Component, type ComponentChildren } from "preact";
 import { rawDump } from "../storage/rescue";
 import { download } from "./download";
+import { isDemo } from "../demo/mode";
 import { strings } from "./strings";
 
 interface State { failed: boolean; exported: boolean; exportFailed: boolean }
@@ -36,7 +37,7 @@ export class ErrorBoundary extends Component<{ children?: ComponentChildren }, S
         </div>
         <div class="row">
           <button type="button" class="btn primary" onClick={() => window.location.reload()}>{E.reload}</button>
-          <button type="button" class="btn" onClick={() => void this.save()}>{E.export}</button>
+          {!isDemo() && <button type="button" class="btn" onClick={() => void this.save()}>{E.export}</button>}
         </div>
         {this.state.exported && <p class="hint">{E.exported}</p>}
         {this.state.exportFailed && <p class="hint">{E.exportFailed}</p>}
