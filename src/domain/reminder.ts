@@ -66,7 +66,8 @@ export function backupReminder({ claims, budgets = [], recurring = [], deleted =
     // An expense created automatically keeps its occurrence date as `mod`; its journal says when it really appeared.
     const lastLog = c.log[c.log.length - 1]?.t ?? 0;
     if (valid(lastLog) && lastLog > latestChange) latestChange = lastLog;
-    seeOldest(c.mod);
+    // An expense created automatically carries its occurrence date as `mod`; only its journal says when it appeared.
+    if (!(c.id ?? "").startsWith("rec:")) seeOldest(c.mod);
     for (const l of c.log) seeOldest(l.t);
   }
   for (const x of [...budgets, ...recurring]) if (valid(x.mod) && x.mod > latestChange) latestChange = x.mod;

@@ -276,7 +276,7 @@ export function buildDemoDoc(today: Ymd): Doc {
   ];
   // Recurring expenses, already recorded up to today (the app does the same for real ones every day).
   const mkRecurring = (r: Pick<Recurring, "label" | "category" | "amount" | "frequency" | "start"> & Partial<Recurring>): Recurring => ({
-    id: A.newId(), subcategory: "", beneficiary: "", project: "", end: "", paused: false, mod: at(d(-90)), ...r,
+    id: A.newId(), subcategory: "", beneficiary: "", project: "", end: "", from: r.start, paused: false, mod: at(d(-90)), ...r,
   });
   const recurring: Recurring[] = [
     mkRecurring({ label: L("Health insurance premium", "Cotisation mutuelle"), category: "insurance", amount: toCents(48.5), frequency: "monthly", start: d(-75), beneficiary: L("Whole family", "Toute la famille") }),

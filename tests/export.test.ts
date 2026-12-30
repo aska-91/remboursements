@@ -43,6 +43,11 @@ describe("JSON backup", () => {
     const doc: Doc = { version: 3, claims: [claim({ id: "a" })], budgets: [{ id: "b1", kind: "monthly", scope: "groceries", amount: 40000, mod: 3 }], recurring: [], deleted: { gone: 5 } };
     expect(parseBackup(buildBackup(doc, NOW), TODAY)).toEqual(doc);
   });
+  it("round-trips recurring models", () => {
+    const recurring = [{ id: "r1", label: "Mutuelle", category: "insurance" as const, subcategory: "", beneficiary: "Anna", project: "", amount: 4500, frequency: "monthly" as const, start: "2026-01-05", end: "2026-12-05", from: "2026-03-05", paused: true, mod: 3 }];
+    const doc: Doc = { version: 3, claims: [], budgets: [], recurring, deleted: {} };
+    expect(parseBackup(buildBackup(doc, NOW), TODAY)).toEqual(doc);
+  });
   it("accepts a backup exported by the prototype", () => {
     const proto = JSON.stringify({ v: 2, claims: [{ id: "p", label: "Pharmacie", cat: "Pharmacie", amount: 12.5, items: [] }], deleted: {} }, null, 1);
     expect(parseBackup(proto, TODAY).claims[0]).toMatchObject({ category: "pharmacy", amount: 1250 });

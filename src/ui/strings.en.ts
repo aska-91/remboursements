@@ -117,6 +117,8 @@ export const en = {
     start: "First date",
     end: "Last date (optional)",
     startHint: "Dates up to today are created right away.",
+    preview: (n: number) => `${plural(n, "expense")} dated up to today will be recorded as soon as you save.`,
+    confirmMany: (n: number) => `Yes, create these ${n} expenses`,
     save: "Save",
     invalidLabel: "Enter a description.",
     invalidAmount: "Enter the amount as a number above zero, for example 45 or 1,500.50.",

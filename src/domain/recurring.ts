@@ -9,18 +9,18 @@
  *   was deleted for good.
  * - The created expense's `mod` is the occurrence date, not "now", so that a window that has not seen a
  *   later deletion cannot bring the expense back by creating it again.
- * - Changing a model only affects the occurrences not yet created; the expenses already created are theirs.
+ * - Changing a model only affects the dates after `from`: changing the first date or the frequency, or ending a
+ *   pause, moves `from` forward, so the past is never replayed. The expenses already created are theirs.
  */
 import type { Claim, Doc, Frequency, Recurring, Timestamp, Ymd } from "./types";
 import { SHOP_CATEGORY, CATEGORIES, FREQUENCIES } from "./types";
-import { addDays, addMonths, endOfMonth, isValidYmd } from "./dates";
-import { createClaim, defaultItems, newId, type ClaimInput } from "./actions";
+import { addDays, addMonths, endOfMonth, isSupportedDate } from "./dates";
+import { createClaim, newId, type ClaimInput } from "./actions";
 import { journal } from "./messages";
 import { MAX_BUDGET } from "./money";
 
 /** Safety limits: a mistaken start date must not create thousands of expenses. */
 export const MAX_OCCURRENCES = 400;
-const MAX_PER_RUN = 120;
 
 const MONTHS: Record<Exclude<Frequency, "weekly">, number> = { monthly: 1, quarterly: 3, yearly: 12 };
 
@@ -37,29 +37,46 @@ function nth(r: Recurring, i: number): Ymd {
   return `${first.slice(0, 8)}${String(day).padStart(2, "0")}`;
 }
 
-/** Dates from the start up to `upTo` (included), within the end date. */
-export function occurrences(r: Recurring, upTo: Ymd): Ymd[] {
-  const out: Ymd[] = [];
-  for (let i = 0; i < MAX_OCCURRENCES; i++) {
-    const d = nth(r, i);
-    if (d > upTo || (r.end && d > r.end)) break;
-    out.push(d);
+/** Highest index searched: dates stay within about 1,000 years, so searches always end and dates keep their four-digit year. */
+const lastIndex = (r: Pick<Recurring, "frequency">) => ({ weekly: 52_000, monthly: 12_000, quarterly: 4_000, yearly: 1_000 })[r.frequency];
+
+/** Smallest index whose date is on or after `date` (dates only grow with the index). */
+function firstIndexFrom(r: Recurring, date: Ymd): number {
+  let lo = 0;
+  let hi = lastIndex(r);
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (nth(r, mid) >= date) hi = mid;
+    else lo = mid + 1;
   }
+  return lo;
+}
+
+/**
+ * Dates from the model's `from` (or its start, if later) up to `upTo`, within the end date. Computed from the
+ * dates themselves, not by counting from the start: a model keeps working for as long as it runs. Only the most
+ * recent MAX_OCCURRENCES are returned (a mistaken old date cannot flood the list).
+ */
+export function occurrences(r: Recurring, upTo: Ymd): Ymd[] {
+  const last = r.end && r.end < upTo ? r.end : upTo;
+  const first = firstIndexFrom(r, r.from > r.start ? r.from : r.start);
+  const after = firstIndexFrom(r, addDays(last, 1)); // first index past `last`
+  const out: Ymd[] = [];
+  for (let i = Math.max(first, after - MAX_OCCURRENCES); i < after; i++) out.push(nth(r, i));
   return out;
 }
 
-/** The first date after `today` (or today itself), "" when it has ended. */
-export function nextOccurrence(r: Recurring, today: Ymd): Ymd {
-  for (let i = 0; i < MAX_OCCURRENCES * 4; i++) {
-    const d = nth(r, i);
-    if (r.end && d > r.end) return "";
-    if (d >= today) return d;
-  }
-  return "";
+/** The first date on or after `from` (and after the model's own `from`), "" when it has ended. */
+export function nextOccurrence(r: Recurring, from: Ymd): Ymd {
+  const wanted = [from, r.from, r.start].reduce((a, b) => (a > b ? a : b));
+  const i = firstIndexFrom(r, wanted);
+  if (i >= lastIndex(r)) return "";
+  const d = nth(r, i);
+  return r.end && d > r.end ? "" : d;
 }
 
-/** Noon UTC on the date: an instant that falls on that day in Paris and everywhere nearby. */
-const stampOf = (date: Ymd): Timestamp => Date.parse(`${date}T12:00:00Z`);
+/** An instant that is always already past once the date has arrived in Paris (22:00 UTC the evening before, at the latest). */
+const stampOf = (date: Ymd): Timestamp => Date.parse(`${date}T00:00:00Z`) - 2 * 3_600_000;
 
 /** What the model would create today: the occurrences up to `today` that have no expense yet. */
 export function dueOccurrences(doc: Doc, today: Ymd): { r: Recurring; date: Ymd }[] {
@@ -72,7 +89,7 @@ export function dueOccurrences(doc: Doc, today: Ymd): { r: Recurring; date: Ymd 
       if (!have.has(id) && !doc.deleted[id]) out.push({ r, date });
     }
   }
-  return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, MAX_PER_RUN);
+  return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function inputOf(r: Recurring, date: Ymd): ClaimInput {
@@ -80,7 +97,7 @@ function inputOf(r: Recurring, date: Ymd): ClaimInput {
     date, label: r.label, category: r.category, store: "", practitioner: "", subcategory: r.subcategory, beneficiary: r.beneficiary, project: r.project, amount: r.amount,
     ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", refundMode: "original_payment",
     needsRequest: false, claimBy: "", sentDate: "",
-    items: defaultItems(r.category, date, r.amount),
+    items: [], // no refund line: the amount to expect is not known in advance, and a line expecting nothing would only raise alerts
   };
 }
 
@@ -88,11 +105,16 @@ function inputOf(r: Recurring, date: Ymd): ClaimInput {
 export function generateDue(doc: Doc, today: Ymd, now: Timestamp): Doc {
   const due = dueOccurrences(doc, today);
   if (!due.length) return doc;
-  const made = due.map(({ r, date }): Claim => {
-    const c = createClaim(inputOf(r, date), now);
-    return { ...c, id: claimIdFor(r, date), mod: stampOf(date), log: [...c.log, { t: now, text: journal.recurringCreated(r.label) }] };
-  });
-  return { ...doc, claims: [...doc.claims, ...made] };
+  const made: Claim[] = [];
+  for (const { r, date } of due) {
+    try {
+      const c = createClaim(inputOf(r, date), now);
+      made.push({ ...c, id: claimIdFor(r, date), mod: stampOf(date), log: [...c.log, { t: now, text: journal.recurringCreated(r.label) }] });
+    } catch {
+      // A model that cannot produce a valid expense is skipped: it must not stop the others.
+    }
+  }
+  return made.length ? { ...doc, claims: [...doc.claims, ...made] } : doc;
 }
 
 // ---------- editing ----------
@@ -116,30 +138,47 @@ function check(i: RecurringInput): void {
   if (!(CATEGORIES as readonly string[]).includes(i.category) || i.category === SHOP_CATEGORY) throw new Error("Unsupported type");
   if (!(FREQUENCIES as readonly string[]).includes(i.frequency)) throw new Error("Unsupported frequency");
   if (!Number.isInteger(i.amount) || i.amount <= 0 || i.amount > MAX_BUDGET) throw new Error("The amount must be above zero and reasonable");
-  if (!isValidYmd(i.start) || !/^(19[5-9]\d|20\d\d|21[0-4]\d)-/.test(i.start)) throw new Error("Start date is out of range");
-  if (i.end && (!isValidYmd(i.end) || i.end < i.start)) throw new Error("End date is before the start");
+  if (!isSupportedDate(i.start)) throw new Error("Start date is out of range");
+  if (i.end && (!isSupportedDate(i.end) || i.end < i.start)) throw new Error("End date is before the start");
 }
 
-/** Adds a recurring expense, or changes the one with `input.id`. */
+/** The last date an expense was created for, "" if none. */
+function lastCreated(doc: Doc, id: string): Ymd {
+  let last = "";
+  for (const c of doc.claims) if (recurringIdOf(c.id) === id && c.date > last) last = c.date;
+  return last;
+}
+
+/**
+ * Adds a recurring expense, or changes the one with `input.id`. Changing the first date or the frequency of a model
+ * that already created expenses moves `from` after the last one: the past is not replayed (and not duplicated).
+ */
 export function saveRecurring(doc: Doc, input: RecurringInput, now: Timestamp): Doc {
   check(input);
   const list = doc.recurring ?? [];
   const prev = input.id ? list.find((r) => r.id === input.id) : undefined;
-  const group = input.category;
+  let from = prev?.from ?? input.start;
+  if (!prev) from = input.start;
+  else if (prev.start !== input.start || prev.frequency !== input.frequency) {
+    const last = lastCreated(doc, prev.id);
+    from = last ? [input.start, prev.from, addDays(last, 1)].reduce((a, b) => (a > b ? a : b)) : input.start;
+  }
   const next: Recurring = {
-    id: prev?.id ?? newId(), label: input.label.trim().replace(/\s+/g, " "), category: group,
+    id: prev?.id ?? newId(), label: input.label.trim().replace(/\s+/g, " "), category: input.category,
     subcategory: input.subcategory.trim(), beneficiary: input.beneficiary.trim(), project: input.project.trim(),
-    amount: input.amount, frequency: input.frequency, start: input.start, end: input.end,
+    amount: input.amount, frequency: input.frequency, start: input.start, end: input.end, from,
     paused: prev?.paused ?? false, mod: Math.max(now, (prev?.mod ?? 0) + 1),
   };
   return { ...doc, recurring: prev ? list.map((r) => (r.id === prev.id ? next : r)) : [...list, next] };
 }
 
-export function setRecurringPaused(doc: Doc, id: string, paused: boolean, now: Timestamp): Doc {
+/** Pausing keeps everything; resuming continues from `today`: what fell due during the pause is not created. */
+export function setRecurringPaused(doc: Doc, id: string, paused: boolean, today: Ymd, now: Timestamp): Doc {
   const list = doc.recurring ?? [];
   const r = list.find((x) => x.id === id);
   if (!r || r.paused === paused) return doc;
-  return { ...doc, recurring: list.map((x) => (x.id === id ? { ...x, paused, mod: Math.max(now, x.mod + 1) } : x)) };
+  const from = !paused && today > r.from ? today : r.from;
+  return { ...doc, recurring: list.map((x) => (x.id === id ? { ...x, paused, from, mod: Math.max(now, x.mod + 1) } : x)) };
 }
 
 /** Removes the model for good; the expenses it already created stay. */

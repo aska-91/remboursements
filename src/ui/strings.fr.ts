@@ -115,6 +115,8 @@ export const fr: Strings = {
     start: "Première date",
     end: "Dernière date (facultatif)",
     startHint: "Les dates jusqu'à aujourd'hui sont créées tout de suite.",
+    preview: (n) => `${plural(n, "dépense datée", "dépenses datées")} jusqu'à aujourd'hui ${n === 1 ? "sera enregistrée" : "seront enregistrées"} dès que vous enregistrez.`,
+    confirmMany: (n) => `Oui, créer ces ${n} dépenses`,
     save: "Enregistrer",
     invalidLabel: "Indiquez une description.",
     invalidAmount: "Indiquez le montant sous forme de nombre supérieur à zéro, par exemple 45 ou 1 500,50.",

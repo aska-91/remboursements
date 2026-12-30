@@ -4,7 +4,7 @@
  */
 import type { Budget, Category, Claim, Doc, Frequency, Item, JournalEntry, Recurring, RefundMode, Source } from "./types";
 import { CATEGORIES, FREQUENCIES, GROUPS, REFUND_MODES, SHOP_CATEGORY, SOURCES } from "./types";
-import { isValidYmd, today } from "./dates";
+import { isSupportedDate, isValidYmd, today } from "./dates";
 import { toCents } from "./money";
 import { newId } from "./actions";
 import { normKey } from "./normKey";
@@ -144,9 +144,10 @@ export function normalizeRecurring(raw: unknown): Recurring[] {
     const amount = Math.round(num(r.amount));
     const start = str(r.start);
     const end = str(r.end);
-    if (!id || !label || !category || !frequency || !(amount > 0) || amount > MAX_BUDGET || !isValidYmd(start)) continue;
+    if (!id || !label || !category || !frequency || !(amount > 0) || amount > MAX_BUDGET || !isSupportedDate(start)) continue;
     out.push({
-      id, label, category, frequency, amount, start, end: isValidYmd(end) && end >= start ? end : "",
+      id, label, category, frequency, amount, start, end: isSupportedDate(end) && end >= start ? end : "",
+      from: isSupportedDate(str(r.from)) && str(r.from) > start ? str(r.from) : start,
       subcategory: str(r.subcategory).trim(), beneficiary: str(r.beneficiary).trim(), project: str(r.project).trim(),
       paused: r.paused === true, mod: num(r.mod),
     });
@@ -156,6 +157,13 @@ export function normalizeRecurring(raw: unknown): Recurring[] {
 
 export function emptyDoc(): Doc {
   return { version: 3, claims: [], budgets: [], recurring: [], deleted: {} };
+}
+
+/** Same modification time: two devices created the same recurring expense; both keep the same one (the later journal, then the longer text). */
+function later(a: Claim, b: Claim): boolean {
+  const ta = a.log[a.log.length - 1]?.t ?? 0;
+  const tb = b.log[b.log.length - 1]?.t ?? 0;
+  return ta !== tb ? ta > tb : JSON.stringify(a) > JSON.stringify(b);
 }
 
 /**
@@ -169,7 +177,7 @@ export function mergeDocs(a: Doc, b: Doc): Doc {
   for (const c of [...a.claims, ...b.claims]) {
     const cur = byId.get(c.id);
     // On a tie the copy that still has its campaign wins: an older version of the app rewrites records without that field, keeping `mod`.
-    if (!cur || c.mod > cur.mod || (c.mod === cur.mod && !cur.project && c.project)) byId.set(c.id, c);
+    if (!cur || c.mod > cur.mod || (c.mod === cur.mod && (!cur.project && c.project ? true : cur.project === c.project && c.id.startsWith("rec:") && later(c, cur)))) byId.set(c.id, c);
   }
   const claims = [...byId.values()].filter((c) => !(deleted[c.id] && deleted[c.id]! > c.mod));
   const budgetById = new Map<string, Budget>();

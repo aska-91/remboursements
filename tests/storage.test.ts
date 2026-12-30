@@ -29,6 +29,20 @@ function contract(name: string, make: () => Promise<Storage>) {
       await s.erase();
       expect((await s.load()).budgets).toEqual([]);
     });
+    it("keeps recurring models: newest wins, a later deletion removes them, erase clears them", async () => {
+      const s = await make();
+      const r1 = { id: "r1", label: "Mutuelle", category: "insurance" as const, subcategory: "", beneficiary: "", project: "", amount: 4500, frequency: "monthly" as const, start: "2026-01-05", end: "", from: "2026-01-05", paused: false, mod: 10 };
+      const withRec = (recurring: (typeof r1)[], deleted: Doc["deleted"] = {}): Doc => ({ ...doc([], deleted), recurring });
+      await s.save(withRec([r1]));
+      await s.save(withRec([{ ...r1, amount: 5000, mod: 20 }, { ...r1, id: "r2", label: "Gym", mod: 5 }]));
+      await s.save(withRec([{ ...r1, amount: 1, mod: 15 }])); // older: ignored
+      const loaded = (await s.load()).recurring!.slice().sort((x, y) => x.id.localeCompare(y.id));
+      expect(loaded.map((x) => [x.id, x.amount])).toEqual([["r1", 5000], ["r2", 4500]]);
+      await s.save(withRec([], { r2: 30 }));
+      expect((await s.load()).recurring!.map((x) => x.id)).toEqual(["r1"]);
+      await s.erase();
+      expect((await s.load()).recurring).toEqual([]);
+    });
     it("saves and loads back", async () => {
       const s = await make();
       const d = doc([claim({ id: "a" }), claim({ id: "b" })], { z: 3 });

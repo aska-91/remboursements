@@ -85,6 +85,31 @@ test.describe("recurring expenses", () => {
     await expect(page.locator("article", { hasText: "Later" })).toHaveCount(0);
   });
 
+  test("tells how many expenses saving will create, and asks to confirm when there are many", async ({ page }) => {
+    await start(page);
+    await tab(page, "Recurring");
+    await page.getByRole("button", { name: "+ Add a recurring expense" }).click();
+    const d = page.getByRole("dialog");
+    await d.getByLabel("Description").fill("Weekly thing");
+    await field(d, "Family").selectOption("other");
+    await d.getByLabel("Amount (€)").fill("5");
+    await field(d, "Repeats").selectOption("weekly");
+    await d.getByLabel("First date").fill(daysFromNow(-200));
+    await expect(d.getByRole("status").filter({ hasText: "dated up to today will be recorded" })).toContainText("29 expenses");
+    await d.getByRole("button", { name: "Save" }).click();
+    await expect(d.getByRole("alert")).toContainText("29 expenses"); // not saved without confirming
+    await d.getByLabel("Yes, create these 29 expenses").check();
+    await d.getByRole("button", { name: "Save" }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText("29 recurring expenses recorded automatically.")).toBeVisible();
+    // Changing the first date afterwards does not create the past again.
+    await page.locator(".budget", { hasText: "Weekly thing" }).getByRole("button", { name: "Edit: Weekly thing" }).click();
+    await page.getByRole("dialog").getByLabel("First date").fill(daysFromNow(-300));
+    await expect(page.getByRole("dialog").getByRole("status")).toHaveCount(0);
+    await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+    await expect(page.locator(".budget", { hasText: "Weekly thing" })).toContainText("29 expenses created");
+  });
+
   test("refuses a wrong amount or dates with a message", async ({ page }) => {
     await start(page);
     await tab(page, "Recurring");

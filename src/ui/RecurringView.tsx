@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "preact/hooks";
 import { formatDate } from "../domain/dates";
-import { nextOccurrence, recurringIdOf } from "../domain/recurring";
+import { addDays } from "../domain/dates";
+import { claimIdFor, nextOccurrence, recurringIdOf } from "../domain/recurring";
 import type { Claim, Recurring, Ymd } from "../domain/types";
 import { groupOf } from "../domain/types";
 import { strings } from "./strings";
@@ -24,6 +25,7 @@ export function RecurringView({ recurring, claims, today, onAdd, onEdit, onPause
   const R = strings.recurring;
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => title.current?.focus(), []);
+  const ids = new Set(claims.map((c) => c.id));
   const created = new Map<string, number>();
   for (const c of claims) {
     const id = recurringIdOf(c.id);
@@ -40,7 +42,8 @@ export function RecurringView({ recurring, claims, today, onAdd, onEdit, onPause
       {sorted.length ? (
         <ul class="budget-list">
           {sorted.map((r) => {
-            const next = r.paused ? "" : nextOccurrence(r, today);
+            // Today's date is shown until its expense exists; after that, the one that follows.
+            const next = r.paused ? "" : nextOccurrence(r, ids.has(claimIdFor(r, today)) ? addDays(today, 1) : today);
             const n = created.get(r.id) ?? 0;
             return (
               <li key={r.id} class={`budget ${r.paused ? "lvl-paused" : "lvl-ok"}`}>

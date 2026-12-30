@@ -111,7 +111,6 @@ export interface Budget {
   mod: Timestamp;
 }
 
-/** Whole data set as stored and exported. */
 export const FREQUENCIES = ["weekly", "monthly", "quarterly", "yearly"] as const;
 export type Frequency = (typeof FREQUENCIES)[number];
 
@@ -134,10 +133,17 @@ export interface Recurring {
   start: Ymd;
   /** Last possible date, "" = no end. */
   end: Ymd;
+  /**
+   * Expenses are only created for dates from this one on. It is the first date when the model is created and moves
+   * forward when the first date or the frequency is changed after expenses were created, or when a pause ends:
+   * the past is never replayed.
+   */
+  from: Ymd;
   paused: boolean;
   mod: Timestamp;
 }
 
+/** Whole data set as stored and exported. */
 export interface Doc {
   version: 3;
   claims: Claim[];

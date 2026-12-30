@@ -182,7 +182,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
         {/* Phone: overview above the list. Desktop: overview in a side column. */}
         {view === "recurring" ? (
           <RecurringView recurring={recurring} claims={data.doc.claims} today={data.today} onAdd={() => setDialog({ kind: "recurring" })} onEdit={(r) => setDialog({ kind: "recurring", recurringId: r.id })}
-            onPause={(r) => data.updateDoc((d, now) => setRecurringPaused(d, r.id, !r.paused, now))} onDelete={askDeleteRecurring} />
+            onPause={(r) => data.updateDoc((d, now) => setRecurringPaused(d, r.id, !r.paused, data.today, now))} onDelete={askDeleteRecurring} />
         ) : view === "budgets" ? (
           <BudgetsView claims={data.doc.claims} budgets={budgets} today={data.today} onAdd={() => setDialog({ kind: "budget" })} onEdit={(b) => setDialog({ kind: "budget", budgetId: b.id })} onDelete={askDeleteBudget} />
         ) : view === "history" ? (
@@ -216,7 +216,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
         />
       )}
       {dialog?.kind === "recurring" && (!dialog.recurringId || recurring.some((x) => x.id === dialog.recurringId)) && (
-        <RecurringDialog recurring={dialog.recurringId ? recurring.find((x) => x.id === dialog.recurringId) : undefined} today={data.today} onSave={saveRecurringInput} onClose={close} />
+        <RecurringDialog recurring={dialog.recurringId ? recurring.find((x) => x.id === dialog.recurringId) : undefined} today={data.today} onSave={saveRecurringInput} preview={(input) => dueOccurrences(saveRecurring(data.doc, input, 0), data.today).length} onClose={close} />
       )}
       {dialog?.kind === "receipt" && (() => {
         const c = data.doc.claims.find((x) => x.id === dialog.claimId);
