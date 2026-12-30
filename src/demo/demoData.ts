@@ -8,7 +8,7 @@ import type { Budget, Category, Claim, Doc, Recurring, RefundMode, Source, Ymd }
 import { generateDue } from "../domain/recurring";
 import type { ClaimInput } from "../domain/actions";
 import * as A from "../domain/actions";
-import { addDays } from "../domain/dates";
+import { addDays, addMonths } from "../domain/dates";
 import { formatMoney, toCents } from "../domain/money";
 import { getLang } from "../domain/locale";
 
@@ -238,6 +238,12 @@ export function buildDemoDoc(today: Ymd): Doc {
   claims.push(create({ date: d(-6), label: L("Cleaning products", "Produits ménagers"), category: "groceries", subcategory: L("Household products", "Produits ménagers"), amount: 23.7, lines: [] }));
   claims.push(create({ date: d(-12), label: L("Birthday gift", "Cadeau d'anniversaire"), category: "family", subcategory: L("Gift", "Cadeau"), beneficiary: "Léa", amount: 45, lines: [] }));
   claims.push(create({ date: d(-20), label: L("Help with the rent", "Aide pour le loyer"), category: "family", subcategory: L("Financial help", "Aide financière"), beneficiary: L("Dad", "Papa"), amount: 200, lines: [] }));
+  // Last month's groceries, so that the live view has something to compare with.
+  const lastMonth = addMonths(today, -1).slice(0, 7);
+  for (const [day, label, sub, amount] of [
+    ["03", L("Supermarket", "Supermarché"), L("Food", "Alimentation"), 74.2], ["09", L("Market", "Marché"), L("Food", "Alimentation"), 38.5],
+    ["17", L("Supermarket", "Supermarché"), L("Food", "Alimentation"), 91.1], ["24", L("Cleaning products", "Produits ménagers"), L("Household products", "Produits ménagers"), 22.4],
+  ] as const) claims.push(create({ date: `${lastMonth}-${day}`, label, category: "groceries", subcategory: sub, amount, lines: [] }));
   // Today's groceries, so that the current month's budget always has something to show.
   claims.push(create({ date: d(0), label: L("Market", "Marché"), category: "groceries", subcategory: L("Food", "Alimentation"), amount: 52.3, lines: [] }));
   claims.push(create({ date: d(0), label: L("Bakery and butcher", "Boulangerie et boucherie"), category: "groceries", subcategory: L("Food", "Alimentation"), amount: 61.8, lines: [] }));

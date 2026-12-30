@@ -22,6 +22,14 @@ describe("demo data", () => {
     expect(levels).toContain("near");
   });
 
+  it("has groceries both this month and last month, for the live view to compare", async () => {
+    const { liveSummary } = await import("../src/domain/live");
+    const s = liveSummary(doc.claims, doc.budgets ?? [], "groceries", TODAY);
+    expect(s.paid).toBeGreaterThan(0);
+    expect(s.previousTotal).toBeGreaterThan(0);
+    expect(s.budget).not.toBeNull();
+  });
+
   it("has recurring expenses: already recorded up to today, one paused, one ended, and nothing more to create", () => {
     const rec = doc.recurring ?? [];
     expect(rec.length).toBeGreaterThanOrEqual(4);

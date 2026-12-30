@@ -161,11 +161,12 @@ describe("a campaign lost by an older version of the app", () => {
 });
 
 describe("amounts typed by a person", () => {
+  it.each([[",50", 50], [".5", 50], ["12,", 1200], ["12.", 1200]])("is lenient about a separator at an end: %s", (text, cents) => expect(parseAmount(text as string)).toBe(cents));
   it.each([
     ["1500", 150000], ["1 500", 150000], ["1\u00a0500,50", 150050], ["1,500.50", 150050], ["1.500", 150000], ["1,500", 150000],
     ["12,5", 1250], ["12.50", 1250], ["€12", 1200], ["0,5", 50], ["1500,5", 150050], [" 40 ", 4000],
   ])("reads %s", (text, cents) => expect(parseAmount(text)).toBe(cents));
-  it.each(["", "abc", "1,5,5", "-5", "1e3", "12,", ",5", "99999999999999999999"])("refuses %j", (text) => expect(parseAmount(text)).toBeNull());
+  it.each(["", "abc", "1,5,5", "-5", "1e3", "99999999999999999999"])("refuses %j", (text) => expect(parseAmount(text)).toBeNull());
 });
 
 describe("limits that make no sense", () => {
