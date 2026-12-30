@@ -134,3 +134,27 @@ describe("automatic save to a file", () => {
     expect(m.status).toEqual({ state: "off" });
   });
 });
+
+describe("linking a new file", () => {
+  it("never writes an older waiting document to the newly linked file", async () => {
+    const old = fakeFile({ content: "KEEP ME" });
+    const m = new FileMirror(memoryHandleStore(), serialize);
+    await m.init(doc(1));
+    await m.enable(old.handle); // linked: file untouched
+    m.schedule(doc(2));
+    const next = fakeFile({ content: "PRECIOUS" });
+    await m.enable(next.handle); // re-linking drops what was waiting for the first file
+    await m.flush();
+    expect(next.content).toBe("PRECIOUS");
+    expect(next.writes).toBe(0);
+    m.schedule(doc(3)); // only what the caller schedules is written
+    await m.flush();
+    expect(JSON.parse(next.content).claims).toHaveLength(3);
+  });
+  it("does not link a handle the store refused", async () => {
+    const f = fakeFile();
+    const m = new FileMirror({ get: async () => undefined, set: async () => { throw new Error("quota"); } }, serialize);
+    await expect(m.enable(f.handle)).rejects.toThrow();
+    expect(m.status.state).toBe("off");
+  });
+});

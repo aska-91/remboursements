@@ -127,3 +127,22 @@ test("after an erase, choosing the same file with 'Use an existing file' brings 
   await expect(page.locator(".card")).toHaveCount(8);
   expect(JSON.parse(await readFile(page)).claims).toHaveLength(8);
 });
+
+test("an existing file that cannot be merged is left untouched and not linked", async ({ page }) => {
+  await fakePicker(page);
+  await start(page, { demo: true });
+  for (const [text, message] of [
+    ['{"hello":"world"}', "This file is not a valid backup"],
+    ['{"version":3,"claims":[', "This file is not a valid backup"],
+    ['{"version":4,"claims":[]}', "This file is not a valid backup"],
+  ] as const) {
+    await writeFile(page, text);
+    await openMenu(page);
+    await page.getByRole("button", { name: "Use an existing file…" }).click();
+    await expect(page.locator(".toast")).toHaveText(message);
+    expect(await readFile(page)).toBe(text);
+    await openMenu(page);
+    await expect(page.getByRole("button", { name: "Use an existing file…" })).toBeVisible(); // still not linked
+    await page.keyboard.press("Escape");
+  }
+});

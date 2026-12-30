@@ -99,8 +99,11 @@ export class FileMirror {
     } catch {
       // new or unreadable file: nothing to merge
     }
-    this.handle = handle;
     await this.store.set(handle);
+    // An older document waiting for the previous file must not be written to this one: the caller schedules the right one.
+    clearTimeout(this.timer);
+    this.pending = undefined;
+    this.handle = handle;
     this.set({ state: "active", fileName: handle.name });
     return previous;
   }
