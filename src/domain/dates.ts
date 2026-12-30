@@ -65,6 +65,11 @@ export function isValidYmd(s: unknown): s is Ymd {
   return fromUtc(Date.UTC(y, m - 1, d)) === s;
 }
 
+/** A real date the app accepts for an expense: 1950 to 2149. */
+export function isSupportedDate(s: unknown): s is Ymd {
+  return isValidYmd(s) && s >= "1950-01-01" && s <= "2149-12-31";
+}
+
 /** First day of the month of `s`. */
 export function startOfMonth(s: Ymd): Ymd {
   return `${s.slice(0, 7)}-01`;

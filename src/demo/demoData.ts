@@ -4,7 +4,8 @@
  * Built with the real actions, so the journals read exactly like real ones.
  * Dates are relative to `today`, so late items and alerts always make sense.
  */
-import type { Budget, Category, Claim, Doc, RefundMode, Source, Ymd } from "../domain/types";
+import type { Budget, Category, Claim, Doc, Recurring, RefundMode, Source, Ymd } from "../domain/types";
+import { generateDue } from "../domain/recurring";
 import type { ClaimInput } from "../domain/actions";
 import * as A from "../domain/actions";
 import { addDays } from "../domain/dates";
@@ -273,5 +274,18 @@ export function buildDemoDoc(today: Ymd): Doc {
     mkBudget("project", L("Conference trip", "Congrès"), 160),
     mkBudget("project", L("Home office", "Bureau à la maison"), 400),
   ];
-  return { version: 3, claims, budgets, deleted: {} };
+  // Recurring expenses, already recorded up to today (the app does the same for real ones every day).
+  const mkRecurring = (r: Pick<Recurring, "label" | "category" | "amount" | "frequency" | "start"> & Partial<Recurring>): Recurring => ({
+    id: A.newId(), subcategory: "", beneficiary: "", project: "", end: "", from: r.start, paused: false, mod: at(d(-90)), ...r,
+  });
+  const recurring: Recurring[] = [
+    mkRecurring({ label: L("Health insurance premium", "Cotisation mutuelle"), category: "insurance", amount: toCents(48.5), frequency: "monthly", start: d(-75), beneficiary: L("Whole family", "Toute la famille") }),
+    mkRecurring({ label: L("Streaming subscription", "Abonnement streaming"), category: "other", amount: toCents(13.99), frequency: "monthly", start: d(-50), subcategory: L("Subscriptions", "Abonnements") }),
+    mkRecurring({ label: L("Gym", "Salle de sport"), category: "family", amount: toCents(29), frequency: "monthly", start: d(-200), end: d(-120), subcategory: L("Sport", "Sport") }),
+    mkRecurring({ label: L("Car insurance", "Assurance auto"), category: "other", amount: toCents(412), frequency: "yearly", start: d(-30), subcategory: L("Insurance", "Assurances") }),
+    mkRecurring({ label: L("Magazine", "Magazine"), category: "other", amount: toCents(9), frequency: "monthly", start: d(-60), paused: true, subcategory: L("Subscriptions", "Abonnements") }),
+  ];
+  const doc = generateDue({ version: 3, claims, budgets, recurring, deleted: {} }, today, at(today, 8));
+  doc.claims.sort((a, b) => b.date.localeCompare(a.date));
+  return doc;
 }

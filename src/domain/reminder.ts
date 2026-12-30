@@ -31,6 +31,8 @@ export interface ReminderInput {
   claims: Claim[];
   /** Budgets: creating or editing one is a change too. */
   budgets?: { mod: number }[];
+  /** Recurring expenses: creating or editing one is a change too. */
+  recurring?: { mod: number }[];
   /** Permanently deleted expenses (id → time): a deletion is a change too. */
   deleted?: Record<string, number>;
   backup: BackupState;
@@ -50,7 +52,7 @@ export function sanitizeBackupState(b: BackupState, now: number): BackupState {
   };
 }
 
-export function backupReminder({ claims, budgets = [], deleted = {}, backup: stored, autosaveActive, demo, now }: ReminderInput): Reminder | null {
+export function backupReminder({ claims, budgets = [], recurring = [], deleted = {}, backup: stored, autosaveActive, demo, now }: ReminderInput): Reminder | null {
   if (demo || autosaveActive || claims.length === 0) return null;
   const backup = sanitizeBackupState(stored, now);
   if (backup.snoozeUntil != null && now < backup.snoozeUntil) return null;
@@ -61,10 +63,14 @@ export function backupReminder({ claims, budgets = [], deleted = {}, backup: sto
   const seeOldest = (t: number) => { if (valid(t) && t < oldest) oldest = t; };
   for (const c of claims) {
     if (valid(c.mod) && c.mod > latestChange) latestChange = c.mod;
-    seeOldest(c.mod);
+    // An expense created automatically keeps its occurrence date as `mod`; its journal says when it really appeared.
+    const lastLog = c.log[c.log.length - 1]?.t ?? 0;
+    if (valid(lastLog) && lastLog > latestChange) latestChange = lastLog;
+    // An expense created automatically carries its occurrence date as `mod`; only its journal says when it appeared.
+    if (!(c.id ?? "").startsWith("rec:")) seeOldest(c.mod);
     for (const l of c.log) seeOldest(l.t);
   }
-  for (const x of budgets) if (valid(x.mod) && x.mod > latestChange) latestChange = x.mod;
+  for (const x of [...budgets, ...recurring]) if (valid(x.mod) && x.mod > latestChange) latestChange = x.mod;
   for (const t of Object.values(deleted)) if (valid(t) && t > latestChange) latestChange = t;
 
   if (backup.lastBackupAt == null) {

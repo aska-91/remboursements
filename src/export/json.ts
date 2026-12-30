@@ -4,7 +4,7 @@ import { readDoc } from "../domain/data";
 /** Full backup: everything needed to restore, including deletion records. */
 export function buildBackup(doc: Doc, now: number, demo = false): string {
   return JSON.stringify(
-    { version: 3, app: "refund-tracker", ...(demo ? { demo: true } : {}), exportedAt: new Date(now).toISOString(), claims: doc.claims, budgets: doc.budgets ?? [], deleted: doc.deleted },
+    { version: 3, app: "refund-tracker", ...(demo ? { demo: true } : {}), exportedAt: new Date(now).toISOString(), claims: doc.claims, budgets: doc.budgets ?? [], recurring: doc.recurring ?? [], deleted: doc.deleted },
     null,
     1,
   );

@@ -30,7 +30,7 @@ describe("reading data", () => {
     expect(d.deleted).toEqual({ old: 3 });
   });
   it("keeps the current format unchanged", () => {
-    const doc: Doc = { version: 3, claims: [claim({ id: "x" })], budgets: [], deleted: {} };
+    const doc: Doc = { version: 3, claims: [claim({ id: "x" })], budgets: [], recurring: [], deleted: {} };
     expect(readDoc(JSON.parse(JSON.stringify(doc)), "2026-01-01")).toEqual(doc);
   });
   it("repairs bad values and rejects files that are not backups", () => {

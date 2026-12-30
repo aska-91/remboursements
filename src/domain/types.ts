@@ -111,13 +111,47 @@ export interface Budget {
   mod: Timestamp;
 }
 
+export const FREQUENCIES = ["weekly", "monthly", "quarterly", "yearly"] as const;
+export type Frequency = (typeof FREQUENCIES)[number];
+
+/**
+ * An expense that repeats (health insurance premium, subscription…). The expenses it produces are ordinary
+ * ones, created automatically on their dates, with a fixed id `rec:<id>:<date>` so that no window or device
+ * can create the same one twice.
+ */
+export interface Recurring {
+  id: string;
+  label: string;
+  /** Any category but a return (a return is a one-off). */
+  category: Category;
+  subcategory: string;
+  beneficiary: string;
+  project: string;
+  amount: Cents;
+  frequency: Frequency;
+  /** First occurrence; the following ones keep its day of the month (or weekday). */
+  start: Ymd;
+  /** Last possible date, "" = no end. */
+  end: Ymd;
+  /**
+   * Expenses are only created for dates from this one on. It is the first date when the model is created and moves
+   * forward when the first date or the frequency is changed after expenses were created, or when a pause ends:
+   * the past is never replayed.
+   */
+  from: Ymd;
+  paused: boolean;
+  mod: Timestamp;
+}
+
 /** Whole data set as stored and exported. */
 export interface Doc {
   version: 3;
   claims: Claim[];
   /** Spending limits. Absent in data written before budgets existed. */
   budgets?: Budget[];
-  /** Permanently deleted claim (and budget) ids → deletion time, so merges do not bring them back. */
+  /** Expenses that repeat. Absent in data written before they existed. */
+  recurring?: Recurring[];
+  /** Permanently deleted claim (budget, recurring expense) ids → deletion time, so merges do not bring them back. */
   deleted: Record<string, Timestamp>;
 }
 
