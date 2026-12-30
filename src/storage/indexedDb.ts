@@ -16,13 +16,14 @@ export type Db = IDBPDatabase<Schema>;
 
 export interface OpenOptions {
   /** Another connection wants to delete or upgrade this database: called with this connection. */
-  onBlocking?: (db: IDBDatabase) => void;
+  /** `upgradingTo` is the new version, or null when the other connection wants to delete the database. */
+  onBlocking?: (db: IDBDatabase, upgradingTo: number | null) => void;
 }
 
 export function openDatabase(name = "refund-tracker", opts: OpenOptions = {}): Promise<Db> {
   return openDB<Schema>(name, DB_VERSION, {
-    blocking(_current, _blocked, event) {
-      opts.onBlocking?.(event.target as IDBDatabase);
+    blocking(_current, blockedVersion, event) {
+      opts.onBlocking?.(event.target as IDBDatabase, blockedVersion);
     },
     upgrade(db) {
       db.createObjectStore("claims", { keyPath: "id" });

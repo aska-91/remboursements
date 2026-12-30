@@ -32,21 +32,36 @@ const obj = (v: unknown): Raw => (v && typeof v === "object" ? (v as Raw) : {});
 const str = (v: unknown): string => (v == null ? "" : String(v));
 const date = (v: unknown): string => (isValidYmd(v) ? v : "");
 const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
+/** A timestamp a date can show (year 1 to 9999); anything else (a file made by hand or damaged) becomes 0. */
+const MAX_TIME = 253_402_300_799_999;
+const stamp = (v: unknown): number => { const n = num(v); return n >= 0 && n <= MAX_TIME ? n : 0; };
+/** Amounts in cents: never negative, never beyond ten billion euros. */
+const MAX_CENTS = 1_000_000_000_000;
+const money = (n: number): number => Math.max(0, Math.min(MAX_CENTS, n));
 function pick<T extends string>(v: unknown, allowed: readonly T[], legacy: Record<string, T>, fallback: T): T {
   const s = str(v);
   if ((allowed as readonly string[]).includes(s)) return s as T;
-  return legacy[s] ?? fallback;
+  // Own keys only: "constructor" or "toString" must not find the object's inherited functions.
+  return Object.hasOwn(legacy, s) ? legacy[s]! : fallback;
 }
 
 /** Amounts: cents in the current format, euros in the prototype format. */
 function amount(v: unknown, legacy: boolean): number {
-  return legacy ? toCents(num(v)) : Math.round(num(v));
+  return money(legacy ? toCents(num(v)) : Math.round(num(v)));
+}
+
+const KNOWN_ITEM_FIELDS = new Set(["id", "source", "expected", "due", "received", "receivedDate", "writeOff", "refused", "refusedReason", "lastChase"]);
+function unknownItemFields(r: Raw): Raw {
+  const extra: Raw = {};
+  for (const [k, v] of Object.entries(r)) if (!KNOWN_ITEM_FIELDS.has(k) && !UNSAFE_KEYS.has(k)) extra[k] = v;
+  return extra;
 }
 
 export function normalizeItem(raw: unknown, legacy: boolean): Item {
   const r = obj(raw);
   const received = r.received == null || r.received === "" ? null : amount(r.received, legacy);
   return {
+    ...(legacy ? {} : unknownItemFields(r)),
     id: str(r.id) || newId(),
     source: pick(r.source, SOURCES, LEGACY_SOURCES, "other"),
     expected: amount(r.expected, legacy),
@@ -60,10 +75,28 @@ export function normalizeItem(raw: unknown, legacy: boolean): Item {
   };
 }
 
+/** Every field this version of the app knows on an expense (the rest is kept as it is, see `normalizeClaim`). */
+const KNOWN_CLAIM_FIELDS = new Set([
+  "id", "date", "label", "category", "store", "practitioner", "subcategory", "beneficiary", "project", "amount", "ref", "notes",
+  "archived", "cancelled", "returnBy", "returnedDate", "tracking", "refundMode", "needsRequest", "claimBy", "sentDate", "log", "mod", "items",
+]);
+const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+/**
+ * Fields written by a NEWER version of the app (a window left open on an old version, a file from a newer one)
+ * are carried along untouched, so saving here never wipes what this version does not understand.
+ */
+function unknownFields(r: Raw): Raw {
+  const extra: Raw = {};
+  for (const [k, v] of Object.entries(r)) if (!KNOWN_CLAIM_FIELDS.has(k) && !UNSAFE_KEYS.has(k)) extra[k] = v;
+  return extra;
+}
+
 export function normalizeClaim(raw: unknown, legacy: boolean, fallbackDate: string): Claim {
   const r = obj(raw);
-  const log: JournalEntry[] = (Array.isArray(r.log) ? r.log : []).map((l) => ({ t: num(obj(l).t), text: str(obj(l).text) }));
+  const log: JournalEntry[] = (Array.isArray(r.log) ? r.log : []).map((l) => ({ t: stamp(obj(l).t), text: str(obj(l).text) }));
   return {
+    ...(legacy ? {} : unknownFields(r)),
     id: str(r.id) || newId(),
     date: date(r.date) || fallbackDate,
     label: str(r.label),
@@ -86,7 +119,7 @@ export function normalizeClaim(raw: unknown, legacy: boolean, fallbackDate: stri
     claimBy: date(r.claimBy),
     sentDate: date(r.sentDate),
     log,
-    mod: num(r.mod),
+    mod: stamp(r.mod),
     items: (Array.isArray(r.items) ? r.items : []).map((i) => normalizeItem(i, legacy)),
   };
 }

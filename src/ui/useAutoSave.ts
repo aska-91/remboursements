@@ -86,7 +86,9 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
     ready: !mirror || mirror.initialized,
     choose,
     resume: async () => {
-      await mirror?.resume();
+      const merged = await mirror?.resume();
+      // The file held expenses this computer did not have: they are now in the data.
+      if (merged) data.updateDoc(() => merged);
     },
     stop: async () => {
       // Write what is still waiting first, so that the file really keeps the latest data.
