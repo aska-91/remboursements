@@ -3,7 +3,7 @@ import { buildCalendar, datedReminders, digest, shouldNotify, type CalendarOptio
 import { readReminderSettings, writeReminderSettings, clearReminderSettings } from "../src/storage/reminderState";
 import { claim, item, NOW, shop, TODAY } from "./fixtures";
 
-const opts: CalendarOptions = { withLabels: false, titles: { return_by: "Return", send_by: "Send", refund_due: "Refund" }, name: "Dates", alarmDaysBefore: 1 };
+const opts: CalendarOptions = { withLabels: false, titles: { return_by: "Return", send_by: "Send", refund_due: "Refund" }, name: "Dates", joiner: " : ", alarmDaysBefore: 1 };
 
 describe("dated reminders", () => {
   it("lists the last day to return, to send a claim and each refund due, from today on, in date order", () => {
@@ -31,9 +31,11 @@ describe("dated reminders", () => {
     ];
     expect(datedReminders(claims, TODAY).map((r) => r.uid)).toEqual(["wait:return_by", "sent:refund_due:x"]);
   });
-  it("keeps today and stops a year ahead", () => {
-    const r = datedReminders([claim({ id: "t", items: [item({ id: "a", due: TODAY }), item({ id: "b", due: "2027-06-15" }), item({ id: "c", due: "2027-06-16" })] })], TODAY);
-    expect(r.map((x) => x.date)).toEqual([TODAY, "2027-06-15"]);
+  it("keeps today and goes far enough ahead for the default two-year claim deadline", () => {
+    const r = datedReminders([claim({ id: "t", items: [item({ id: "a", due: TODAY }), item({ id: "b", due: "2028-08-01" }), item({ id: "c", due: "2028-08-30" })] })], TODAY);
+    expect(r.map((x) => x.date)).toEqual([TODAY, "2028-08-01"]); // 800 days ahead at most
+    const h = datedReminders([claim({ id: "h", needsRequest: true, claimBy: "2028-06-15", items: [] })], TODAY); // proposed: date + 2 years
+    expect(h.map((x) => x.kind)).toEqual(["send_by"]);
   });
 });
 
@@ -44,7 +46,7 @@ describe("calendar file", () => {
     expect(ics.endsWith("END:VCALENDAR\r\n")).toBe(true);
     expect(ics).not.toMatch(/[^\r]\n/);
     expect(ics).toContain("DTSTART;VALUE=DATE:20260620\r\nDTEND;VALUE=DATE:20260621");
-    expect(ics).toContain("UID:s:return_by@mes-depenses");
+    expect(ics).toContain("UID:s%3Areturn_by@mes-depenses");
     expect(ics).toContain("TRIGGER:-PT15H"); // 9:00 the day before an all-day event
     expect(ics).toContain("DTSTAMP:20260615T100000Z");
   });
@@ -52,6 +54,19 @@ describe("calendar file", () => {
     expect(buildCalendar(items, opts, NOW)).not.toContain("Shoes");
     const ics = buildCalendar(items, { ...opts, withLabels: true }, NOW);
     expect(ics).toContain("SUMMARY:Return : Shoes\\; red\\, size 42");
+  });
+  it("rings the same morning when the day before is already past, and marks updates", () => {
+    const today = datedReminders([shop({ id: "s", returnBy: TODAY })], TODAY);
+    expect(buildCalendar(today, opts, NOW)).toContain("TRIGGER:PT9H");
+    expect(buildCalendar(items, opts, NOW)).toContain(`SEQUENCE:${Math.floor(NOW / 1000)}`);
+    expect(buildCalendar(items, opts, NOW)).toContain("LAST-MODIFIED:20260615T100000Z");
+  });
+  it("keeps a lone carriage return out of the file, and ids that differ stay different", () => {
+    const odd = datedReminders([shop({ id: "é", label: "a\rb\u0001c", returnBy: "2026-06-20" }), shop({ id: "è", returnBy: "2026-06-20" })], TODAY);
+    const ics = buildCalendar(odd, { ...opts, withLabels: true }, NOW);
+    expect(ics).not.toMatch(/\r(?!\n)/);
+    expect(ics).toContain("SUMMARY:Return : a\\nbc");
+    expect(new Set(ics.match(/^UID:.*$/gm)).size).toBe(2);
   });
   it("alarms the same morning, or several days before", () => {
     expect(buildCalendar(items, { ...opts, alarmDaysBefore: 0 }, NOW)).toContain("TRIGGER:PT9H");

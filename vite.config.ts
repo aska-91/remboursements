@@ -8,7 +8,7 @@ export default defineConfig({
     preact(),
     VitePWA({
       registerType: "autoUpdate",
-      workbox: { globPatterns: ["**/*.{js,css,html,svg,png,woff2}"] },
+      workbox: { globPatterns: ["**/*.{js,css,html,svg,png,woff2}"], importScripts: ["notify-sw.js"] },
       includeAssets: ["icon.svg", "apple-touch-icon.png"],
       manifest: {
         id: "./",

@@ -17,9 +17,11 @@ export async function askPermission(): Promise<Permission> {
 /** Through the service worker when there is one (the only way on Android), else directly. Returns whether it was shown. */
 export async function showNotification(title: string, body: string): Promise<boolean> {
   if (notificationPermission() !== "granted") return false;
-  const options: NotificationOptions = { body, icon: "icon-192.png", badge: "icon-192.png", tag: "mes-depenses-todo", lang: document.documentElement.lang || undefined };
+  const options: NotificationOptions = { body, icon: "icon-192.png", tag: "mes-depenses-todo", lang: document.documentElement.lang || undefined };
   try {
-    const reg = await navigator.serviceWorker?.getRegistration();
+    // Right after the first start the worker may not be active yet: wait for it, but not for ever.
+    const sw = navigator.serviceWorker;
+    const reg = sw ? await Promise.race([sw.ready, new Promise<undefined>((r) => setTimeout(r, 3000))]) : undefined;
     if (reg) {
       await reg.showNotification(title, options);
       return true;

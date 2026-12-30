@@ -1,5 +1,5 @@
 import type { Claim, Ymd } from "./types";
-import { addDays } from "./dates";
+import { addDays, toYmd } from "./dates";
 import { buildAlerts } from "./alerts";
 import { awaitingReturn, isShop, itemOpen } from "./status";
 
@@ -16,8 +16,8 @@ export interface DatedReminder {
   label: string;
 }
 
-/** How far ahead the calendar file looks (also what it keeps of the past: nothing). */
-export const CALENDAR_DAYS = 365;
+/** How far ahead the calendar file looks (nothing of the past: overdue items are in the "to do" list). */
+export const CALENDAR_DAYS = 800; // a claim deadline is proposed at date + 2 years: it must fit
 
 /**
  * Every date the person has to act on or watch, from today on: last day to return an item, last day to send a claim
@@ -47,6 +47,8 @@ export interface CalendarOptions {
   titles: Record<ReminderKind, string>;
   /** Name of the whole calendar. */
   name: string;
+  /** Between the title and the description ("Return : Shoes"), which depends on the language's typography. */
+  joiner: string;
   /** Alarm: this many days before (0 = the morning of that day). */
   alarmDaysBefore: number;
 }
@@ -63,19 +65,30 @@ const fold = (line: string): string => {
   parts.push(cur);
   return parts.join("\r\n ");
 };
-const esc = (s: string) => s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+const esc = (s: string) =>
+  s.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r\n|\r|\n/g, "\\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "");
 const compact = (d: Ymd) => d.replace(/-/g, "");
 const stamp = (now: number) => new Date(now).toISOString().replace(/[-:]/g, "").replace(/\.\d+Z$/, "Z");
 
 /** An iCalendar file with one all-day event and one morning alarm per date. Opened by any calendar app, nothing is sent anywhere by this app. */
 export function buildCalendar(items: DatedReminder[], opts: CalendarOptions, now: number): string {
+  const todayYmd = toYmd(now);
   const lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mes depenses//Reminders//EN", "CALSCALE:GREGORIAN", `X-WR-CALNAME:${esc(opts.name)}`];
+  // The alarm of a date that is today, or whose "day before" has already gone, rings the same morning instead of in the past.
+  const alarm = (date: Ymd) => {
+    const n = opts.alarmDaysBefore;
+    if (n <= 0 || addDays(date, -n) < todayYmd) return "TRIGGER:PT9H";
+    return `TRIGGER:-P${n - 1 > 0 ? `${n - 1}D` : ""}T15H`;
+  };
   for (const r of items) {
-    const title = opts.withLabels && r.label.trim() ? `${opts.titles[r.kind]} : ${r.label.trim()}` : opts.titles[r.kind];
+    const title = opts.withLabels && r.label.trim() ? `${opts.titles[r.kind]}${opts.joiner}${r.label.trim()}` : opts.titles[r.kind];
     lines.push(
       "BEGIN:VEVENT",
-      `UID:${r.uid.replace(/[^A-Za-z0-9:_.-]/g, "-")}@mes-depenses`,
+      `UID:${encodeURIComponent(r.uid)}@mes-depenses`,
       `DTSTAMP:${stamp(now)}`,
+      `LAST-MODIFIED:${stamp(now)}`,
+      // Grows with each export, so that a calendar app takes a changed date for an update of the same event.
+      `SEQUENCE:${Math.floor(now / 1000)}`,
       `DTSTART;VALUE=DATE:${compact(r.date)}`,
       `DTEND;VALUE=DATE:${compact(addDays(r.date, 1))}`,
       `SUMMARY:${esc(title)}`,
@@ -83,8 +96,7 @@ export function buildCalendar(items: DatedReminder[], opts: CalendarOptions, now
       "BEGIN:VALARM",
       "ACTION:DISPLAY",
       `DESCRIPTION:${esc(title)}`,
-      // All-day event: a trigger of "-PT15H" is 9:00 the day before; "PT9H" is 9:00 on the day itself.
-      opts.alarmDaysBefore > 0 ? `TRIGGER:-P${opts.alarmDaysBefore - 1 > 0 ? `${opts.alarmDaysBefore - 1}D` : ""}T15H` : "TRIGGER:PT9H",
+      alarm(r.date),
       "END:VALARM",
       "END:VEVENT",
     );

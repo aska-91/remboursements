@@ -586,21 +586,23 @@ export const en = {
     menu: "Reminders",
     notifyTitle: "My expenses",
     notifyBody: (overdue: number, soon: number) => {
-      const parts = [overdue ? `${overdue} overdue` : "", soon ? `${soon} coming up` : ""].filter(Boolean);
+      const parts = [overdue ? `${overdue} overdue` : "", soon ? `${soon} to follow up` : ""].filter(Boolean);
       return `To do: ${parts.join(", ")}. Open the app to see them.`;
     },
     notify: "Notify me once a day when I open the app",
     notifyHint: "The app has no server, so it cannot wake up by itself when it is closed: the notification comes when you open it. It only says how many things are to do. For a reminder when the app is closed, use the calendar file below.",
     denied: "Notifications are blocked for this site in your browser settings.",
-    unsupported: "This browser does not show notifications.",
-    notifyOn: "Daily notification: on",
+    unsupported: "This browser does not show notifications (on an iPhone, add the app to the home screen first).",
+    notAnswered: "No answer given to the browser's question, so notifications are still off.",
+    joiner: ": ",
+    notifyOn: "Daily notification switched on.",
     calendar: "Export dates to a calendar (.ics)",
-    calendarHint: "One all-day event with a morning alert for each date you must act on or watch: last day to return an item, last day to send a claim, refund due. Import it into any calendar app.",
+    calendarHint: "One all-day event for each upcoming date you must act on or watch (last day to return an item, last day to send a claim, refund due), with an alert at 9:00 the day before. Import the file into your calendar: in Google Calendar this is done on calendar.google.com from a computer, and the alert is only kept if the calendar honours it, so check its notification settings. Events that are finished stay in the calendar: delete them there.",
     withLabels: "Put the expense descriptions in the events",
     withLabelsHint: "Off by default: most calendars are synchronised to a server, and a description can reveal health or personal information.",
     calendarFile: (date: string) => `my-expenses-dates-${date}.ics`,
     calendarName: "My expenses: dates",
-    calendarNone: "No dates to export: nothing is waiting for an action or a refund.",
+    calendarNone: "No upcoming dates to export (what is overdue is in the To do list).",
     calendarDone: (n: number) => `${plural(n, "date")} exported to a calendar file.`,
     titles: { return_by: "Last day to return an item", send_by: "Last day to send a claim", refund_due: "Refund expected" },
   },

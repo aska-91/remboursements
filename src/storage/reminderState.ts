@@ -1,7 +1,8 @@
 import type { ReminderSettings } from "../domain/reminders";
 
 /** Reminder choices of this device (localStorage: they say nothing about the expenses themselves). */
-const KEY = "refund-tracker-reminders";
+export const REMINDERS_KEY = "refund-tracker-reminders";
+const KEY = REMINDERS_KEY;
 type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
 function browserStore(): Store | undefined {

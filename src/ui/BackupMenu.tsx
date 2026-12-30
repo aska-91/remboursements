@@ -72,12 +72,13 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
     const items = datedReminders(data.doc.claims, data.today);
     if (!items.length) { toast(strings.reminders.calendarNone); return; }
     close();
-    download(strings.reminders.calendarFile(data.today), buildCalendar(items, { withLabels, titles: strings.reminders.titles, name: strings.reminders.calendarName, alarmDaysBefore: 1 }, Date.now()), "text/calendar");
+    download(strings.reminders.calendarFile(data.today), buildCalendar(items, { withLabels, titles: strings.reminders.titles, joiner: strings.reminders.joiner, name: strings.reminders.calendarName, alarmDaysBefore: 1 }, Date.now()), "text/calendar");
     toast(strings.reminders.calendarDone(items.length));
   };
   const toggleNotify = async (on: boolean) => {
-    const ok = await reminders.setEnabled(on);
-    if (!ok) toast(reminders.permission === "unsupported" ? strings.reminders.unsupported : strings.reminders.denied);
+    const p = await reminders.setEnabled(on);
+    if (!on) return;
+    toast(p === "granted" ? strings.reminders.notifyOn : p === "unsupported" ? strings.reminders.unsupported : p === "denied" ? strings.reminders.denied : strings.reminders.notAnswered);
   };
 
   const exportCsv = () => {
@@ -131,7 +132,7 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
   };
 
   return (
-    <details class="menu" ref={menu}>
+    <details class="menu" ref={menu} onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) reminders.refresh(); }}>
       <summary class="btn">{strings.backup.menu}</summary>
       <div class="menu-pop" role="group" aria-label={strings.backup.menu}>
         <button type="button" onClick={exportCsv}>{strings.backup.exportCsv}</button>
@@ -183,12 +184,13 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
           )}
           {reminders.permission === "denied" && <p class="hint">{strings.reminders.denied}</p>}
           <p class="hint">{strings.reminders.notifyHint}</p>
-          <button type="button" onClick={exportCalendar}>{strings.reminders.calendar}</button>
           <label class="chk">
             <input type="checkbox" checked={withLabels} onChange={(e) => setWithLabels((e.target as HTMLInputElement).checked)} />
             <span>{strings.reminders.withLabels}</span>
           </label>
-          <p class="hint">{strings.reminders.calendarHint} {strings.reminders.withLabelsHint}</p>
+          <p class="hint">{strings.reminders.withLabelsHint}</p>
+          <button type="button" onClick={exportCalendar}>{strings.reminders.calendar}</button>
+          <p class="hint">{strings.reminders.calendarHint}</p>
         </div>
         <div class="menu-section" role="group" aria-label={strings.lock.menu}>
           <strong>{strings.lock.menu}</strong>
