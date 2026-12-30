@@ -5,6 +5,20 @@ export function isShop(c: Claim): boolean {
   return c.category === SHOP_CATEGORY;
 }
 
+/** Every refund line is settled (paid in some measure, or refused): nothing more can come from this expense. */
+export function allLinesSettled(c: Claim): boolean {
+  return c.items.length > 0 && c.items.every((i) => i.received != null || i.refused);
+}
+
+/**
+ * A claim that still has to be sent: needed, not sent, and something is still expected from it.
+ * Once every line is settled (the payer paid without it, or refused) sending it would change nothing,
+ * so it neither raises an alert nor makes the expense late.
+ */
+export function requestPending(c: Claim): boolean {
+  return c.needsRequest && !c.sentDate && !allLinesSettled(c);
+}
+
 /** Shopping item not yet sent back: its refund lines are on hold. */
 export function awaitingReturn(c: Claim): boolean {
   return isShop(c) && !c.returnedDate;
@@ -46,8 +60,9 @@ export function itemReceived(i: Item): number {
 /** Order of checks matters: it mirrors the prototype exactly. */
 export function claimStatus(c: Claim, today: Ymd): ClaimStatus {
   if (c.cancelled) return "cancelled";
-  if (awaitingReturn(c)) return c.returnBy && c.returnBy < today ? "late" : "to_return";
-  if (c.needsRequest && !c.sentDate && c.claimBy && c.claimBy < today) return "late";
+  // An item refused by the shop before it was sent back is over: nothing to return, nothing to wait for.
+  if (awaitingReturn(c) && !(allLinesSettled(c) && c.items.every((i) => i.refused))) return c.returnBy && c.returnBy < today ? "late" : "to_return";
+  if (requestPending(c) && c.claimBy && c.claimBy < today) return "late";
   // Nothing expected back: the expense is only tracked (groceries, family, a trip without a grant…).
   if (!c.items.length && !c.needsRequest && !isShop(c)) return "no_refund";
   const states = c.items.map((i) => itemState(c, i, today));
@@ -55,7 +70,7 @@ export function claimStatus(c: Claim, today: Ymd): ClaimStatus {
   if (!open && c.items.length) return states.includes("refused") ? "refused" : "received";
   if (states.includes("late")) return "late";
   if (states.includes("gap")) return "gap";
-  if (c.needsRequest && !c.sentDate) return "to_send";
+  if (requestPending(c)) return "to_send";
   return c.items.some((i) => i.received != null) ? "partial" : "pending";
 }
 

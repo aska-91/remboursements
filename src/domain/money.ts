@@ -34,6 +34,7 @@ export function parseAmount(text: string): Cents | null {
   const s = text.replace(/[€\s\u00a0\u202f]/g, "").replace(/^([.,])/, "0$1").replace(/(\d)[.,]$/, "$1");
   const m = s.match(/^(\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,](\d{1,2}))?$/);
   if (!m) return null;
+  if (/^0[.,]\d{3}$/.test(s)) return null; // "0,125" is a fraction of a cent, not 125 euros
   const whole = Number(m[1]!.replace(/[.,]/g, ""));
   const cents = whole * 100 + (m[2] ? Number(m[2].padEnd(2, "0")) : 0);
   return Number.isSafeInteger(cents) ? cents : null;

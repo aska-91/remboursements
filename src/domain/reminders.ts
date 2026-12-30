@@ -1,7 +1,7 @@
 import type { Claim, Ymd } from "./types";
 import { addDays, toYmd } from "./dates";
 import { buildAlerts } from "./alerts";
-import { awaitingReturn, isShop, itemOpen } from "./status";
+import { awaitingReturn, isShop, itemOpen, requestPending } from "./status";
 
 /** What a dated reminder is about. */
 export type ReminderKind = "return_by" | "send_by" | "refund_due";
@@ -32,8 +32,8 @@ export function datedReminders(claims: Claim[], today: Ymd): DatedReminder[] {
   };
   for (const c of claims) {
     if (c.archived || c.cancelled) continue;
-    if (isShop(c) && !c.returnedDate) add(c.returnBy, "return_by", c);
-    if (!isShop(c) && c.needsRequest && !c.sentDate) add(c.claimBy, "send_by", c);
+    if (isShop(c) && !c.returnedDate && !(c.items.length && c.items.every((i) => i.refused))) add(c.returnBy, "return_by", c);
+    if (!isShop(c) && requestPending(c)) add(c.claimBy, "send_by", c);
     if (awaitingReturn(c)) continue; // refund lines are on hold until the item is sent back
     for (const i of c.items) if (itemOpen(c, i, today) && i.received == null) add(i.due, "refund_due", c, `:${i.id}`);
   }

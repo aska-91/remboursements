@@ -1,6 +1,7 @@
 /**
- * Sample data for the demo mode: about forty invented expenses covering every status, alert and family
- * (each status, each alert, the three families, several stores, last year...).
+ * Sample data for the demo mode: about a hundred invented expenses covering every status, alert and family
+ * (each status, each alert, all six families, several stores and practitioners, trips, recurring models, a year and a half of history
+ * so that the statistics have something to show).
  * Built with the real actions, so the journals read exactly like real ones.
  * Dates are relative to `today`, so late items and alerts always make sense.
  */
@@ -24,10 +25,10 @@ export function buildDemoDoc(today: Ymd): Doc {
   const input = (p: {
     date: Ymd; label: string; category: Category; amount: number; lines: Line[];
     store?: string; practitioner?: string; subcategory?: string; beneficiary?: string; project?: string; ref?: string; refundMode?: RefundMode; returnBy?: Ymd;
-    needsRequest?: boolean; claimBy?: Ymd;
+    needsRequest?: boolean; claimBy?: Ymd; notes?: string;
   }): ClaimInput => ({
     date: p.date, label: p.label, category: p.category, store: p.store ?? "", practitioner: p.practitioner ?? "", subcategory: p.subcategory ?? "", beneficiary: p.beneficiary ?? "", project: p.project ?? "",
-    amount: toCents(p.amount), ref: p.ref ?? "", notes: "", returnBy: p.returnBy ?? "", returnedDate: "", tracking: "",
+    amount: toCents(p.amount), ref: p.ref ?? "", notes: p.notes ?? "", returnBy: p.returnBy ?? "", returnedDate: "", tracking: "",
     refundMode: p.refundMode ?? "original_payment", needsRequest: p.needsRequest ?? false, claimBy: p.claimBy ?? "", sentDate: "",
     items: p.lines.map(([source, euros, due]) => ({ id: A.newId(), source, expected: toCents(euros), due })),
   });
@@ -261,6 +262,80 @@ export function buildDemoDoc(today: Ymd): Doc {
     claims.push(A.cancelClaim(c, L("Entered twice", "Saisie deux fois"), at(d(-13))));
   }
 
+  // ---------------- Cases the main list does not reach ----------------
+  // A claim sent a while ago, refunded in two payments that add up (a second payment completes the first).
+  {
+    let c = create({
+      date: d(-70), label: L("Dental crown", "Couronne dentaire"), category: "dental_optical", amount: 420, practitioner: "Dr Roux", notes: L("Quote no. 2291, 3 visits", "Devis n° 2291, 3 séances"),
+      needsRequest: true, claimBy: d(-10), lines: [[SS, 107.5, d(-60)], [MU, 250, d(-45)]],
+    });
+    c = A.markSent(c, d(-68), L("By post", "Par courrier"), at(d(-68), 10));
+    c = receive(c, 0, 107.5, d(-58));
+    c = receive(c, 1, 150, d(-40)); // a first payment of the mutuelle
+    c = receive(c, 1, 100, d(-12)); // and the balance, added to it
+    claims.push(c);
+  }
+  // A claim sent, now waiting for the payment.
+  claims.push(A.markSent(create({ date: d(-9), label: L("Orthodontist, quarterly fee", "Orthodontiste, honoraires du trimestre"), category: "dental_optical", amount: 180, practitioner: "Dr Roux", beneficiary: "Léa",
+    needsRequest: true, claimBy: d(60), lines: [[SS, 70, d(5)], [MU, 90, d(14)]] }), d(-7), L("Online", "En ligne"), at(d(-7), 10)));
+  // A refund by another mode, and a refusal that was archived, and an archived cancellation.
+  claims.push(receive(A.markReturned(create({ date: d(-110), label: L("Camping stove", "Réchaud de camping"), category: "item_return", store: "Decathlon", subcategory: L("Sport", "Sport"), amount: 64, refundMode: "other", returnBy: d(-100), lines: [[RT, 64, ""]] }), d(-104), "", d(-90), at(d(-104), 16)), 0, 64, d(-92)));
+  {
+    const c = create({ date: d(-210), label: L("Hearing test", "Bilan auditif"), category: "specialist", amount: 85, practitioner: "Dr Petit", lines: [[MU, 40, d(-200)]] });
+    claims.push(archive(A.refuseItem(c, c.items[0]!.id, L("Not covered", "Non couvert"), at(d(-190))), d(-185)));
+  }
+  claims.push(archive(A.cancelClaim(create({ date: d(-130), label: L("Wrong shop order", "Commande au mauvais endroit"), category: "purchase", store: "Fnac", amount: 39, lines: [] }), L("Ordered by mistake", "Commandé par erreur"), at(d(-129))), d(-120)));
+  // Home-office campaign: several purchases against one budget.
+  for (const [off, label, euros] of [[-22, L("Monitor stand", "Support d'écran"), 34.9], [-17, L("Keyboard", "Clavier"), 79], [-5, L("Office chair", "Chaise de bureau"), 189]] as const) {
+    claims.push(create({ date: d(off), label, category: "purchase", store: off === -17 ? "Fnac" : "IKEA", subcategory: L("Furniture", "Mobilier"), project: L("Home office", "Bureau à la maison"), amount: euros, lines: [] }));
+  }
+  // Booked ahead: dated in the future, so the budget counts it but the live view does not yet.
+  claims.push(create({ date: d(6), label: L("Train, next trip", "Train, prochain voyage"), category: "travel", subcategory: L("Transport", "Transport"), project: L("Spring trip", "Voyage de printemps"), beneficiary: L("Me", "Moi"), amount: 96, lines: [[GR, 60, d(40)]] }));
+  claims.push(create({ date: d(8), label: L("Hotel deposit", "Acompte hôtel"), category: "travel", subcategory: L("Accommodation", "Hébergement"), project: L("Spring trip", "Voyage de printemps"), beneficiary: L("Me", "Moi"), amount: 120, lines: [] }));
+
+  // ---------------- A year and a half of routine, for the statistics ----------------
+  // Small deterministic generator: the same demo every day, whatever the language.
+  let seed = 20260101;
+  const rand = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const between = (lo: number, hi: number) => Math.round((lo + rand() * (hi - lo)) * 100) / 100;
+  const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
+  const shops = [L("Supermarket", "Supermarché"), L("Market", "Marché"), L("Bakery", "Boulangerie"), L("Organic shop", "Magasin bio")];
+  const food = L("Food", "Alimentation");
+  for (let back = 560; back > 36; back -= 1) {
+    const day = d(-back);
+    const wd = new Date(`${day}T12:00:00Z`).getUTCDay(); // 0 = Sunday
+    // Groceries: mostly weekends and Wednesday evenings.
+    if ((wd === 6 && rand() < 0.8) || (wd === 0 && rand() < 0.35) || (wd === 3 && rand() < 0.3)) {
+      claims.push(create({ date: day, label: pick(shops), category: "groceries", subcategory: rand() < 0.15 ? L("Household products", "Produits ménagers") : food, amount: between(18, wd === 6 ? 120 : 55), lines: [] }));
+    }
+    // One family expense or two a month.
+    if (back % 29 === 0) claims.push(create({ date: day, label: pick([L("School supplies", "Fournitures scolaires"), L("Birthday gift", "Cadeau d'anniversaire"), L("Swimming lessons", "Cours de natation")]), category: "family", subcategory: pick([L("Gift", "Cadeau"), L("School", "École"), L("Activities", "Activités")]), beneficiary: pick(["Léa", "Léa", L("Dad", "Papa")]), amount: between(15, 160), lines: [] }));
+    // Kept purchases from time to time, in a few stores.
+    if (back % 41 === 0) claims.push(create({ date: day, label: pick([L("Shirt", "Chemise"), L("Books", "Livres"), L("Kitchen tools", "Ustensiles de cuisine")]), category: "purchase", store: pick(["Fnac", "Zara", "IKEA", "Decathlon"]), subcategory: pick([L("Clothes", "Vêtements"), L("Culture", "Culture"), L("Home", "Maison")]), amount: between(12, 140), lines: [] }));
+    // Health: a visit every three weeks or so, refunded after a delay that depends on who pays.
+    if (back % 23 === 5) {
+      const cat = pick(["gp", "gp", "specialist", "pharmacy", "dental_optical"] as const);
+      const price = cat === "specialist" ? between(50, 90) : cat === "dental_optical" ? between(60, 240) : cat === "pharmacy" ? between(8, 40) : 30;
+      const ss = Math.round(price * 0.6 * 100) / 100;
+      const mu = Math.round((price - ss) * 0.8 * 100) / 100;
+      const ssDelay = Math.floor(between(3, 12));
+      const muDelay = ssDelay + Math.floor(between(4, 30)); // the mutuelle is slower and sometimes late
+      const made = create({
+        date: day, label: pick([L("Consultation", "Consultation"), L("Check-up", "Contrôle"), L("Prescription", "Ordonnance")]), category: cat,
+        practitioner: cat === "pharmacy" ? "" : pick(["Dr Martin", "Dr Martin", "Dr Leroy", "Dr Roux"]), beneficiary: pick([L("Me", "Moi"), L("Me", "Moi"), "Léa"]), amount: price,
+        lines: [[SS, ss, addDays(day, 7)], [MU, mu, addDays(day, 21)]],
+      });
+      claims.push(receive(receive(made, 0, ss, addDays(day, ssDelay)), 1, mu, addDays(day, muDelay)));
+    }
+  }
+  // Last summer's holiday: a trip over a week with a budget of its own.
+  const holiday = L("Summer holidays", "Vacances d'été");
+  for (const [off, label, sub, euros] of [
+    [-250, L("Train tickets", "Billets de train"), L("Transport", "Transport"), 212], [-249, L("Rented apartment", "Location d'appartement"), L("Accommodation", "Hébergement"), 640],
+    [-248, L("Restaurant", "Restaurant"), L("Meals on site", "Restauration sur place"), 58.5], [-246, L("Museum", "Musée"), L("Leisure", "Loisirs"), 36], [-245, L("Groceries on site", "Courses sur place"), L("Meals on site", "Restauration sur place"), 74.3],
+    [-243, L("Boat trip", "Sortie en bateau"), L("Leisure", "Loisirs"), 90], [-242, L("Train tickets, return", "Billets de train, retour"), L("Transport", "Transport"), 212],
+  ] as const) claims.push(create({ date: d(off), label, category: "travel", subcategory: sub, project: holiday, beneficiary: L("Whole family", "Toute la famille"), amount: euros, lines: [] }));
+
   // Spread the "For" field so the by-person breakdown has something to show.
   const WHOLE = L("Whole family", "Toute la famille");
   for (const c of claims) {
@@ -279,16 +354,21 @@ export function buildDemoDoc(today: Ymd): Doc {
     mkBudget("monthly", "all", 2500),
     mkBudget("project", L("Conference trip", "Congrès"), 160),
     mkBudget("project", L("Home office", "Bureau à la maison"), 400),
+    mkBudget("project", L("Summer holidays", "Vacances d'été"), 1500),
+    mkBudget("monthly", "health", 120),
+    mkBudget("monthly", "shopping", 200),
   ];
   // Recurring expenses, already recorded up to today (the app does the same for real ones every day).
   const mkRecurring = (r: Pick<Recurring, "label" | "category" | "amount" | "frequency" | "start"> & Partial<Recurring>): Recurring => ({
     id: A.newId(), subcategory: "", beneficiary: "", project: "", end: "", from: r.start, paused: false, mod: at(d(-90)), ...r,
   });
   const recurring: Recurring[] = [
-    mkRecurring({ label: L("Health insurance premium", "Cotisation mutuelle"), category: "insurance", amount: toCents(48.5), frequency: "monthly", start: d(-75), beneficiary: L("Whole family", "Toute la famille") }),
-    mkRecurring({ label: L("Streaming subscription", "Abonnement streaming"), category: "other", amount: toCents(13.99), frequency: "monthly", start: d(-50), subcategory: L("Subscriptions", "Abonnements") }),
+    mkRecurring({ label: L("Health insurance premium", "Cotisation mutuelle"), category: "insurance", amount: toCents(48.5), frequency: "monthly", start: d(-400), beneficiary: L("Whole family", "Toute la famille") }),
+    mkRecurring({ label: L("Streaming subscription", "Abonnement streaming"), category: "other", amount: toCents(13.99), frequency: "monthly", start: d(-380), subcategory: L("Subscriptions", "Abonnements") }),
     mkRecurring({ label: L("Gym", "Salle de sport"), category: "family", amount: toCents(29), frequency: "monthly", start: d(-200), end: d(-120), subcategory: L("Sport", "Sport") }),
     mkRecurring({ label: L("Car insurance", "Assurance auto"), category: "other", amount: toCents(412), frequency: "yearly", start: d(-30), subcategory: L("Insurance", "Assurances") }),
+    mkRecurring({ label: L("Vegetable box", "Panier de légumes"), category: "groceries", amount: toCents(18.5), frequency: "weekly", start: d(-120), subcategory: L("Food", "Alimentation"), beneficiary: L("Whole family", "Toute la famille") }),
+    mkRecurring({ label: L("Water bill", "Facture d'eau"), category: "other", amount: toCents(74), frequency: "quarterly", start: d(-280), subcategory: L("Bills", "Factures") }),
     mkRecurring({ label: L("Magazine", "Magazine"), category: "other", amount: toCents(9), frequency: "monthly", start: d(-60), paused: true, subcategory: L("Subscriptions", "Abonnements") }),
   ];
   const doc = generateDue({ version: 3, claims, budgets, recurring, deleted: {} }, today, at(today, 8));

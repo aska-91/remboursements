@@ -161,6 +161,7 @@ describe("a campaign lost by an older version of the app", () => {
 });
 
 describe("amounts typed by a person", () => {
+  it.each(["0,125", "0.500"])("refuses a fraction of a cent, %s, instead of reading it as hundreds of euros", (text) => expect(parseAmount(text)).toBeNull());
   it.each([[",50", 50], [".5", 50], ["12,", 1200], ["12.", 1200]])("is lenient about a separator at an end: %s", (text, cents) => expect(parseAmount(text as string)).toBe(cents));
   it.each([
     ["1500", 150000], ["1 500", 150000], ["1\u00a0500,50", 150050], ["1,500.50", 150050], ["1.500", 150000], ["1,500", 150000],

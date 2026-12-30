@@ -43,7 +43,8 @@ describe("demo data", () => {
     for (const c of doc.claims) {
       expect(c.label).toBeTruthy();
       expect(c.log.length).toBeGreaterThan(0);
-      expect(c.date <= TODAY).toBe(true);
+      // Only the trip booked ahead is dated in the future (to show the budget counting it and the live view not yet).
+      expect(c.date <= TODAY || c.category === "travel").toBe(true);
     }
   });
 
@@ -108,7 +109,8 @@ describe("demo data", () => {
     for (const day of ["2028-02-29", "2027-01-01", "2026-12-31", "2027-03-01"]) {
       const d = buildDemoDoc(day);
       expect(d.claims.length).toBeGreaterThanOrEqual(24);
-      expect(d.claims.every((c) => c.date <= day && c.log.every((l) => l.t <= Date.UTC(2100, 0, 1)))).toBe(true);
+      expect(d.claims.every((c) => (c.date <= day || c.category === "travel") && c.log.every((l) => l.t <= Date.UTC(2100, 0, 1)))).toBe(true);
+      expect(d.claims.filter((c) => c.date > day)).toHaveLength(2);
       const statuses = new Set(d.claims.map((c) => claimStatus(c, day)));
       expect(statuses.size).toBeGreaterThanOrEqual(9);
     }

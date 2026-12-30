@@ -29,6 +29,9 @@ import { useAppData } from "./useAppData";
 import { useAutoSave } from "./useAutoSave";
 import { useBackupReminder } from "./useBackupReminder";
 import { useReminders } from "./useReminders";
+import { InsightsView } from "./InsightsView";
+import { GuideDialog, type GuideTarget } from "./dialogs/GuideDialog";
+import type { InsightScope } from "../domain/insights";
 import { LockScreen } from "./LockScreen";
 import { LockDialog } from "./dialogs/LockDialog";
 import { useLock } from "./useLock";
@@ -70,7 +73,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
     document.title = `${strings.demo.titlePrefix} · ${strings.appName}`;
   }, [opened.demo, lang]);
   const [dialog, setDialog] = useState<DialogSpec | null>(null);
-  const [view, setView] = useState<"tracking" | "live" | "history" | "budgets" | "recurring">("tracking");
+  const [view, setView] = useState<"tracking" | "live" | "insights" | "history" | "budgets" | "recurring">("tracking");
   const [toastMsg, toast] = useToast();
   const autosave = useAutoSave(data, opened.mirror, toast);
   const backup = useBackupReminder(data.doc, { autosaveActive: autosave.status.state === "active" || !autosave.ready, demo: !!opened.demo, today: data.today });
@@ -79,6 +82,8 @@ function Main({ opened }: { opened: OpenedStorage }) {
   const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data]);
   const close = () => setDialog(null);
   const [liveScope, setLiveScope] = useState<LiveScope>("groceries");
+  const [insightScope, setInsightScope] = useState<InsightScope>("all");
+  const [insightMonths, setInsightMonths] = useState(12);
   const addQuick = (q: QuickInput) => {
     // The date is read now, not when the screen was drawn: an entry just after midnight is dated today.
     const input = { ...q, date: todayNow() };
@@ -151,13 +156,14 @@ function Main({ opened }: { opened: OpenedStorage }) {
                 {LANGS.map((l) => <option key={l} value={l} lang={l}>{l === "en" ? "English" : "Français"}</option>)}
               </select>
             </label>
+            <button type="button" class="btn" onClick={() => setDialog({ kind: "guide" })}>{strings.guide.button}</button>
             <BackupMenu backup={backup} reminders={reminders} demo={!!opened.demo} data={data} toast={toast} confirm={(cfg) => setDialog({ kind: "confirm", cfg })} autosave={autosave} lock={lock} openLock={(mode) => setDialog({ kind: "lock", mode })} />
             {lock.config && <button type="button" class="btn" onClick={() => void lock.lockNow()}>{strings.lock.lockNow}</button>}
             <button type="button" class="btn primary" onClick={() => setDialog({ kind: "form" })}>{strings.newExpense}</button>
           </div>
         </header>
         <nav class="views no-print" aria-label={strings.views.label}>
-          {(["tracking", "live", "history", "budgets", "recurring"] as const).map((v) => (
+          {(["tracking", "live", "insights", "history", "budgets", "recurring"] as const).map((v) => (
             <button key={v} type="button" class="view-tab" aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}>
               {strings.views[v]}
             </button>
@@ -194,7 +200,9 @@ function Main({ opened }: { opened: OpenedStorage }) {
         )}
         {data.migrated > 0 && <p class="banner" role="status">{strings.migrated(data.migrated)}</p>}
         {/* Phone: overview above the list. Desktop: overview in a side column. */}
-        {view === "live" ? (
+        {view === "insights" ? (
+          <InsightsView claims={data.doc.claims} today={data.today} scope={insightScope} onScope={setInsightScope} months={insightMonths} onMonths={setInsightMonths} />
+        ) : view === "live" ? (
           <LiveView claims={data.doc.claims} budgets={budgets} today={data.today} scope={liveScope} onScope={setLiveScope} onAdd={addQuick} onSeeBudgets={() => setView("budgets")} />
         ) : view === "recurring" ? (
           <RecurringView recurring={recurring} claims={data.doc.claims} today={data.today} onAdd={() => setDialog({ kind: "recurring" })} onEdit={(r) => setDialog({ kind: "recurring", recurringId: r.id })}
@@ -264,6 +272,12 @@ function Main({ opened }: { opened: OpenedStorage }) {
             }} />
         );
       })()}
+      {dialog?.kind === "guide" && (
+        <GuideDialog demo={!!opened.demo} onClose={close}
+          onGo={(t: GuideTarget) => { close(); if (t === "new") setDialog({ kind: "form" }); else setView(t); }}
+          onDemo={() => { close(); void startDemo().then((ok) => { if (!ok) toast(strings.demo.unavailable); }); }}
+          onLeaveDemo={() => void leaveDemo()} />
+      )}
       {dialog?.kind === "lock" && <LockDialog mode={dialog.mode} onClose={close} onDone={(what) => { lock.refresh(); toast(strings.lock.done[what]); }} />}
       <Toast msg={toastMsg} />
     </>
