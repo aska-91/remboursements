@@ -70,6 +70,8 @@ function Main({ opened }: { opened: OpenedStorage }) {
   const close = () => setDialog(null);
   const budgets = data.doc.budgets ?? [];
   const saveBudgetInput = (input: BudgetInput) => {
+    // Checked first, so that a refusal (another budget covers that campaign) reaches the dialog instead of being lost inside the save.
+    saveBudget(data.doc, input, 0);
     data.updateDoc((d, now) => saveBudget(d, input, now));
     toast(strings.budgets.saved);
   };
@@ -170,7 +172,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
 
       {dialog?.kind === "action" && <ActionDialog cfg={dialog.cfg} onClose={close} />}
       {dialog?.kind === "confirm" && <ConfirmDialog cfg={dialog.cfg} onClose={close} />}
-      {dialog?.kind === "budget" && (
+      {dialog?.kind === "budget" && (!dialog.budgetId || budgets.some((x) => x.id === dialog.budgetId)) && (
         <BudgetDialog
           budget={dialog.budgetId ? budgets.find((x) => x.id === dialog.budgetId) : undefined}
           projects={projectChoices(data.doc.claims).filter((c) => c.key).map((c) => c.label)}

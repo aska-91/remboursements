@@ -108,7 +108,7 @@ test.describe("budgets", () => {
     const d = page.getByRole("dialog");
     await d.getByLabel("Limit (€)").fill("0");
     await d.getByRole("button", { name: "Save" }).click();
-    await expect(d.getByRole("alert")).toHaveText("Enter a limit above zero, and a campaign or trip name.");
+    await expect(d.getByRole("alert")).toHaveText("Enter the limit as an amount above zero, for example 1500 or 1,500.50.");
   });
 
   test("a full backup keeps the budgets and an erase removes them", async ({ page }) => {

@@ -21,3 +21,20 @@ export function formatMoney(c: Cents): string {
   // Normalise the narrow/no-break spaces Intl uses in French, so text stays searchable.
   return formats[getLang()].format(c / 100).replace(/[  ]/g, " ");
 }
+
+/** The largest limit accepted for a budget (10 million euros), in cents. */
+export const MAX_BUDGET: Cents = 1_000_000_000;
+
+/**
+ * Reads an amount typed by a person: "1500", "1 500,50", "1,500.50", "1.500", "€12,5".
+ * A separator followed by exactly three digits is a thousands separator; the last one followed by one or two digits is the decimal mark.
+ * Returns null when the text is not an amount.
+ */
+export function parseAmount(text: string): Cents | null {
+  const s = text.replace(/[€\s\u00a0\u202f]/g, "");
+  const m = s.match(/^(\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,](\d{1,2}))?$/);
+  if (!m) return null;
+  const whole = Number(m[1]!.replace(/[.,]/g, ""));
+  const cents = whole * 100 + (m[2] ? Number(m[2].padEnd(2, "0")) : 0);
+  return Number.isSafeInteger(cents) ? cents : null;
+}

@@ -183,7 +183,6 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     setSubcategory(c.subcategory);
     setPractitioner(c.practitioner);
     setBeneficiary(c.beneficiary);
-    setProject(c.project);
     setAmount(eurosText(c.amount));
     setRefundMode(c.refundMode);
     setNeedsRequest(c.needsRequest);

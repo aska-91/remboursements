@@ -29,6 +29,8 @@ export type Reminder =
 
 export interface ReminderInput {
   claims: Claim[];
+  /** Budgets: creating or editing one is a change too. */
+  budgets?: { mod: number }[];
   /** Permanently deleted expenses (id → time): a deletion is a change too. */
   deleted?: Record<string, number>;
   backup: BackupState;
@@ -48,7 +50,7 @@ export function sanitizeBackupState(b: BackupState, now: number): BackupState {
   };
 }
 
-export function backupReminder({ claims, deleted = {}, backup: stored, autosaveActive, demo, now }: ReminderInput): Reminder | null {
+export function backupReminder({ claims, budgets = [], deleted = {}, backup: stored, autosaveActive, demo, now }: ReminderInput): Reminder | null {
   if (demo || autosaveActive || claims.length === 0) return null;
   const backup = sanitizeBackupState(stored, now);
   if (backup.snoozeUntil != null && now < backup.snoozeUntil) return null;
@@ -62,6 +64,7 @@ export function backupReminder({ claims, deleted = {}, backup: stored, autosaveA
     seeOldest(c.mod);
     for (const l of c.log) seeOldest(l.t);
   }
+  for (const x of budgets) if (valid(x.mod) && x.mod > latestChange) latestChange = x.mod;
   for (const t of Object.values(deleted)) if (valid(t) && t > latestChange) latestChange = t;
 
   if (backup.lastBackupAt == null) {

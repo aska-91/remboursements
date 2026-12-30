@@ -6,11 +6,9 @@ import type { Category, Claim, Group, Ymd } from "./types";
 import { GROUPS, HEALTH_CATEGORIES, groupOf } from "./types";
 import { addMonths, addYears, endOfMonth, startOfMonth } from "./dates";
 import { claimReceived, claimRemaining, claimStatus } from "./status";
+import { normKey } from "./normKey";
 
-/** "Decathlon", "decathlon " and "DÉCATHLON" are the same store. */
-export function normKey(s: string): string {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-}
+export { normKey };
 
 export interface Totals {
   count: number;

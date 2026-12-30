@@ -221,6 +221,9 @@ tbody th { font-weight: 600; }
 .budget .bar i { background: var(--ok); }
 .budget.lvl-near .bar i { background: var(--wait); }
 .budget.lvl-over .bar i { background: var(--late); }
+.form-error { color: var(--late); font-weight: 600; margin: 0; }
+.budget-alerts > .btn { align-self: flex-start; }
+#budgets-title:focus { outline: none; }
 .empty-note { color: var(--muted); margin: 0; }
 .budget-form { display: flex; flex-direction: column; gap: 12px; }
 

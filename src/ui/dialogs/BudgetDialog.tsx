@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import type { BudgetInput } from "../../domain/budget";
-import { toCents, toEuros } from "../../domain/money";
+import { parseAmount, toEuros } from "../../domain/money";
+import { MAX_BUDGET } from "../../domain/money";
 import { GROUPS, type Budget } from "../../domain/types";
 import { Dialog } from "../components/Dialog";
 import { strings } from "../strings";
@@ -10,6 +11,7 @@ interface Props {
   budget?: Budget;
   /** Campaign / trip names already used by expenses. */
   projects: string[];
+  /** Throws with a message when the budget cannot be saved (e.g. another budget already covers that campaign). */
   onSave: (input: BudgetInput) => void;
   onClose: () => void;
 }
@@ -25,10 +27,15 @@ export function BudgetDialog({ budget, projects, onSave, onClose }: Props) {
 
   const submit = (e: Event) => {
     e.preventDefault();
-    const amount = toCents(limit);
+    const amount = parseAmount(limit);
     const scope = kind === "monthly" ? family : project.trim();
-    if (!(amount > 0) || !scope) return setError(B.invalid);
-    onSave({ kind, scope, amount });
+    if (!scope) return setError(B.invalidProject);
+    if (amount == null || amount <= 0 || amount > MAX_BUDGET) return setError(B.invalidLimit);
+    try {
+      onSave({ id: budget?.id, kind, scope, amount });
+    } catch {
+      return setError(B.duplicate);
+    }
     onClose();
   };
 
@@ -37,7 +44,7 @@ export function BudgetDialog({ budget, projects, onSave, onClose }: Props) {
       <form class="budget-form" onSubmit={submit}>
         <label class="f">
           {B.kind}
-          <select value={kind} disabled={!!budget} onChange={(e) => setKind((e.target as HTMLSelectElement).value as Budget["kind"])}>
+          <select value={kind} disabled={!!budget} data-autofocus={budget ? undefined : ""} onChange={(e) => setKind((e.target as HTMLSelectElement).value as Budget["kind"])}>
             <option value="monthly">{B.kindMonthly}</option>
             <option value="project">{B.kindProject}</option>
           </select>
@@ -53,16 +60,16 @@ export function BudgetDialog({ budget, projects, onSave, onClose }: Props) {
         ) : (
           <label class="f">
             {B.project}
-            <input type="text" maxLength={60} list="budget-projects" placeholder={B.projectPlaceholder} autoComplete="off" required data-autofocus value={project} onInput={val(setProject)} />
+            <input type="text" maxLength={60} list="budget-projects" placeholder={B.projectPlaceholder} autoComplete="off" required value={project} onInput={val(setProject)} aria-invalid={error ? true : undefined} />
             <datalist id="budget-projects">{projects.map((p) => <option key={p} value={p} />)}</datalist>
           </label>
         )}
         <label class="f">
           {B.limit}
-          <input type="text" inputMode="decimal" required value={limit} data-autofocus={kind === "monthly" ? "" : undefined} onInput={val(setLimit)} />
+          <input type="text" inputMode="decimal" required value={limit} data-autofocus={budget ? "" : undefined} aria-invalid={error ? true : undefined} onInput={val(setLimit)} />
         </label>
         <p class="hint">{B.limitHint}</p>
-        {error && <p class="error" role="alert">{error}</p>}
+        {error && <p class="form-error" role="alert">{error}</p>}
         <div class="row end">
           <button type="button" class="btn" onClick={onClose}>{strings.dialog.cancel}</button>
           <button type="submit" class="btn primary">{B.save}</button>

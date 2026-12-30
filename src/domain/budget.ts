@@ -2,14 +2,15 @@
  * Budgets: a monthly limit per family (or for everything), or a limit for a whole campaign / trip.
  * Pure functions: nothing here touches the DOM or the storage.
  *
- * What counts is the out-of-pocket cost (paid − refunds received − refunds still expected, never
- * below zero for one expense), the same figure as "Out-of-pocket" everywhere else in the app.
- * Cancelled expenses are ignored.
+ * What counts is the out-of-pocket cost: paid − refunds received − refunds still expected, never
+ * below zero for one expense (so an over-refunded expense does not lower the budget's total).
+ * Elsewhere "Out-of-pocket" is not capped per expense. Cancelled expenses are ignored.
  */
 import type { Budget, Cents, Claim, Doc, Timestamp, Ymd } from "./types";
 import { GROUPS, groupOf } from "./types";
 import { claimReceived, claimRemaining } from "./status";
-import { normKey } from "./report";
+import { normKey } from "./normKey";
+import { MAX_BUDGET } from "./money";
 import { newId } from "./actions";
 
 /** A budget is "near" its limit from this share of it (and "over" beyond it). */
@@ -68,6 +69,8 @@ export function budgetStatuses(claims: Claim[], budgets: Budget[], today: Ymd): 
 export const budgetAlerts = (statuses: BudgetStatus[]): BudgetStatus[] => statuses.filter((s) => s.level !== "ok");
 
 export interface BudgetInput {
+  /** Set when editing: that budget is changed (even its campaign name); without it, the one covering the same scope is changed, or a new one is added. */
+  id?: string;
   kind: Budget["kind"];
   /** monthly: a family id or "all"; project: the campaign / trip name. */
   scope: string;
@@ -78,21 +81,25 @@ const keyOf = (b: { kind: Budget["kind"]; scope: string }) => `${b.kind}:${b.kin
 
 function check(input: BudgetInput): BudgetInput {
   const scope = input.scope.replace(/\s+/g, " ").trim();
-  if (!Number.isInteger(input.amount) || input.amount <= 0) throw new Error("The limit must be above zero");
+  if (!Number.isInteger(input.amount) || input.amount <= 0 || input.amount > MAX_BUDGET) throw new Error("The limit must be above zero and reasonable");
   if (!scope) throw new Error("A scope is required");
   if (input.kind === "monthly" && scope !== "all" && !(GROUPS as readonly string[]).includes(scope)) throw new Error("Unknown family");
-  return { kind: input.kind, scope, amount: input.amount };
+  return { id: input.id, kind: input.kind, scope, amount: input.amount };
 }
 
-/** Adds a budget, or changes the one that already covers the same family / campaign (there is one per scope). */
+/** Adds a budget, or changes one: the one with `input.id`, else the one that already covers the same family / campaign (there is one per scope). */
 export function saveBudget(doc: Doc, input: BudgetInput, now: Timestamp): Doc {
   const clean = check(input);
   const budgets = doc.budgets ?? [];
-  const existing = budgets.find((b) => keyOf(b) === keyOf(clean));
-  const next: Budget = existing
-    ? { ...existing, scope: clean.kind === "project" ? clean.scope : existing.scope, amount: clean.amount, mod: Math.max(now, existing.mod + 1) }
-    : { id: newId(), ...clean, mod: now };
-  return { ...doc, budgets: existing ? budgets.map((b) => (b.id === existing.id ? next : b)) : [...budgets, next] };
+  const byId = clean.id ? budgets.find((b) => b.id === clean.id) : undefined;
+  const target = byId ?? budgets.find((b) => keyOf(b) === keyOf(clean));
+  // Renaming onto a campaign that already has its own budget would silently replace that one.
+  const clash = budgets.find((b) => b.id !== target?.id && keyOf(b) === keyOf(clean));
+  if (clash) throw new Error("A budget already covers this family or campaign");
+  const next: Budget = target
+    ? { ...target, kind: target.kind, scope: clean.kind === "project" ? clean.scope : target.scope, amount: clean.amount, mod: Math.max(now, target.mod + 1) }
+    : { id: newId(), kind: clean.kind, scope: clean.scope, amount: clean.amount, mod: now };
+  return { ...doc, budgets: target ? budgets.map((b) => (b.id === target.id ? next : b)) : [...budgets, next] };
 }
 
 /** Removes a budget for good; the deletion is remembered so that merging an old copy does not bring it back. */

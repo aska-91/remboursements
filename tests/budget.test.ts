@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { budgetAlerts, budgetStatus, budgetStatuses, costOf, deleteBudget, saveBudget } from "../src/domain/budget";
 import { mergeDocs, normalizeBudgets } from "../src/domain/data";
+import { parseAmount } from "../src/domain/money";
+import { matchesSearch } from "../src/domain/list";
+import { backupReminder } from "../src/domain/reminder";
 import type { Budget, Doc } from "../src/domain/types";
 import { claim, item, NOW, TODAY } from "./fixtures";
 
@@ -103,5 +106,83 @@ describe("saving and deleting budgets", () => {
       "junk",
     ]).map((b) => [b.id, b.amount])).toEqual([["ok", 100], ["p", 100]]);
     expect(normalizeBudgets(undefined)).toEqual([]);
+  });
+});
+
+describe("editing a budget by id", () => {
+  const two = () => {
+    let d = saveBudget(doc(), { kind: "project", scope: "Summer", amount: 1000 }, 100);
+    d = saveBudget(d, { kind: "project", scope: "Winter", amount: 2000 }, 100);
+    return d;
+  };
+  it("renaming a campaign changes that budget instead of adding another", () => {
+    const d = two();
+    const id = d.budgets!.find((b) => b.scope === "Summer")!.id;
+    const r = saveBudget(d, { id, kind: "project", scope: "Autumn", amount: 1500 }, 200);
+    expect(r.budgets!.map((b) => [b.scope, b.amount]).sort()).toEqual([["Autumn", 1500], ["Winter", 2000]]);
+  });
+  it("renaming onto a campaign that already has a budget is refused", () => {
+    const d = two();
+    const id = d.budgets!.find((b) => b.scope === "Summer")!.id;
+    expect(() => saveBudget(d, { id, kind: "project", scope: " winter ", amount: 1 + 1 }, 200)).toThrow(/already/);
+  });
+});
+
+describe("merging keeps one budget per scope", () => {
+  it("the most recent wins on every device, the other is recorded as deleted", () => {
+    const x = { id: "a", kind: "monthly" as const, scope: "all", amount: 100, mod: 10 };
+    const y = { id: "b", kind: "monthly" as const, scope: "all", amount: 200, mod: 20 };
+    const m1 = mergeDocs(doc([x]), doc([y]));
+    const m2 = mergeDocs(doc([y]), doc([x]));
+    expect(m1.budgets).toEqual([y]);
+    expect(m2.budgets).toEqual([y]);
+    expect(m1.deleted.a).toBeGreaterThan(10);
+    expect(mergeDocs(m1, doc([x])).budgets).toEqual([y]); // the loser does not come back
+  });
+  it("on a tie the larger id wins, the same everywhere", () => {
+    const x = { id: "a", kind: "project" as const, scope: "Trip", amount: 100, mod: 10 };
+    const y = { id: "b", kind: "project" as const, scope: "trip", amount: 200, mod: 10 };
+    expect(mergeDocs(doc([x]), doc([y])).budgets).toEqual([y]);
+    expect(mergeDocs(doc([y]), doc([x])).budgets).toEqual([y]);
+  });
+});
+
+describe("a campaign lost by an older version of the app", () => {
+  it("is restored from the other copy when both have the same modification time", () => {
+    const withProject = claim({ id: "k", project: "Summer", mod: 5 });
+    const stripped = { ...withProject, project: "" };
+    const a: Doc = { version: 3, claims: [stripped], budgets: [], deleted: {} };
+    const b: Doc = { version: 3, claims: [withProject], budgets: [], deleted: {} };
+    expect(mergeDocs(a, b).claims[0]!.project).toBe("Summer");
+    expect(mergeDocs(b, a).claims[0]!.project).toBe("Summer");
+    // A deliberate clear is a newer modification and wins.
+    expect(mergeDocs(a === a ? { ...a, claims: [{ ...stripped, mod: 6 }] } : a, b).claims[0]!.project).toBe("");
+  });
+});
+
+describe("amounts typed by a person", () => {
+  it.each([
+    ["1500", 150000], ["1 500", 150000], ["1\u00a0500,50", 150050], ["1,500.50", 150050], ["1.500", 150000], ["1,500", 150000],
+    ["12,5", 1250], ["12.50", 1250], ["€12", 1200], ["0,5", 50], ["1500,5", 150050], [" 40 ", 4000],
+  ])("reads %s", (text, cents) => expect(parseAmount(text)).toBe(cents));
+  it.each(["", "abc", "1,5,5", "-5", "1e3", "12,", ",5", "99999999999999999999"])("refuses %j", (text) => expect(parseAmount(text)).toBeNull());
+});
+
+describe("limits that make no sense", () => {
+  it("refuses a limit above the maximum and ignores one read from data", () => {
+    expect(() => saveBudget(doc(), { kind: "monthly", scope: "all", amount: 1_000_000_001 }, NOW)).toThrow();
+    expect(normalizeBudgets([{ id: "x", kind: "monthly", scope: "all", amount: 1e300, mod: 1 }, { id: "y", kind: "monthly", scope: "all", amount: 0.3, mod: 1 }])).toEqual([]);
+  });
+});
+
+describe("campaign in search, reminder and name matching", () => {
+  it("search finds a campaign, and ’ equals '", () => {
+    expect(matchesSearch(claim({ project: "Summer holiday" }), "holiday")).toBe(true);
+    expect(budgetStatus(project("Vacances d'été", 1000), [claim({ amount: 500, items: [], project: "Vacances d’été" })], TODAY).spent).toBe(500);
+  });
+  it("a budget edited after the last backup is an unsaved change", () => {
+    const base = { claims: [claim({ mod: 1000 })], backup: { lastBackupAt: 5000, snoozeUntil: null }, autosaveActive: false, demo: false, now: Date.UTC(2026, 5, 30) };
+    expect(backupReminder(base)).toBeNull();
+    expect(backupReminder({ ...base, budgets: [{ mod: Date.UTC(2026, 5, 1) }] })).not.toBeNull();
   });
 });

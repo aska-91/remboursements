@@ -7,6 +7,8 @@ import { CATEGORIES, GROUPS, REFUND_MODES, SOURCES } from "./types";
 import { isValidYmd, today } from "./dates";
 import { toCents } from "./money";
 import { newId } from "./actions";
+import { normKey } from "./normKey";
+import { MAX_BUDGET } from "./money";
 
 /** Values used by the single-file prototype (French labels, amounts in euros). */
 const LEGACY_CATEGORIES: Record<string, Category> = {
@@ -121,10 +123,10 @@ export function normalizeBudgets(raw: unknown): Budget[] {
     const kind = r.kind === "monthly" || r.kind === "project" ? r.kind : null;
     const id = str(r.id).trim();
     const scope = str(r.scope).trim();
-    const cents = num(r.amount);
-    if (!kind || !id || !scope || !(cents > 0)) continue;
+    const cents = Math.round(num(r.amount));
+    if (!kind || !id || !scope || !(cents > 0) || cents > MAX_BUDGET) continue;
     if (kind === "monthly" && scope !== "all" && !(GROUPS as readonly string[]).includes(scope)) continue;
-    out.push({ id, kind, scope, amount: Math.round(cents), mod: num(r.mod) });
+    out.push({ id, kind, scope, amount: cents, mod: num(r.mod) });
   }
   return out;
 }
@@ -143,7 +145,8 @@ export function mergeDocs(a: Doc, b: Doc): Doc {
   const byId = new Map<string, Claim>();
   for (const c of [...a.claims, ...b.claims]) {
     const cur = byId.get(c.id);
-    if (!cur || c.mod > cur.mod) byId.set(c.id, c);
+    // On a tie the copy that still has its campaign wins: an older version of the app rewrites records without that field, keeping `mod`.
+    if (!cur || c.mod > cur.mod || (c.mod === cur.mod && !cur.project && c.project)) byId.set(c.id, c);
   }
   const claims = [...byId.values()].filter((c) => !(deleted[c.id] && deleted[c.id]! > c.mod));
   const budgetById = new Map<string, Budget>();
@@ -151,8 +154,16 @@ export function mergeDocs(a: Doc, b: Doc): Doc {
     const cur = budgetById.get(x.id);
     if (!cur || x.mod > cur.mod) budgetById.set(x.id, x);
   }
-  const budgets = [...budgetById.values()].filter((x) => !(deleted[x.id] && deleted[x.id]! > x.mod));
-  return { version: 3, claims, budgets, deleted };
+  // One budget per family / campaign, even after merging two devices: the most recent wins (then the larger id, so every device agrees); the others are recorded as deleted.
+  const byScope = new Map<string, Budget>();
+  for (const x of [...budgetById.values()].filter((y) => !(deleted[y.id] && deleted[y.id]! > y.mod))) {
+    const key = `${x.kind}:${x.kind === "project" ? normKey(x.scope) : x.scope}`;
+    const cur = byScope.get(key);
+    const loser = !cur ? undefined : x.mod > cur.mod || (x.mod === cur.mod && x.id > cur.id) ? cur : x;
+    if (loser) deleted[loser.id] = Math.max(deleted[loser.id] ?? 0, loser.mod + 1);
+    if (!cur || loser === cur) byScope.set(key, x);
+  }
+  return { version: 3, claims, budgets: [...byScope.values()], deleted };
 }
 
 export interface ImportResult {

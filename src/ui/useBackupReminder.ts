@@ -20,9 +20,9 @@ export function useBackupReminder(doc: Doc, opts: { autosaveActive: boolean; dem
   const [state, setState] = useState<BackupState>(() => readBackupState());
   // Recomputed when the data changes or the day changes (not every second).
   const reminder = useMemo(
-    () => backupReminder({ claims: doc.claims, deleted: doc.deleted, backup: state, autosaveActive: opts.autosaveActive, demo: opts.demo, now: Date.now() }),
+    () => backupReminder({ claims: doc.claims, budgets: doc.budgets, deleted: doc.deleted, backup: state, autosaveActive: opts.autosaveActive, demo: opts.demo, now: Date.now() }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [doc.claims, doc.deleted, state, opts.autosaveActive, opts.demo, opts.today],
+    [doc.claims, doc.budgets, doc.deleted, state, opts.autosaveActive, opts.demo, opts.today],
   );
   return {
     reminder,

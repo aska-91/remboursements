@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "preact/hooks";
 import { budgetAlerts, budgetStatuses, type BudgetStatus } from "../domain/budget";
 import type { Budget, Claim, Group, Ymd } from "../domain/types";
 import { getLang, strings } from "./strings";
@@ -30,12 +31,12 @@ function BudgetCard({ s, onEdit, onDelete }: CardProps) {
       </div>
       <span class="bar" aria-hidden="true"><i style={{ width: `${width}%` }} /></span>
       <p class="budget-fig">
-        <strong>{B.usage(s.spent, s.limit)}</strong> · {B.percent(s.ratio)}
+        <strong>{B.usage(s.spent, s.limit)}</strong> · {B.percent(s.spent > s.limit ? Math.ceil((s.spent * 100) / s.limit) : Math.floor((s.spent * 100) / s.limit))}
         <span class="budget-sub">{s.spent > s.limit ? B.over(s.spent - s.limit) : B.left(s.limit - s.spent)} · {B.count(s.count)}</span>
       </p>
       <div class="row">
-        <button type="button" class="btn small" aria-label={`${B.edit}: ${name}`} onClick={() => onEdit(s.budget)}>{B.edit}</button>
-        <button type="button" class="btn small" aria-label={`${B.remove}: ${name}`} onClick={() => onDelete(s.budget)}>{B.remove}</button>
+        <button type="button" class="btn small" aria-label={B.editAria(name)} onClick={() => onEdit(s.budget)}>{B.edit}</button>
+        <button type="button" class="btn small" aria-label={B.removeAria(name)} onClick={() => onDelete(s.budget)}>{B.remove}</button>
       </div>
     </li>
   );
@@ -53,12 +54,15 @@ interface ViewProps {
 export function BudgetsView({ claims, budgets, today, onAdd, onEdit, onDelete }: ViewProps) {
   const B = strings.budgets;
   const all = budgetStatuses(claims, budgets, today);
+  const title = useRef<HTMLHeadingElement>(null);
+  // Arriving on this screen (a tab, or "See budgets"): start at its title.
+  useEffect(() => title.current?.focus(), []);
   const monthly = all.filter((s) => s.budget.kind === "monthly");
   const projects = all.filter((s) => s.budget.kind === "project");
   return (
     <main class="main budgets">
       <div class="row spread">
-        <h2 id="budgets-title">{B.title}</h2>
+        <h2 id="budgets-title" ref={title} tabIndex={-1}>{B.title}</h2>
         <button type="button" class="btn primary" onClick={onAdd}>{B.add}</button>
       </div>
       <p class="hint">{B.intro}</p>
