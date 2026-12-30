@@ -9,6 +9,9 @@ import { HistoryView } from "./HistoryView";
 import { BudgetAlerts, BudgetsView, budgetName } from "./BudgetsView";
 import { BudgetDialog } from "./dialogs/BudgetDialog";
 import { RecurringView } from "./RecurringView";
+import { LiveView } from "./LiveView";
+import { quickClaim, type LiveScope, type QuickInput } from "../domain/live";
+import { formatMoney } from "../domain/money";
 import { RecurringDialog } from "./dialogs/RecurringDialog";
 import { deleteRecurring, dueOccurrences, generateDue, saveRecurring, setRecurringPaused, type RecurringInput } from "../domain/recurring";
 import type { Recurring } from "../domain/types";
@@ -65,13 +68,19 @@ function Main({ opened }: { opened: OpenedStorage }) {
     document.title = `${strings.demo.titlePrefix} · ${strings.appName}`;
   }, [opened.demo, lang]);
   const [dialog, setDialog] = useState<DialogSpec | null>(null);
-  const [view, setView] = useState<"tracking" | "history" | "budgets" | "recurring">("tracking");
+  const [view, setView] = useState<"tracking" | "live" | "history" | "budgets" | "recurring">("tracking");
   const [toastMsg, toast] = useToast();
   const autosave = useAutoSave(data, opened.mirror, toast);
   const backup = useBackupReminder(data.doc, { autosaveActive: autosave.status.state === "active" || !autosave.ready, demo: !!opened.demo, today: data.today });
   const lock = useLock(opened);
   const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data]);
   const close = () => setDialog(null);
+  const [liveScope, setLiveScope] = useState<LiveScope>("groceries");
+  const addQuick = (q: QuickInput) => {
+    quickClaim(q, 0); // checked first, so that a refusal reaches the form
+    data.updateDoc((d, now) => ({ ...d, claims: [quickClaim(q, now), ...d.claims] }));
+    toast(strings.live.quickAdded(formatMoney(q.amount), strings.groups[q.group]));
+  };
   const budgets = data.doc.budgets ?? [];
   const recurring = data.doc.recurring ?? [];
   // Recurring expenses are recorded when they fall due: at start-up, when a model changes and when the day changes.
@@ -143,7 +152,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
           </div>
         </header>
         <nav class="views no-print" aria-label={strings.views.label}>
-          {(["tracking", "history", "budgets", "recurring"] as const).map((v) => (
+          {(["tracking", "live", "history", "budgets", "recurring"] as const).map((v) => (
             <button key={v} type="button" class="view-tab" aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}>
               {strings.views[v]}
             </button>
@@ -180,7 +189,9 @@ function Main({ opened }: { opened: OpenedStorage }) {
         )}
         {data.migrated > 0 && <p class="banner" role="status">{strings.migrated(data.migrated)}</p>}
         {/* Phone: overview above the list. Desktop: overview in a side column. */}
-        {view === "recurring" ? (
+        {view === "live" ? (
+          <LiveView claims={data.doc.claims} budgets={budgets} today={data.today} scope={liveScope} onScope={setLiveScope} onAdd={addQuick} onSeeBudgets={() => setView("budgets")} />
+        ) : view === "recurring" ? (
           <RecurringView recurring={recurring} claims={data.doc.claims} today={data.today} onAdd={() => setDialog({ kind: "recurring" })} onEdit={(r) => setDialog({ kind: "recurring", recurringId: r.id })}
             onPause={(r) => data.updateDoc((d, now) => setRecurringPaused(d, r.id, !r.paused, data.today, now))} onDelete={askDeleteRecurring} />
         ) : view === "budgets" ? (
