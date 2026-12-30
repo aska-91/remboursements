@@ -74,7 +74,7 @@ test.describe("backup reminder", () => {
     await start(page, { data: historyData });
     await expect(banner(page)).toBeVisible();
     await openMenu(page);
-    await page.getByRole("button", { name: "Save automatically to a file…" }).click();
+    await page.getByRole("button", { name: "Save automatically to a new file…" }).click();
     await expect(banner(page)).toHaveCount(0);
   });
 

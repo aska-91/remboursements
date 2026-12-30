@@ -108,7 +108,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
         {autosave.status.state === "error" && (
           <div class="banner bad" role="alert">
             <span>{strings.autosave.error(autosave.status.fileName)}</span>
-            <button type="button" class="btn small" onClick={() => void autosave.choose()}>{strings.autosave.chooseAgain}</button>
+            <button type="button" class="btn small" onClick={() => void autosave.choose("existing")}>{strings.autosave.chooseAgain}</button>
           </div>
         )}
         {backup.reminder && (

@@ -50,7 +50,7 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, demo, lock,
     const file = autosave.status.state === "off" ? "" : autosave.status.fileName;
     confirm({
       title: strings.erase.title,
-      message: strings.erase.message(n) + (file ? strings.erase.messageAutosave(file) : ""),
+      message: strings.erase.message(n) + (file ? (autosave.status.state === "active" ? strings.erase.messageAutosave(file) : strings.erase.messageAutosaveStale(file)) : ""),
       okLabel: strings.erase.ok,
       danger: true,
       onOk: () => {
@@ -133,7 +133,8 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, demo, lock,
             <p class="hint">{strings.autosave.unsupported}</p>
           ) : autosave.status.state === "off" ? (
             <>
-              <button type="button" onClick={() => { close(); void autosave.choose(); }}>{strings.autosave.choose}</button>
+              <button type="button" onClick={() => { close(); void autosave.choose("new"); }}>{strings.autosave.choose}</button>
+              <button type="button" onClick={() => { close(); void autosave.choose("existing"); }}>{strings.autosave.chooseExisting}</button>
               <p class="hint">{strings.autosave.help}</p>
             </>
           ) : (
@@ -145,7 +146,8 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, demo, lock,
                     ? strings.autosave.paused(autosave.status.fileName)
                     : strings.autosave.error(autosave.status.fileName)}
               </p>
-              <button type="button" onClick={() => { close(); void autosave.choose(); }}>{strings.autosave.chooseAgain}</button>
+              <button type="button" onClick={() => { close(); void autosave.choose("existing"); }}>{strings.autosave.chooseAgain}</button>
+              <button type="button" onClick={() => { close(); void autosave.choose("new"); }}>{strings.autosave.choose}</button>
               <button type="button" onClick={() => { close(); void autosave.stop(); }}>{strings.autosave.stop}</button>
             </>
           )}

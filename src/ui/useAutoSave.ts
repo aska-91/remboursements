@@ -1,6 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { fileSaveSupported, type FileHandleLike, type FileMirror, type MirrorStatus } from "../storage/fileMirror";
 import { importBackup } from "../domain/data";
+import type { Doc } from "../domain/types";
 import { isDemoBackup, parseBackup } from "../export/json";
 import type { AppData } from "./useAppData";
 import { strings } from "./strings";
@@ -11,12 +12,14 @@ export interface AutoSave {
   status: MirrorStatus;
   /** False while the app is still finding out whether a file is linked (the status is "off" meanwhile). */
   ready: boolean;
-  choose(): Promise<void>;
+  /** "new": the browser's Save dialog (it empties a file that already exists); "existing": the Open dialog, which keeps the file so its backup can be merged. */
+  choose(mode: "new" | "existing"): Promise<void>;
   resume(): Promise<void>;
   stop(): Promise<void>;
 }
 
-type Picker = (opts: object) => Promise<FileHandleLike>;
+type SavePicker = (opts: object) => Promise<FileHandleLike>;
+type OpenPicker = (opts: object) => Promise<FileHandleLike[]>;
 
 export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast: (msg: string) => void): AutoSave {
   const [status, setStatus] = useState<MirrorStatus>(mirror?.status ?? { state: "off" });
@@ -26,31 +29,54 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
     return mirror.subscribe(setStatus);
   }, [mirror]);
 
-  const choose = async () => {
+  const choose = async (mode: "new" | "existing") => {
     if (!mirror) return;
+    const types = [{ description: strings.autosave.fileType, accept: { "application/json": [".json"] } }];
     let handle: FileHandleLike;
     try {
-      handle = await (window as unknown as { showSaveFilePicker: Picker }).showSaveFilePicker({
-        suggestedName: strings.autosave.suggestedName,
-        types: [{ description: strings.autosave.fileType, accept: { "application/json": [".json"] } }],
-      });
-    } catch {
-      return; // picker closed
+      if (mode === "existing") {
+        // The Open dialog does not touch the file; writing needs the user's permission, asked here (inside the click).
+        const w = window as unknown as { showOpenFilePicker: OpenPicker };
+        handle = (await w.showOpenFilePicker({ types, multiple: false }))[0]!;
+      } else {
+        handle = await (window as unknown as { showSaveFilePicker: SavePicker }).showSaveFilePicker({ suggestedName: strings.autosave.suggestedName, types });
+      }
+    } catch (e) {
+      if ((e as { name?: string })?.name !== "AbortError") toast(strings.autosave.cannotOpen);
+      return; // picker closed, or it failed (said above)
     }
-    const previous = await mirror.enable(handle);
-    // The file already holds a backup (same file chosen again, or from another computer): merge it first.
-    let merged = false;
-    if (previous.trim() && !isDemoBackup(previous)) {
+    let incoming: Doc | undefined;
+    if (mode === "existing") {
+      // Nothing is linked and nothing is written until the file is known to be usable: a file we cannot
+      // read or merge (not a backup, damaged, from the demo, from a newer version) is left exactly as it is.
       try {
-        const incoming = parseBackup(previous, data.today);
-        data.updateDoc((current) => importBackup(current, incoming).doc);
-        merged = true;
+        if (handle.requestPermission && (await handle.requestPermission({ mode: "readwrite" })) !== "granted") return void toast(strings.autosave.denied);
       } catch {
-        // not a backup: it will simply be replaced
+        return void toast(strings.autosave.denied);
+      }
+      let text: string;
+      try {
+        text = await (await handle.getFile()).text();
+      } catch {
+        return void toast(strings.autosave.unreadable);
+      }
+      if (text.trim()) {
+        if (isDemoBackup(text)) return void toast(strings.backup.demoFile);
+        try {
+          incoming = parseBackup(text, data.today);
+        } catch {
+          return void toast(strings.backup.invalidFile);
+        }
       }
     }
-    if (!merged) mirror.schedule(data.doc);
-    await mirror.flush();
+    try {
+      await mirror.enable(handle);
+    } catch {
+      return void toast(strings.autosave.cannotOpen);
+    }
+    // The merge (or an unchanged save) goes through the normal save, which writes the file once the data is safely stored.
+    const keep = incoming;
+    data.updateDoc((current) => (keep ? importBackup(current, keep).doc : { ...current }));
     toast(strings.autosave.started(handle.name));
   };
 
