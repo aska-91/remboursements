@@ -6,7 +6,7 @@ import { historyData } from "./historyData";
 const fmt = (s: string) => s.split("-").reverse().join("/");
 const openMenu = (page: Page) => page.locator("summary", { hasText: /Backup|Sauvegarde/ }).click();
 const banner = (page: Page) => page.locator(".banner.warn", { hasText: /backup|sauvegarde/i });
-const allView = (page: Page) => page.locator("button.chip", { hasText: /^(All|Tous)/ }).click();
+const allView = (page: Page) => page.locator("button.chip", { hasText: /^(All|Toutes)/ }).click();
 
 /** The same data, made today: nothing to remind about yet. */
 const freshData = () => ({
@@ -22,7 +22,7 @@ test.describe("backup reminder", () => {
     await expect(page.locator("#last-backup")).toHaveText("No full backup exported yet.");
     await page.keyboard.press("Escape");
     const [dl] = await Promise.all([page.waitForEvent("download"), banner(page).getByRole("button", { name: "Export a backup now" }).click()]);
-    expect(dl.suggestedFilename()).toMatch(/^refund-tracker-backup-/);
+    expect(dl.suggestedFilename()).toMatch(/^my-expenses-backup-/);
     await expect(banner(page)).toHaveCount(0);
     await openMenu(page);
     await expect(page.locator("#last-backup")).toHaveText(`Last full backup: ${fmt(ymd(0))}`);

@@ -261,7 +261,7 @@ export function monthlySeries(claims: Claim[], today: Ymd, maxMonths = 36): Mont
   const keys = [...byMonth.keys()].sort();
   if (!keys.length) return { months: [], truncated: false };
   const months: MonthPoint[] = [];
-  for (let m = `${keys[0]}-01`; m.slice(0, 7) <= keys[keys.length - 1]!; m = addMonths(m, 1)) {
+  for (let m = `${keys[0]}-01`, guard = 0; m.slice(0, 7) <= keys[keys.length - 1]! && guard < 3000; m = addMonths(m, 1), guard++) {
     const month = m.slice(0, 7);
     const list = byMonth.get(month);
     months.push({ month, ...(list ? totalsOf(list, today) : EMPTY) });

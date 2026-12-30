@@ -117,9 +117,30 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
   const changeCategory = (c: Category) => {
     setClassTouched(true);
     setCategory(c);
-    // New expense: pre-fill the lines that fit the category. Editing keeps the user's lines.
-    // Editing keeps the user's lines, except that a purchase turned into a return gets its Retailer line (the refund must be followed).
-    if (!editing || (c === SHOP_CATEGORY && rows.length === 0)) setRows(rowsFor(c, date, amount));
+    const leavingReturn = category === SHOP_CATEGORY && c !== SHOP_CATEGORY;
+    let next: Row[];
+    if (editing) {
+      // Editing keeps the user's lines, with two exceptions that keep the refund consistent:
+      // a purchase turned into a return needs its Retailer line, and a return turned into a kept purchase loses its unreceived one.
+      if (c === SHOP_CATEGORY && rows.length === 0) next = rowsFor(c, date, amount);
+      else if (leavingReturn) next = rows.filter((r) => r.locked || r.hasReceipt || r.source !== "retailer");
+      else next = rows;
+    } else {
+      // New expense: pre-fill the lines that fit the category, unless they would be the same kind of lines
+      // (e.g. General practitioner to Specialist): then what was typed is kept.
+      const fresh = rowsFor(c, date, amount);
+      const same = fresh.length === rows.length && fresh.every((r, i) => r.source === rows[i]!.source);
+      next = same ? rows : fresh;
+    }
+    // A claim to send is a refund to follow: keep one line for it, or drop the box where it no longer applies.
+    const requestApplies = c !== SHOP_CATEGORY && ["health", "travel", "other"].includes(groupOf(c));
+    if (needsRequest && !requestApplies) setNeedsRequest(false);
+    else if (needsRequest && next.length === 0) {
+      const source = defaultSource(c);
+      const i = blankItem(source, defaultDue(source, date || today, c));
+      next = [{ id: newId(), source: i.source, expected: "", due: i.due, dueTouched: false, hasReceipt: false, locked: false }];
+    }
+    setRows(next);
   };
   const changeAmount = (v: string) => {
     setAmount(v);
@@ -200,7 +221,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
       <form class="stack" onSubmit={submit}>
         {copyOf && <p class="hint" role="status">{strings.form.copiedFrom(copyOf.label, copyOf.date)}</p>}
         <div class="grid2">
-          <label class="f">{strings.form.date}<input type="date" required value={date} onInput={val(changeDate)} /></label>
+          <label class="f">{strings.form.date}<input type="date" required min="1950-01-01" max="2149-12-31" value={date} onInput={val(changeDate)} /></label>
           <label class="f">
             {strings.form.family}
             <select value={group} onChange={val((v) => changeGroup(v as Group))}>
@@ -278,7 +299,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
           <div class="block">
             <label class="chk">
               <input type="checkbox" checked={needsRequest} onChange={(e) => changeNeedsRequest((e.target as HTMLInputElement).checked)} />
-              <span>{strings.form.needsRequest}</span>
+              <span>{group === "health" ? strings.form.needsRequest : strings.form.needsRequestOther}</span>
             </label>
             {needsRequest && (
               <>
@@ -286,7 +307,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
                   <label class="f">{strings.form.claimBy}<input type="date" value={claimBy} onInput={val((v) => { setClaimBy(v); setClaimByTouched(true); })} /></label>
                   <label class="f">{strings.form.sentDate}<input type="date" value={sentDate} onInput={val(setSentDate)} /></label>
                 </div>
-                <p class="hint">{strings.form.requestHint}</p>
+                <p class="hint">{group === "health" ? strings.form.requestHint : strings.form.requestHintOther}</p>
               </>
             )}
           </div>

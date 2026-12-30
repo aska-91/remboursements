@@ -101,6 +101,7 @@ export function upgradeClaim(raw: unknown): Claim {
 export function readDoc(raw: unknown, fallbackDate: string): Doc {
   const r = obj(raw);
   if (!Array.isArray(r.claims)) throw new Error("Not a backup file: no expense list found");
+  if (typeof r.version === "number" && r.version > 3) throw new Error("This file comes from a newer version of the app");
   const legacy = r.version !== 3;
   const deleted: Record<string, number> = {};
   for (const [k, v] of Object.entries(obj(r.deleted))) if (num(v) > 0) deleted[k] = num(v);

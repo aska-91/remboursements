@@ -77,6 +77,12 @@ export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): St
     async erase() {
       const tx = db.transaction(["claims", "meta"], "readwrite");
       await Promise.all([tx.objectStore("claims").clear(), tx.objectStore("meta").delete("deleted"), tx.objectStore("meta").delete("autoSaveFile"), tx.done]);
+      // The prototype's copy (readable health data) goes too: "erase everything" must mean everything.
+      try {
+        for (const k of ["remboursements-v1", "remboursements-v2"]) globalThis.localStorage?.removeItem(k);
+      } catch {
+        // storage blocked: nothing to remove
+      }
       channel?.postMessage("erased");
     },
 

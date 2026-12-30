@@ -1,5 +1,5 @@
 /**
- * Sample data for the demo mode: about 25 invented expenses covering every case
+ * Sample data for the demo mode: about forty invented expenses covering every status, alert and family
  * (each status, each alert, the three families, several stores, last year...).
  * Built with the real actions, so the journals read exactly like real ones.
  * Dates are relative to `today`, so late items and alerts always make sense.
@@ -216,7 +216,7 @@ export function buildDemoDoc(today: Ymd): Doc {
   // ---------------- Other ----------------
   claims.push(receive(create({
     date: d(-33), label: L("Vet visit", "Vétérinaire"), category: "other", subcategory: L("Pets", "Animaux"), amount: 60,
-    lines: [[MU, 30, d(-26)]],
+    lines: [["other" as Source, 30, d(-26)]],
   }), 0, 30, d(-25)));
 
   // ---------------- Travel, family, groceries, kept purchases, other care ----------------
@@ -248,6 +248,15 @@ export function buildDemoDoc(today: Ymd): Doc {
   {
     const c = create({ date: d(-14), label: L("Duplicate entry", "Saisie en double"), category: "gp", amount: 9, practitioner: "Dr Martin", lines: [[SS, 6, d(-7)]] });
     claims.push(A.cancelClaim(c, L("Entered twice", "Saisie deux fois"), at(d(-13))));
+  }
+
+  // Spread the "For" field so the by-person breakdown has something to show.
+  const WHOLE = L("Whole family", "Toute la famille");
+  for (const c of claims) {
+    if (c.beneficiary) continue;
+    if (c.category === "groceries" || c.category === "purchase") c.beneficiary = WHOLE;
+    else if (c.practitioner === "Dr Leroy" || c.category === "item_return") c.beneficiary = "Léa";
+    else if (c.category === "gp" || c.category === "specialist") c.beneficiary = L("Me", "Moi");
   }
 
   claims.sort((a, b) => b.date.localeCompare(a.date));

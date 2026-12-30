@@ -169,3 +169,41 @@ for (const scheme of ["light", "dark"] as const) {
     expect(r.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`)).toEqual([]);
   });
 }
+
+for (const scheme of ["light", "dark"] as const) {
+  test(`no accessibility violations in the French demo, list and history (${scheme})`, async ({ page }) => {
+    const { default: AxeBuilder } = await import("@axe-core/playwright");
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.goto("/?demo");
+    await page.getByLabel("Language").selectOption("fr");
+    await expect(page.getByRole("heading", { name: "Mes dépenses" })).toBeVisible();
+    const list = await new AxeBuilder({ page }).analyze();
+    expect(list.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`)).toEqual([]);
+    await page.getByRole("button", { name: "Historique" }).click();
+    await expect(page.getByRole("heading", { name: "Par personne" })).toBeVisible();
+    const hist = await new AxeBuilder({ page }).analyze();
+    expect(hist.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(" | ")}`)).toEqual([]);
+  });
+}
+
+test("a press on the form's scrollbar or outside it does not throw the entry away", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await start(page);
+  const f = await fill(page, { family: "health", label: "Dr Martin", amount: "30" });
+  const box = await f.boundingBox();
+  await page.mouse.click(box!.x - 20, box!.y + 40);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(f.locator("label.f", { hasText: "Amount paid" }).locator("input")).toHaveValue("30");
+});
+
+test("changing the type of care keeps the amounts typed in the refund lines; changing family with a claim to send keeps a line", async ({ page }) => {
+  await start(page);
+  const f = await fill(page, { family: "health", label: "Consult", amount: "30" });
+  const exp = f.getByRole("group", { name: "Refund line 1" }).locator("label.f", { hasText: "Expected amount" }).locator("input");
+  await exp.fill("17");
+  await f.locator("label.f", { hasText: "Type of care" }).locator("select").selectOption("specialist");
+  await expect(exp).toHaveValue("17");
+  await f.getByLabel("I have a claim to send myself", { exact: false }).check();
+  await f.locator("label.f", { hasText: "Family" }).locator("select").selectOption("groceries");
+  await expect(f.getByLabel("I have a claim to send myself", { exact: false })).toHaveCount(0);
+});

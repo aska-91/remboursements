@@ -28,8 +28,8 @@ describe("French", () => {
     expect(A.recordReceipt(c, "a", 500, "2026-06-15", false, NOW).log.at(-1)!.text).toBe("Reçu 5,00 € d'Enseigne le 15/06/2026 : écart de 5,00 € à relancer");
     expect(A.recordReceipt(c, "b", 500, "2026-06-15", false, NOW).log.at(-1)!.text).toContain("€ de Mutuelle le");
     applyLang("fr", false);
-    expect(strings.alerts.itemGap(500, "Enseigne", "Veste")).toBe("Il manque 5,00 € d'Enseigne : Veste");
-    expect(strings.alerts.itemGap(500, "Sécurité sociale", "Veste")).toBe("Il manque 5,00 € de Sécurité sociale : Veste");
+    expect(strings.alerts.itemGap(500, "Enseigne", "Veste")).toBe("Il manque 5,00 € d'Enseigne : Veste");
+    expect(strings.alerts.itemGap(500, "Sécurité sociale", "Veste")).toBe("Il manque 5,00 € de Sécurité sociale : Veste");
   });
   it("finds the cancellation reason whatever the language it was written in", () => {
     setLang("fr");
@@ -53,5 +53,20 @@ describe("French", () => {
         : o && typeof o === "object" ? Object.entries(o).flatMap(([k, v]) => empty(v, `${path}.${k}`)) : [];
     expect(empty(en)).toEqual([]);
     expect(empty(fr)).toEqual([]);
+  });
+});
+
+describe("French typography", () => {
+  it("never leaves a plain space before : ; ? ! or inside « » in the French UI text", async () => {
+    const { fr } = await import("../src/ui/strings.fr");
+    const bad: string[] = [];
+    const probe = (v: unknown, path: string) => {
+      if (typeof v === "string") {
+        if (/ [:;?!»]|« /.test(v)) bad.push(`${path}: ${v}`);
+      } else if (Array.isArray(v)) v.forEach((x, i) => probe(x, `${path}[${i}]`));
+      else if (v && typeof v === "object") for (const [k, x] of Object.entries(v)) probe(x, `${path}.${k}`);
+    };
+    probe(fr, "fr");
+    expect(bad).toEqual([]);
   });
 });

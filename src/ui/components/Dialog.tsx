@@ -36,9 +36,14 @@ export function Dialog({ title, info, size = "small", onClose, children }: Props
       ref={ref}
       class={`modal modal-${size}`}
       aria-labelledby="dialog-title"
-      // A click on the backdrop (outside the box) closes the dialog.
+      // A click on the backdrop (outside the box) closes a small dialog. Never the wide form (a stray click
+      // would lose the entry), and never a press on the dialog's own scrollbar (it is inside its rectangle).
       onMouseDown={(e) => {
-        if (e.target === ref.current) onClose();
+        const d = ref.current;
+        if (!d || e.target !== d || size === "wide") return;
+        const r = d.getBoundingClientRect();
+        const outside = e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        if (outside) onClose();
       }}
     >
       <div class="modal-box">
