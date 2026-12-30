@@ -10,7 +10,7 @@ import { setLang } from "../src/domain/locale";
 import { claim, item, NOW, TODAY } from "./fixtures";
 
 const input = (p: Partial<A.ClaimInput> = {}): A.ClaimInput => ({
-  date: TODAY, label: "Thing", category: "groceries", store: "", practitioner: "", subcategory: "", beneficiary: "", amount: 4000, ref: "", notes: "",
+  date: TODAY, label: "Thing", category: "groceries", store: "", practitioner: "", subcategory: "", beneficiary: "", project: "", amount: 4000, ref: "", notes: "",
   returnBy: "", returnedDate: "", tracking: "", refundMode: "original_payment", needsRequest: false, claimBy: "", sentDate: "", items: [], ...p,
 });
 
@@ -101,7 +101,7 @@ describe("older data", () => {
 
 describe("history by family and by person", () => {
   const claims = [
-    claim({ id: "a", category: "groceries", subcategory: "Food", beneficiary: "", amount: 6000, items: [], date: "2026-05-02" }),
+    claim({ id: "a", category: "groceries", subcategory: "Food", beneficiary: "", project: "", amount: 6000, items: [], date: "2026-05-02" }),
     claim({ id: "b", category: "family", subcategory: "Gift", beneficiary: "Léa", amount: 4500, items: [], date: "2026-05-10" }),
     claim({ id: "c", category: "travel", subcategory: "Hotel", beneficiary: "léa ", amount: 21000, items: [item({ source: "grant", expected: 15000, due: "2026-07-01" })], date: "2026-05-12" }),
     claim({ id: "d", category: "gp", practitioner: "Dr Martin", beneficiary: "Dad", amount: 3000, date: "2026-05-20" }),
@@ -144,7 +144,7 @@ describe("history by family and by person", () => {
 });
 
 describe("audit fixes", () => {
-  const base = { label: "X", category: "other" as const, store: "", practitioner: "", subcategory: "", beneficiary: "", amount: 1000, ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", sentDate: "", refundMode: "original_payment" as const, needsRequest: false, claimBy: "", items: [] };
+  const base = { label: "X", category: "other" as const, store: "", practitioner: "", subcategory: "", beneficiary: "", project: "", amount: 1000, ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", sentDate: "", refundMode: "original_payment" as const, needsRequest: false, claimBy: "", items: [] };
   it("refuses a date outside a sane range instead of silently replacing it later", () => {
     expect(() => A.createClaim({ ...base, date: "0026-12-28" }, NOW)).toThrow(/range/);
     expect(() => A.createClaim({ ...base, date: "9999-12-01" }, NOW)).toThrow(/range/);

@@ -76,7 +76,7 @@ export function defaultRefundDue(returnedDate: Ymd): Ymd {
  */
 export function copyInput(c: Claim, date: Ymd): ClaimInput {
   return {
-    date, label: c.label, category: c.category, store: c.store, practitioner: c.practitioner, subcategory: c.subcategory, beneficiary: c.beneficiary, amount: c.amount,
+    date, label: c.label, category: c.category, store: c.store, practitioner: c.practitioner, subcategory: c.subcategory, beneficiary: c.beneficiary, project: c.project, amount: c.amount,
     ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", refundMode: c.refundMode,
     needsRequest: c.needsRequest, claimBy: c.needsRequest ? defaultClaimBy(date) : "", sentDate: "",
     items: c.items.map((i) => ({ id: newId(), source: i.source, expected: i.expected, due: defaultDue(i.source, date, c.category) })),
@@ -91,6 +91,7 @@ export interface ClaimInput {
   practitioner: string;
   subcategory: string;
   beneficiary: string;
+  project: string;
   amount: Cents;
   ref: string;
   notes: string;
@@ -124,6 +125,7 @@ function applyInput(base: Claim, input: ClaimInput): Claim {
     practitioner: groupOf(input.category) === "health" ? input.practitioner.trim() : "",
     subcategory: groupOf(input.category) === "health" ? "" : input.subcategory.trim(),
     beneficiary: input.beneficiary.trim(),
+    project: groupOf(input.category) === "health" ? "" : input.project.trim(),
     amount: input.amount,
     ref: input.ref.trim(),
     notes: input.notes.trim(),
@@ -148,7 +150,7 @@ function check(input: ClaimInput): void {
 export function createClaim(input: ClaimInput, now: Timestamp): Claim {
   check(input);
   const empty: Claim = {
-    id: newId(), date: input.date, label: "", category: input.category, store: "", practitioner: "", subcategory: "", beneficiary: "", amount: 0, ref: "", notes: "",
+    id: newId(), date: input.date, label: "", category: input.category, store: "", practitioner: "", subcategory: "", beneficiary: "", project: "", amount: 0, ref: "", notes: "",
     archived: false, cancelled: false, returnBy: "", returnedDate: "", tracking: "", refundMode: "original_payment",
     needsRequest: false, claimBy: "", sentDate: "", log: [], mod: now, items: [],
   };

@@ -78,6 +78,8 @@ export interface Claim {
   subcategory: string;
   /** Who the expense is for (a family member, a friend…), free text, grouped case- and accent-insensitively. Optional, any family. */
   beneficiary: string;
+  /** Optional campaign or trip this expense belongs to (any family but health), free text, grouped case- and accent-insensitively. Budgets can follow it. */
+  project: string;
   amount: Cents;
   ref: string;
   notes: string;
@@ -97,11 +99,25 @@ export interface Claim {
   items: Item[];
 }
 
+/** A spending limit: per month for a family (or for everything), or for a whole campaign / trip. */
+export interface Budget {
+  id: string;
+  kind: "monthly" | "project";
+  /** monthly: a family id or "all"; project: the campaign / trip name as typed. */
+  scope: string;
+  /** The limit, in cents. */
+  amount: Cents;
+  /** Last modification, for merges (the most recent version wins). */
+  mod: Timestamp;
+}
+
 /** Whole data set as stored and exported. */
 export interface Doc {
   version: 3;
   claims: Claim[];
-  /** Permanently deleted claim ids → deletion time, so merges do not bring them back. */
+  /** Spending limits. Absent in data written before budgets existed. */
+  budgets?: Budget[];
+  /** Permanently deleted claim (and budget) ids → deletion time, so merges do not bring them back. */
   deleted: Record<string, Timestamp>;
 }
 

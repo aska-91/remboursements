@@ -133,7 +133,7 @@ describe("period presets", () => {
 
 describe("store and sub-category when saving an expense", () => {
   const input = (p: Partial<A.ClaimInput>): A.ClaimInput => ({
-    date: TODAY, label: "Item", category: "item_return", store: "Zara", practitioner: "", subcategory: "Clothes", beneficiary: "", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "",
+    date: TODAY, label: "Item", category: "item_return", store: "Zara", practitioner: "", subcategory: "Clothes", beneficiary: "", project: "", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "",
     tracking: "", refundMode: "original_payment", needsRequest: false, claimBy: "", sentDate: "", items: A.defaultItems("item_return", TODAY, 3000), ...p,
   });
   it("shopping needs a store", () => {
@@ -195,7 +195,7 @@ describe("practitioners", () => {
     expect(buildReport(claims, ALL_FILTER, TODAY).breakdowns.map((b) => b.dimension)).toEqual(["group", "beneficiary"]);
   });
   it("an expense keeps its practitioner only when it is a health expense", () => {
-    const base = { date: TODAY, label: "Visit", category: "gp" as const, store: "", practitioner: " Dr Martin ", subcategory: "", beneficiary: "", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", refundMode: "original_payment" as const, needsRequest: false, claimBy: "", sentDate: "", items: A.defaultItems("gp", TODAY, 3000) };
+    const base = { date: TODAY, label: "Visit", category: "gp" as const, store: "", practitioner: " Dr Martin ", subcategory: "", beneficiary: "", project: "", amount: 3000, ref: "", notes: "", returnBy: "", returnedDate: "", tracking: "", refundMode: "original_payment" as const, needsRequest: false, claimBy: "", sentDate: "", items: A.defaultItems("gp", TODAY, 3000) };
     expect(A.createClaim(base, NOW).practitioner).toBe("Dr Martin");
     expect(A.createClaim({ ...base, category: "other", items: A.defaultItems("other", TODAY, 3000) }, NOW).practitioner).toBe("");
     expect(A.createClaim({ ...base, category: "item_return", store: "Zara", items: A.defaultItems("item_return", TODAY, 3000) }, NOW).practitioner).toBe("");

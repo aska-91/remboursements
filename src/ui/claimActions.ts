@@ -11,7 +11,8 @@ export type DialogSpec =
   | { kind: "confirm"; cfg: ConfirmConfig }
   | { kind: "receipt"; claimId: string; itemId: string }
   | { kind: "form"; claimId?: string; copyOfId?: string }
-  | { kind: "lock"; mode: "set" | "change" | "remove" };
+  | { kind: "lock"; mode: "set" | "change" | "remove" }
+  | { kind: "budget"; budgetId?: string };
 
 /** Everything a card (or the to-do list) can do. */
 export interface ClaimActions {

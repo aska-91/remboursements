@@ -30,7 +30,7 @@ const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").t
 export function matchesSearch(c: Claim, query: string, categoryLabel = ""): boolean {
   const q = fold(query);
   if (!q) return true;
-  const hay = [c.label, c.notes, c.ref, categoryLabel, c.store, c.practitioner, c.subcategory, c.beneficiary, c.tracking, ...c.log.map((l) => l.text)].join(" ");
+  const hay = [c.label, c.notes, c.ref, categoryLabel, c.store, c.practitioner, c.subcategory, c.beneficiary, c.project, c.tracking, ...c.log.map((l) => l.text)].join(" ");
   return fold(hay).includes(q);
 }
 

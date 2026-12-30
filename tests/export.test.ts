@@ -40,7 +40,7 @@ describe("CSV export", () => {
 
 describe("JSON backup", () => {
   it("round-trips everything, deletions included", () => {
-    const doc: Doc = { version: 3, claims: [claim({ id: "a" })], deleted: { gone: 5 } };
+    const doc: Doc = { version: 3, claims: [claim({ id: "a" })], budgets: [{ id: "b1", kind: "monthly", scope: "groceries", amount: 40000, mod: 3 }], deleted: { gone: 5 } };
     expect(parseBackup(buildBackup(doc, NOW), TODAY)).toEqual(doc);
   });
   it("accepts a backup exported by the prototype", () => {

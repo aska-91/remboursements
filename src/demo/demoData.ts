@@ -4,7 +4,7 @@
  * Built with the real actions, so the journals read exactly like real ones.
  * Dates are relative to `today`, so late items and alerts always make sense.
  */
-import type { Category, Claim, Doc, RefundMode, Source, Ymd } from "../domain/types";
+import type { Budget, Category, Claim, Doc, RefundMode, Source, Ymd } from "../domain/types";
 import type { ClaimInput } from "../domain/actions";
 import * as A from "../domain/actions";
 import { addDays } from "../domain/dates";
@@ -22,10 +22,10 @@ export function buildDemoDoc(today: Ymd): Doc {
 
   const input = (p: {
     date: Ymd; label: string; category: Category; amount: number; lines: Line[];
-    store?: string; practitioner?: string; subcategory?: string; beneficiary?: string; ref?: string; refundMode?: RefundMode; returnBy?: Ymd;
+    store?: string; practitioner?: string; subcategory?: string; beneficiary?: string; project?: string; ref?: string; refundMode?: RefundMode; returnBy?: Ymd;
     needsRequest?: boolean; claimBy?: Ymd;
   }): ClaimInput => ({
-    date: p.date, label: p.label, category: p.category, store: p.store ?? "", practitioner: p.practitioner ?? "", subcategory: p.subcategory ?? "", beneficiary: p.beneficiary ?? "",
+    date: p.date, label: p.label, category: p.category, store: p.store ?? "", practitioner: p.practitioner ?? "", subcategory: p.subcategory ?? "", beneficiary: p.beneficiary ?? "", project: p.project ?? "",
     amount: toCents(p.amount), ref: p.ref ?? "", notes: "", returnBy: p.returnBy ?? "", returnedDate: "", tracking: "",
     refundMode: p.refundMode ?? "original_payment", needsRequest: p.needsRequest ?? false, claimBy: p.claimBy ?? "", sentDate: "",
     items: p.lines.map(([source, euros, due]) => ({ id: A.newId(), source, expected: toCents(euros), due })),
@@ -223,21 +223,25 @@ export function buildDemoDoc(today: Ymd): Doc {
   const GR: Source = "grant";
   // A trip: some expenses with a grant expected (late, then received), others only tracked.
   claims.push(create({
-    date: d(-50), label: L("Train to the conference", "Train pour le congrès"), category: "travel", subcategory: L("Transport", "Transport"),
+    date: d(-50), label: L("Train to the conference", "Train pour le congrès"), category: "travel", subcategory: L("Transport", "Transport"), project: L("Conference trip", "Congrès"), 
     beneficiary: L("Me", "Moi"), amount: 148, lines: [[GR, 100, d(-10)]],
   }));
   claims.push(receive(create({
-    date: d(-48), label: L("Hotel, 2 nights", "Hôtel, 2 nuits"), category: "travel", subcategory: L("Accommodation", "Hébergement"),
+    date: d(-48), label: L("Hotel, 2 nights", "Hôtel, 2 nuits"), category: "travel", subcategory: L("Accommodation", "Hébergement"), project: L("Conference trip", "Congrès"), 
     beneficiary: L("Me", "Moi"), amount: 210, lines: [[GR, 150, d(-15)]],
   }), 0, 150, d(-20)));
-  claims.push(create({ date: d(-47), label: L("Lunch on site", "Déjeuner sur place"), category: "travel", subcategory: L("Meals on site", "Restauration sur place"), beneficiary: L("Me", "Moi"), amount: 24.5, lines: [] }));
-  claims.push(create({ date: d(-46), label: L("Motorway tolls", "Péages"), category: "travel", subcategory: L("Tolls", "Péages"), amount: 18.2, lines: [] }));
+  claims.push(create({ date: d(-47), label: L("Lunch on site", "Déjeuner sur place"), category: "travel", subcategory: L("Meals on site", "Restauration sur place"), project: L("Conference trip", "Congrès"), beneficiary: L("Me", "Moi"), amount: 24.5, lines: [] }));
+  claims.push(create({ date: d(-46), label: L("Motorway tolls", "Péages"), category: "travel", subcategory: L("Tolls", "Péages"), project: L("Conference trip", "Congrès"), amount: 18.2, lines: [] }));
   claims.push(create({ date: d(-1), label: L("Supermarket", "Supermarché"), category: "groceries", subcategory: L("Food", "Alimentation"), amount: 86.4, lines: [] }));
   claims.push(create({ date: d(-4), label: L("Supermarket", "Supermarché"), category: "groceries", subcategory: L("Food", "Alimentation"), amount: 64.1, lines: [] }));
   claims.push(create({ date: d(-6), label: L("Cleaning products", "Produits ménagers"), category: "groceries", subcategory: L("Household products", "Produits ménagers"), amount: 23.7, lines: [] }));
   claims.push(create({ date: d(-12), label: L("Birthday gift", "Cadeau d'anniversaire"), category: "family", subcategory: L("Gift", "Cadeau"), beneficiary: "Léa", amount: 45, lines: [] }));
   claims.push(create({ date: d(-20), label: L("Help with the rent", "Aide pour le loyer"), category: "family", subcategory: L("Financial help", "Aide financière"), beneficiary: L("Dad", "Papa"), amount: 200, lines: [] }));
-  claims.push(create({ date: d(-9), label: L("Desk lamp", "Lampe de bureau"), category: "purchase", store: "IKEA", subcategory: L("Furniture", "Mobilier"), amount: 29.99, lines: [] }));
+  // Today's groceries, so that the current month's budget always has something to show.
+  claims.push(create({ date: d(0), label: L("Market", "Marché"), category: "groceries", subcategory: L("Food", "Alimentation"), amount: 52.3, lines: [] }));
+  claims.push(create({ date: d(0), label: L("Bakery and butcher", "Boulangerie et boucherie"), category: "groceries", subcategory: L("Food", "Alimentation"), amount: 61.8, lines: [] }));
+  claims.push(create({ date: d(0), label: L("Drugstore", "Droguerie"), category: "groceries", subcategory: L("Hygiene", "Hygiène"), amount: 44, lines: [] }));
+  claims.push(create({ date: d(-9), label: L("Desk lamp", "Lampe de bureau"), category: "purchase", store: "IKEA", subcategory: L("Furniture", "Mobilier"), project: L("Home office", "Bureau à la maison"), amount: 29.99, lines: [] }));
   claims.push(receive(create({
     date: d(-30), label: L("Physiotherapy session", "Séance de kiné"), category: "physio", practitioner: "M. Girard", beneficiary: "Léa", amount: 25,
     lines: [[SS, 16.1, d(-23)], [MU, 8.9, d(-16)]],
@@ -260,5 +264,14 @@ export function buildDemoDoc(today: Ymd): Doc {
   }
 
   claims.sort((a, b) => b.date.localeCompare(a.date));
-  return { version: 3, claims, deleted: {} };
+  // Budgets: one over its limit, one close to it, the others on track.
+  const mkBudget = (kind: Budget["kind"], scope: string, euros: number): Budget => ({ id: A.newId(), kind, scope, amount: toCents(euros), mod: at(d(-30)) });
+  const budgets: Budget[] = [
+    mkBudget("monthly", "groceries", 150),
+    mkBudget("monthly", "family", 300),
+    mkBudget("monthly", "all", 2500),
+    mkBudget("project", L("Conference trip", "Congrès"), 160),
+    mkBudget("project", L("Home office", "Bureau à la maison"), 400),
+  ];
+  return { version: 3, claims, budgets, deleted: {} };
 }

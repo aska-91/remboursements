@@ -64,7 +64,8 @@ async function openDemo(): Promise<OpenedStorage> {
     // If another tab leaves the demo (deleting this database), close and reload instead of blocking it.
     const db = await openDatabase(DEMO_DB, { onBlocking: (conn) => { conn.close(); window.location.reload(); } });
     const storage = indexedDbStorage(db);
-    await seedOnce(db, DEMO_SEEDED, buildDemoDoc(today()).claims);
+    const sample = buildDemoDoc(today());
+    await seedOnce(db, DEMO_SEEDED, sample.claims, sample.budgets ?? []);
     return { storage, doc: await storage.load(), persistent: true, migrated: 0, demo: true };
   } catch {
     const storage = memoryStorage();

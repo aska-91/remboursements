@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "preact/hooks";
 import type { Category, Claim, Group, RefundMode, Source, Ymd } from "../../domain/types";
 import { DEFAULT_DELAY_DAYS, GROUPS, HEALTH_CATEGORIES, REFUND_MODES, SHOP_CATEGORY, SOURCES, categoriesOf, groupOf } from "../../domain/types";
-import { beneficiaryChoices, practitionerChoices, storeChoices, subcategoryChoices } from "../../domain/report";
+import { beneficiaryChoices, practitionerChoices, projectChoices, storeChoices, subcategoryChoices } from "../../domain/report";
 import { blankItem, copyInput, defaultClaimBy, defaultDue, defaultItems, defaultSource, isLocked, newId, type ClaimInput } from "../../domain/actions";
 import { labelChoices, latestByLabel } from "../../domain/list";
 import { addDays } from "../../domain/dates";
@@ -54,6 +54,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
   const [practitioner, setPractitioner] = useState(claim?.practitioner ?? init?.practitioner ?? "");
   const [subcategory, setSubcategory] = useState(claim?.subcategory ?? init?.subcategory ?? "");
   const [beneficiary, setBeneficiary] = useState(claim?.beneficiary ?? init?.beneficiary ?? "");
+  const [project, setProject] = useState(claim?.project ?? init?.project ?? "");
   const [label, setLabel] = useState(claim?.label ?? init?.label ?? "");
   const [amount, setAmount] = useState(claim ? eurosText(claim.amount) : init ? eurosText(init.amount) : "");
   const [ref, setRef] = useState(claim?.ref ?? "");
@@ -95,6 +96,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     const seen = new Set<string>();
     return [...used, ...ready].filter((s) => { const k = s.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; });
   }, [claims, group]);
+  const projectSuggestions = useMemo(() => projectChoices(claims).filter((c) => c.key), [claims]);
   const beneficiarySuggestions = useMemo(() => beneficiaryChoices(claims).filter((c) => c.key), [claims]);
   /** Where a claim to send by hand makes sense: care, a trip (grant) and the free family. */
   const showRequest = !shop && (group === "health" || group === "travel" || group === "other");
@@ -205,7 +207,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     const request = showRequest && needsRequest;
     try {
       onSave({
-        date, label, category, store, practitioner, subcategory, beneficiary, amount: toCents(amount), ref, notes, returnBy, returnedDate, tracking, refundMode,
+        date, label, category, store, practitioner, subcategory, beneficiary, project, amount: toCents(amount), ref, notes, returnBy, returnedDate, tracking, refundMode,
         needsRequest: request, claimBy: request ? claimBy : "", sentDate: request ? sentDate : "",
         items: rows.map((r) => ({ id: r.id, source: r.source, expected: toCents(r.expected), due: r.due })),
       });
@@ -263,11 +265,18 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
           {strings.form.beneficiary}
           <input type="text" maxLength={60} list="beneficiary-suggestions" placeholder={strings.form.beneficiaryPlaceholder} autoComplete="off" value={beneficiary} onInput={val((v) => { setClassTouched(true); setBeneficiary(v); })} />
         </label>
+        {group !== "health" && (
+          <label class="f">
+            {strings.form.project}
+            <input type="text" maxLength={60} list="project-suggestions" placeholder={strings.form.projectPlaceholder} autoComplete="off" value={project} onInput={val((v) => { setClassTouched(true); setProject(v); })} />
+          </label>
+        )}
         {prefilledFrom && <p class="hint" role="status">{strings.form.prefilled(prefilledFrom.label, prefilledFrom.date)}</p>}
         <datalist id="label-suggestions">{labelSuggestions.map((l) => <option key={l} value={l} />)}</datalist>
         <datalist id="practitioner-suggestions">{practitionerSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <datalist id="store-suggestions">{storeSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <datalist id="subcategory-suggestions">{subSuggestions.map((s) => <option key={s} value={s} />)}</datalist>
+        <datalist id="project-suggestions">{projectSuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <datalist id="beneficiary-suggestions">{beneficiarySuggestions.map((c) => <option key={c.key} value={c.label} />)}</datalist>
         <label class="f">
           {strings.form.label}

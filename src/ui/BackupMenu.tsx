@@ -46,11 +46,12 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, demo, lock,
   const askErase = () => {
     close();
     const n = data.doc.claims.length;
-    if (!n) return toast(strings.erase.nothing);
+    const k = data.doc.budgets?.length ?? 0;
+    if (!n && !k) return toast(strings.erase.nothing);
     const file = autosave.status.state === "off" ? "" : autosave.status.fileName;
     confirm({
       title: strings.erase.title,
-      message: strings.erase.message(n) + (file ? (autosave.status.state === "active" ? strings.erase.messageAutosave(file) : strings.erase.messageAutosaveStale(file)) : ""),
+      message: (n ? strings.erase.message(n) + (k ? strings.erase.budgetsNote(k) : "") : strings.erase.onlyBudgets(k)) + (file ? (autosave.status.state === "active" ? strings.erase.messageAutosave(file) : strings.erase.messageAutosaveStale(file)) : ""),
       okLabel: strings.erase.ok,
       danger: true,
       onOk: () => {

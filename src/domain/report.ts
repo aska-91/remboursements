@@ -6,11 +6,9 @@ import type { Category, Claim, Group, Ymd } from "./types";
 import { GROUPS, HEALTH_CATEGORIES, groupOf } from "./types";
 import { addMonths, addYears, endOfMonth, startOfMonth } from "./dates";
 import { claimReceived, claimRemaining, claimStatus } from "./status";
+import { normKey } from "./normKey";
 
-/** "Decathlon", "decathlon " and "DÉCATHLON" are the same store. */
-export function normKey(s: string): string {
-  return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
-}
+export { normKey };
 
 export interface Totals {
   count: number;
@@ -123,6 +121,11 @@ export function practitionerChoices(claims: Claim[]): Choice[] {
 /** People the expenses were for, so far ("" key = none). */
 export function beneficiaryChoices(claims: Claim[]): Choice[] {
   return choices(claims.filter((c) => !c.cancelled).map((c) => ({ text: c.beneficiary, mod: c.mod })));
+}
+
+/** Campaigns / trips used so far ("" key = none). */
+export function projectChoices(claims: Claim[]): Choice[] {
+  return choices(claims.filter((c) => !c.cancelled).map((c) => ({ text: c.project, mod: c.mod })));
 }
 
 /** Sub-categories used so far in the given families ("" key = none). */
