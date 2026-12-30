@@ -12,7 +12,8 @@ export type DialogSpec =
   | { kind: "receipt"; claimId: string; itemId: string }
   | { kind: "form"; claimId?: string; copyOfId?: string }
   | { kind: "lock"; mode: "set" | "change" | "remove" }
-  | { kind: "budget"; budgetId?: string };
+  | { kind: "budget"; budgetId?: string }
+  | { kind: "recurring"; recurringId?: string };
 
 /** Everything a card (or the to-do list) can do. */
 export interface ClaimActions {

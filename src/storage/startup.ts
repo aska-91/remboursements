@@ -65,7 +65,7 @@ async function openDemo(): Promise<OpenedStorage> {
     const db = await openDatabase(DEMO_DB, { onBlocking: (conn) => { conn.close(); window.location.reload(); } });
     const storage = indexedDbStorage(db);
     const sample = buildDemoDoc(today());
-    await seedOnce(db, DEMO_SEEDED, sample.claims, sample.budgets ?? []);
+    await seedOnce(db, DEMO_SEEDED, sample.claims, sample.budgets ?? [], sample.recurring ?? []);
     return { storage, doc: await storage.load(), persistent: true, migrated: 0, demo: true };
   } catch {
     const storage = memoryStorage();

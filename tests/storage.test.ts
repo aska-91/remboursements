@@ -8,7 +8,7 @@ import type { Doc } from "../src/domain/types";
 import { claim } from "./fixtures";
 
 let n = 0;
-const doc = (claims: Doc["claims"], deleted: Doc["deleted"] = {}, budgets: NonNullable<Doc["budgets"]> = []): Doc => ({ version: 3, claims, budgets, deleted });
+const doc = (claims: Doc["claims"], deleted: Doc["deleted"] = {}, budgets: NonNullable<Doc["budgets"]> = []): Doc => ({ version: 3, claims, budgets, recurring: [], deleted });
 const freshDb = () => openDatabase(`test-${++n}`);
 
 function contract(name: string, make: () => Promise<Storage>) {

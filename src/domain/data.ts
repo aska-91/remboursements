@@ -2,8 +2,8 @@
  * Reading untrusted data (stored, imported or from the prototype) into clean
  * objects, and merging two data sets without losing anything.
  */
-import type { Budget, Category, Claim, Doc, Item, JournalEntry, RefundMode, Source } from "./types";
-import { CATEGORIES, GROUPS, REFUND_MODES, SOURCES } from "./types";
+import type { Budget, Category, Claim, Doc, Frequency, Item, JournalEntry, Recurring, RefundMode, Source } from "./types";
+import { CATEGORIES, FREQUENCIES, GROUPS, REFUND_MODES, SHOP_CATEGORY, SOURCES } from "./types";
 import { isValidYmd, today } from "./dates";
 import { toCents } from "./money";
 import { newId } from "./actions";
@@ -111,7 +111,7 @@ export function readDoc(raw: unknown, fallbackDate: string): Doc {
   // Entries that are not expenses with an id are skipped: without an id they could not be
   // matched on a later import and would come back as duplicates.
   const valid = r.claims.filter((c) => c && typeof c === "object" && str((c as Raw).id).trim());
-  return { version: 3, claims: valid.map((c) => normalizeClaim(c, legacy, fallbackDate)), budgets: normalizeBudgets(r.budgets), deleted };
+  return { version: 3, claims: valid.map((c) => normalizeClaim(c, legacy, fallbackDate)), budgets: normalizeBudgets(r.budgets), recurring: normalizeRecurring(r.recurring), deleted };
 }
 
 /** Budgets read from a file or from storage: anything that is not a valid limit is skipped. */
@@ -131,8 +131,31 @@ export function normalizeBudgets(raw: unknown): Budget[] {
   return out;
 }
 
+/** Recurring expenses read from a file or from storage: anything unusable is skipped. */
+export function normalizeRecurring(raw: unknown): Recurring[] {
+  if (!Array.isArray(raw)) return [];
+  const out: Recurring[] = [];
+  for (const x of raw) {
+    const r = obj(x);
+    const id = str(r.id).trim();
+    const label = str(r.label).trim();
+    const category = (CATEGORIES as readonly string[]).includes(str(r.category)) && r.category !== SHOP_CATEGORY ? (r.category as Category) : null;
+    const frequency = (FREQUENCIES as readonly string[]).includes(str(r.frequency)) ? (r.frequency as Frequency) : null;
+    const amount = Math.round(num(r.amount));
+    const start = str(r.start);
+    const end = str(r.end);
+    if (!id || !label || !category || !frequency || !(amount > 0) || amount > MAX_BUDGET || !isValidYmd(start)) continue;
+    out.push({
+      id, label, category, frequency, amount, start, end: isValidYmd(end) && end >= start ? end : "",
+      subcategory: str(r.subcategory).trim(), beneficiary: str(r.beneficiary).trim(), project: str(r.project).trim(),
+      paused: r.paused === true, mod: num(r.mod),
+    });
+  }
+  return out;
+}
+
 export function emptyDoc(): Doc {
-  return { version: 3, claims: [], budgets: [], deleted: {} };
+  return { version: 3, claims: [], budgets: [], recurring: [], deleted: {} };
 }
 
 /**
@@ -163,7 +186,13 @@ export function mergeDocs(a: Doc, b: Doc): Doc {
     if (loser) deleted[loser.id] = Math.max(deleted[loser.id] ?? 0, loser.mod + 1);
     if (!cur || loser === cur) byScope.set(key, x);
   }
-  return { version: 3, claims, budgets: [...byScope.values()], deleted };
+  const recurringById = new Map<string, Recurring>();
+  for (const x of [...(a.recurring ?? []), ...(b.recurring ?? [])]) {
+    const cur = recurringById.get(x.id);
+    if (!cur || x.mod > cur.mod) recurringById.set(x.id, x);
+  }
+  const recurring = [...recurringById.values()].filter((x) => !(deleted[x.id] && deleted[x.id]! > x.mod));
+  return { version: 3, claims, budgets: [...byScope.values()], recurring, deleted };
 }
 
 export interface ImportResult {

@@ -1,6 +1,6 @@
 import { openDB, type DBSchema, type IDBPDatabase } from "idb";
-import type { Budget, Claim, Doc } from "../domain/types";
-import { mergeDocs, normalizeBudgets, upgradeClaim } from "../domain/data";
+import type { Budget, Claim, Doc, Recurring } from "../domain/types";
+import { mergeDocs, normalizeBudgets, normalizeRecurring, upgradeClaim } from "../domain/data";
 import type { Storage } from "./Storage";
 
 const DB_VERSION = 1;
@@ -33,14 +33,15 @@ export function openDatabase(name = "refund-tracker", opts: OpenOptions = {}): P
 
 async function readAll(db: Db): Promise<Doc> {
   const tx = db.transaction(["claims", "meta"]);
-  const [claims, deleted, budgets] = await Promise.all([
+  const [claims, deleted, budgets, recurring] = await Promise.all([
     tx.objectStore("claims").getAll(),
     tx.objectStore("meta").get("deleted"),
     tx.objectStore("meta").get("budgets"),
+    tx.objectStore("meta").get("recurring"),
     tx.done,
   ]);
   // Records written by earlier versions may lack newer fields: complete them on the way in.
-  return { version: 3, claims: claims.map(upgradeClaim), budgets: normalizeBudgets(budgets), deleted: (deleted as Doc["deleted"] | undefined) ?? {} };
+  return { version: 3, claims: claims.map(upgradeClaim), budgets: normalizeBudgets(budgets), recurring: normalizeRecurring(recurring), deleted: (deleted as Doc["deleted"] | undefined) ?? {} };
 }
 
 export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): Storage {
@@ -58,6 +59,7 @@ export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): St
         version: 3,
         claims: raw.map(upgradeClaim),
         budgets: normalizeBudgets(await meta.get("budgets")),
+        recurring: normalizeRecurring(await meta.get("recurring")),
         deleted: ((await meta.get("deleted")) as Doc["deleted"] | undefined) ?? {},
       };
       const merged = mergeDocs(stored, doc);
@@ -73,6 +75,7 @@ export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): St
       writes.push(meta.put(merged.deleted, "deleted"));
       // Budgets live under their own key: a window running an older version never rewrites them.
       writes.push(meta.put(merged.budgets ?? [], "budgets"));
+      writes.push(meta.put(merged.recurring ?? [], "recurring"));
       await Promise.all([...writes, tx.done]);
       channel?.postMessage("saved");
       return merged;
@@ -80,7 +83,7 @@ export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): St
 
     async erase() {
       const tx = db.transaction(["claims", "meta"], "readwrite");
-      await Promise.all([tx.objectStore("claims").clear(), tx.objectStore("meta").delete("deleted"), tx.objectStore("meta").delete("budgets"), tx.objectStore("meta").delete("autoSaveFile"), tx.done]);
+      await Promise.all([tx.objectStore("claims").clear(), tx.objectStore("meta").delete("deleted"), tx.objectStore("meta").delete("budgets"), tx.objectStore("meta").delete("recurring"), tx.objectStore("meta").delete("autoSaveFile"), tx.done]);
       // The prototype's copy (readable health data) goes too: "erase everything" must mean everything.
       try {
         for (const k of ["remboursements-v1", "remboursements-v2"]) globalThis.localStorage?.removeItem(k);
@@ -117,14 +120,14 @@ function sameClaim(a: Claim, b: Claim): boolean {
  * the check, the writes and the flag are one transaction, and transactions on the same
  * stores run one after the other, so the second tab finds the flag and does nothing.
  */
-export async function seedOnce(db: Db, flag: string, claims: Claim[], budgets: Budget[] = []): Promise<boolean> {
+export async function seedOnce(db: Db, flag: string, claims: Claim[], budgets: Budget[] = [], recurring: Recurring[] = []): Promise<boolean> {
   const tx = db.transaction(["claims", "meta"], "readwrite");
   const meta = tx.objectStore("meta");
   if (await meta.get(flag)) {
     await tx.done;
     return false;
   }
-  await Promise.all([...claims.map((c) => tx.objectStore("claims").put(c)), ...(budgets.length ? [meta.put(budgets, "budgets")] : []), meta.put(Date.now(), flag), tx.done]);
+  await Promise.all([...claims.map((c) => tx.objectStore("claims").put(c)), ...(budgets.length ? [meta.put(budgets, "budgets")] : []), ...(recurring.length ? [meta.put(recurring, "recurring")] : []), meta.put(Date.now(), flag), tx.done]);
   return true;
 }
 

@@ -47,11 +47,12 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, demo, lock,
     close();
     const n = data.doc.claims.length;
     const k = data.doc.budgets?.length ?? 0;
-    if (!n && !k) return toast(strings.erase.nothing);
+    const r = data.doc.recurring?.length ?? 0;
+    if (!n && !k && !r) return toast(strings.erase.nothing);
     const file = autosave.status.state === "off" ? "" : autosave.status.fileName;
     confirm({
       title: strings.erase.title,
-      message: (n ? strings.erase.message(n) + (k ? strings.erase.budgetsNote(k) : "") : strings.erase.onlyBudgets(k)) + (file ? (autosave.status.state === "active" ? strings.erase.messageAutosave(file) : strings.erase.messageAutosaveStale(file)) : ""),
+      message: (n ? strings.erase.message(n) + (k || r ? strings.erase.extrasNote(k, r) : "") : strings.erase.onlyExtras(k, r)) + (file ? (autosave.status.state === "active" ? strings.erase.messageAutosave(file) : strings.erase.messageAutosaveStale(file)) : ""),
       okLabel: strings.erase.ok,
       danger: true,
       onOk: () => {

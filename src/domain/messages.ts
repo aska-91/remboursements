@@ -42,6 +42,7 @@ const en = {
   archived: () => "Archived",
   unarchived: () => "Restored from archive",
   note: (date: string, text: string) => `${fd(date)}: ${text}`,
+  recurringCreated: (label: string) => `Created automatically by the recurring expense "${label}"`,
 };
 
 /** Same wording as the prototype where it existed. */
@@ -66,6 +67,7 @@ const fr: typeof en = {
   archived: () => "Archivée",
   unarchived: () => "Restaurée depuis les archives",
   note: (date, text) => `${fd(date)} : ${text}`,
+  recurringCreated: (label) => `Créée automatiquement par la dépense récurrente « ${label} »`,
 };
 
 const BY_LANG: Record<Lang, typeof en> = { en, fr };
@@ -90,6 +92,7 @@ export const journal = {
   archived: () => BY_LANG[getLang()].archived(),
   unarchived: () => BY_LANG[getLang()].unarchived(),
   note: (date: string, text: string) => BY_LANG[getLang()].note(date, text),
+  recurringCreated: (label: string) => BY_LANG[getLang()].recurringCreated(label),
 };
 
 /** Prefixes of a cancellation entry in every language, to find the reason again. */

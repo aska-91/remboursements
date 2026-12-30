@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { buildDemoDoc } from "../src/demo/demoData";
 import { budgetStatuses } from "../src/domain/budget";
+import { dueOccurrences } from "../src/domain/recurring";
 import { buildAlerts } from "../src/domain/alerts";
 import { setLang } from "../src/domain/locale";
 import { ALL_FILTER, buildReport, normKey } from "../src/domain/report";
@@ -19,6 +20,17 @@ describe("demo data", () => {
     const levels = budgetStatuses(doc.claims, doc.budgets ?? [], TODAY).map((s) => s.level);
     expect(levels).toContain("over");
     expect(levels).toContain("near");
+  });
+
+  it("has recurring expenses: already recorded up to today, one paused, one ended, and nothing more to create", () => {
+    const rec = doc.recurring ?? [];
+    expect(rec.length).toBeGreaterThanOrEqual(4);
+    expect(rec.some((r) => r.paused)).toBe(true);
+    expect(rec.some((r) => r.end && r.end < TODAY)).toBe(true);
+    const made = doc.claims.filter((c) => c.id.startsWith("rec:"));
+    expect(made.length).toBeGreaterThanOrEqual(5);
+    expect(dueOccurrences(doc, TODAY)).toEqual([]);
+    expect(made.every((c) => c.log.length >= 2)).toBe(true);
     expect(new Set(doc.claims.map((c) => c.id)).size).toBe(doc.claims.length);
     for (const c of doc.claims) {
       expect(c.label).toBeTruthy();

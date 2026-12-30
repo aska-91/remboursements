@@ -8,6 +8,10 @@ import { ClaimList } from "./ClaimList";
 import { HistoryView } from "./HistoryView";
 import { BudgetAlerts, BudgetsView, budgetName } from "./BudgetsView";
 import { BudgetDialog } from "./dialogs/BudgetDialog";
+import { RecurringView } from "./RecurringView";
+import { RecurringDialog } from "./dialogs/RecurringDialog";
+import { deleteRecurring, dueOccurrences, generateDue, saveRecurring, setRecurringPaused, type RecurringInput } from "../domain/recurring";
+import type { Recurring } from "../domain/types";
 import { deleteBudget, saveBudget, type BudgetInput } from "../domain/budget";
 import { projectChoices } from "../domain/report";
 import type { Budget } from "../domain/types";
@@ -61,7 +65,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
     document.title = `${strings.demo.titlePrefix} · ${strings.appName}`;
   }, [opened.demo, lang]);
   const [dialog, setDialog] = useState<DialogSpec | null>(null);
-  const [view, setView] = useState<"tracking" | "history" | "budgets">("tracking");
+  const [view, setView] = useState<"tracking" | "history" | "budgets" | "recurring">("tracking");
   const [toastMsg, toast] = useToast();
   const autosave = useAutoSave(data, opened.mirror, toast);
   const backup = useBackupReminder(data.doc, { autosaveActive: autosave.status.state === "active" || !autosave.ready, demo: !!opened.demo, today: data.today });
@@ -69,6 +73,34 @@ function Main({ opened }: { opened: OpenedStorage }) {
   const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data]);
   const close = () => setDialog(null);
   const budgets = data.doc.budgets ?? [];
+  const recurring = data.doc.recurring ?? [];
+  // Recurring expenses are recorded when they fall due: at start-up, when a model changes and when the day changes.
+  useEffect(() => {
+    const due = dueOccurrences(data.doc, data.today);
+    if (!due.length) return;
+    data.updateDoc((d, now) => generateDue(d, data.today, now));
+    toast(strings.recurring.createdToast(due.length));
+  }, [data.today, data.doc.recurring, data.doc.claims.length, opened.demo]);
+  const saveRecurringInput = (input: RecurringInput) => {
+    // Checked first, so that a refusal reaches the dialog instead of being lost inside the save.
+    saveRecurring(data.doc, input, 0);
+    data.updateDoc((d, now) => saveRecurring(d, input, now));
+    toast(strings.recurring.saved);
+  };
+  const askDeleteRecurring = (r: Recurring) =>
+    setDialog({
+      kind: "confirm",
+      cfg: {
+        title: strings.recurring.deleteTitle,
+        message: strings.recurring.deleteMessage(r.label),
+        okLabel: strings.recurring.remove,
+        danger: true,
+        onOk: () => {
+          data.updateDoc((d, now) => deleteRecurring(d, r.id, now));
+          toast(strings.recurring.deleted);
+        },
+      },
+    });
   const saveBudgetInput = (input: BudgetInput) => {
     // Checked first, so that a refusal (another budget covers that campaign) reaches the dialog instead of being lost inside the save.
     saveBudget(data.doc, input, 0);
@@ -111,7 +143,7 @@ function Main({ opened }: { opened: OpenedStorage }) {
           </div>
         </header>
         <nav class="views no-print" aria-label={strings.views.label}>
-          {(["tracking", "history", "budgets"] as const).map((v) => (
+          {(["tracking", "history", "budgets", "recurring"] as const).map((v) => (
             <button key={v} type="button" class="view-tab" aria-current={view === v ? "page" : undefined} onClick={() => setView(v)}>
               {strings.views[v]}
             </button>
@@ -148,7 +180,10 @@ function Main({ opened }: { opened: OpenedStorage }) {
         )}
         {data.migrated > 0 && <p class="banner" role="status">{strings.migrated(data.migrated)}</p>}
         {/* Phone: overview above the list. Desktop: overview in a side column. */}
-        {view === "budgets" ? (
+        {view === "recurring" ? (
+          <RecurringView recurring={recurring} claims={data.doc.claims} today={data.today} onAdd={() => setDialog({ kind: "recurring" })} onEdit={(r) => setDialog({ kind: "recurring", recurringId: r.id })}
+            onPause={(r) => data.updateDoc((d, now) => setRecurringPaused(d, r.id, !r.paused, now))} onDelete={askDeleteRecurring} />
+        ) : view === "budgets" ? (
           <BudgetsView claims={data.doc.claims} budgets={budgets} today={data.today} onAdd={() => setDialog({ kind: "budget" })} onEdit={(b) => setDialog({ kind: "budget", budgetId: b.id })} onDelete={askDeleteBudget} />
         ) : view === "history" ? (
           <main class="main">
@@ -179,6 +214,9 @@ function Main({ opened }: { opened: OpenedStorage }) {
           onSave={saveBudgetInput}
           onClose={close}
         />
+      )}
+      {dialog?.kind === "recurring" && (!dialog.recurringId || recurring.some((x) => x.id === dialog.recurringId)) && (
+        <RecurringDialog recurring={dialog.recurringId ? recurring.find((x) => x.id === dialog.recurringId) : undefined} today={data.today} onSave={saveRecurringInput} onClose={close} />
       )}
       {dialog?.kind === "receipt" && (() => {
         const c = data.doc.claims.find((x) => x.id === dialog.claimId);

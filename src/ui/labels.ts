@@ -1,3 +1,4 @@
+import { isGenerated } from "../domain/recurring";
 import type { Claim } from "../domain/types";
 import { groupOf } from "../domain/types";
 import { strings } from "./strings";
@@ -9,7 +10,7 @@ import { strings } from "./strings";
 export function kindLabel(c: Claim): string {
   const g = groupOf(c.category);
   const detail = g === "health" ? c.practitioner.trim() : c.subcategory.trim();
-  return [typeOrStore(c), detail, c.project.trim(), c.beneficiary.trim()].filter(Boolean).join(" · ");
+  return [typeOrStore(c), detail, c.project.trim(), c.beneficiary.trim(), isGenerated(c) ? strings.recurring.badge : ""].filter(Boolean).join(" · ");
 }
 
 /** "Type / Store" column of the history: type of care, store, or the family. */
