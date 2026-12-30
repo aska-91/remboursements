@@ -263,6 +263,7 @@ export const en = {
     sent: (date: string) => `Request sent on ${formatDate(date)}`,
     toSendBefore: (date: string, inDays: string) => `Request to send before ${formatDate(date)} (${inDays})`,
     toSendNoDeadline: "Request to send (no deadline)",
+    notNeeded: "No request needed any more: everything expected has been settled",
   },
   actions: {
     markReceived: "Mark received",
@@ -661,18 +662,18 @@ export const en = {
         "Choose the family: Health, Shopping, Travel, Family, Groceries or Other. For Health, choose the type of care (doctor, pharmacy, dentist, tests…).",
         "Type the amount you paid. For care and returns, the refund lines (Sécurité sociale + Mutuelle, or the store) are filled in for you: set the amounts you expect and the dates.",
         "Everyday expenses (groceries, family…) need no refund line: they are simply tracked.",
-        "Typing the exact label of an earlier expense offers to reuse its type, store, amount and lines. The Duplicate button on a card does the same.",
+        "Typing the exact label of an earlier expense reuses its type, store, amount and lines (if nothing is typed yet). The Duplicate button on a card does the same.",
       ] },
       { id: "families", title: "2. The six families", lead: "The family sets what the form asks and what the statistics group by.", points: [
         "Health: type of care, optional practitioner, optional claim to send yourself with a deadline (proposed at two years).",
         "Shopping: kept purchase, or purchase to return with the return steps. The store is required only for a return.",
-        "Travel: expenses of a trip. Put the trip in the “Trip or campaign” field to follow its budget; a grant you expect is a refund line.",
+        "Travel: expenses of a trip. Put the trip in the “Campaign or trip” field to follow its budget; a grant you expect is a refund line.",
         "Family, Groceries, Other: a free sub-category (ready suggestions), and “For” to say who the expense is for.",
       ] },
       { id: "refunds", title: "3. Follow a refund", go: "tracking", goLabel: "Open the tracking", lead: "Each expense can have refund lines: who should pay back, how much, and when.", points: [
-        "Press Receive on a line when money arrives. A smaller amount can be added to later: payments add up.",
+        "Press Mark received on a line when money arrives. A smaller amount can be added to later: payments add up.",
         "If less than expected arrives, choose between chasing the rest and accepting it as out of pocket.",
-        "Chase records that you reminded the payer; Refuse records a refusal and its reason; a note can be added at any time.",
+        "Chase records that you reminded the payer; Refused records a refusal and its reason; a note can be added at any time.",
         "A line is Late when its date has passed without payment. The expense card shows one status: pending, partial, late, gap to chase, received, refused…",
         "Nothing is deleted: finished expenses are archived, mistaken ones are cancelled with a reason, and the history of actions stays on the card.",
       ] },
@@ -703,7 +704,7 @@ export const en = {
         "The year balance gives, for each year, what was spent, advanced, received, still expected and out of pocket.",
       ] },
       { id: "budgets", title: "9. Budgets and alerts", go: "budgets", goLabel: "Open the budgets", lead: "Set a limit and be warned before you pass it.", points: [
-        "A monthly budget per family (or for everything), or a budget for a trip or campaign (the field “Trip or campaign” on the expense).",
+        "A monthly budget per family (or for everything), or a budget for a trip or campaign (the field “Campaign or trip” on the expense).",
         "What counts is what stays out of pocket. You are warned near the limit (80%) and over it; alerts appear in the tracking and in the Budgets tab.",
       ] },
       { id: "recurring", title: "10. Recurring expenses", go: "recurring", goLabel: "Open the recurring expenses", lead: "Record automatically what comes back every week, month, quarter or year (insurance premium, subscriptions…).", points: [
@@ -732,7 +733,7 @@ export const en = {
       { id: "tips", title: "15. Handy to know", lead: "Small things that save time.", points: [
         "The language (English or French) is chosen at the top; the app follows your device's light or dark theme.",
         "Everything works with the keyboard: Tab to move, Enter or Space to press, Escape to close a window or menu.",
-        "On a phone the sections scroll sideways when the screen is narrow; charts can be touched to see their figures.",
+        "On a phone the tabs wrap onto two lines when the screen is narrow; charts can be touched to see their figures.",
         "Amounts accept “12,50”, “12.50” and “1 250”.",
       ] },
     ],

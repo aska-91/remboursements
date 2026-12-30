@@ -257,6 +257,7 @@ export const fr: Strings = {
   request: {
     sent: (date) => `Demande envoyée le ${fd(date)}`,
     toSendBefore: (date, inDays) => `Demande à envoyer avant le ${fd(date)} (${inDays})`,
+    notNeeded: "Plus de demande à envoyer\u00a0: tout ce qui était attendu est réglé",
     toSendNoDeadline: "Demande à envoyer (pas de date limite)",
   },
   actions: {
@@ -642,88 +643,88 @@ export const fr: Strings = {
     button: "Guide",
     title: "Comment utiliser Mes dépenses",
     intro: "Notez chaque dépense dès que vous la faites, suivez ce que vous attendez en remboursement et regardez vos dépenses en direct. Tout reste sur cet appareil. Ouvrez une rubrique, et utilisez les boutons pour aller directement à l'écran décrit.",
-    demoNote: "Vous êtes dans la démonstration : tout ce que vous voyez est inventé, et rien de ce que vous faites ici n'est enregistré.",
+    demoNote: "Vous êtes dans la démonstration\u00a0: tout ce que vous voyez est inventé, et rien de ce que vous faites ici n'est enregistré.",
     tryDemo: "Essayer avec des données d'exemple",
     leaveDemo: "Quitter la démonstration",
     close: "Fermer",
     sections: [
       { id: "start", title: "1. Ajouter votre première dépense", go: "new", goLabel: "Ajouter une dépense", lead: "Appuyez sur + Nouvelle dépense. Tout sauf la date, le montant et la famille peut attendre.", points: [
-        "Choisissez la famille : Santé, Achats, Voyages, Famille, Courses ou Autre. Pour la Santé, choisissez le type de soin (médecin, pharmacie, dentiste, examens…).",
-        "Saisissez le montant payé. Pour les soins et les retours, les lignes de remboursement (Sécurité sociale + Mutuelle, ou l'enseigne) sont préremplies : indiquez les montants attendus et les dates.",
-        "Les dépenses courantes (courses, famille…) n'ont pas besoin de ligne de remboursement : elles sont simplement suivies.",
-        "Saisir exactement le libellé d'une dépense précédente propose de reprendre son type, son enseigne, son montant et ses lignes. Le bouton Dupliquer d'une carte fait de même.",
+        "Choisissez la famille\u00a0: Santé, Achats, Voyages, Famille, Courses ou Autre. Pour la Santé, choisissez le type de soin (médecin, pharmacie, dentiste, examens…).",
+        "Saisissez le montant payé. Pour les soins et les retours, les lignes de remboursement (Sécurité sociale + Mutuelle, ou l'enseigne) sont préremplies\u00a0: indiquez les montants attendus et les dates.",
+        "Les dépenses courantes (courses, famille…) n'ont pas besoin de ligne de remboursement\u00a0: elles sont simplement suivies.",
+        "Saisir exactement le libellé d'une dépense précédente reprend son type, son enseigne, son montant et ses lignes (si rien n'est déjà saisi). Le bouton Dupliquer d'une carte fait de même.",
       ] },
       { id: "families", title: "2. Les six familles", lead: "La famille détermine ce que demande le formulaire et ce que regroupent les statistiques.", points: [
-        "Santé : type de soin, praticien facultatif, demande à envoyer soi-même facultative avec une date limite (proposée à deux ans).",
-        "Achats : achat gardé, ou achat à retourner avec les étapes du retour. L'enseigne n'est obligatoire que pour un retour.",
-        "Voyages : dépenses d'un voyage. Indiquez le voyage dans le champ « Voyage ou campagne » pour suivre son budget ; une subvention attendue est une ligne de remboursement.",
-        "Famille, Courses, Autre : une sous-catégorie libre (suggestions prêtes) et « Pour », pour dire à qui est destinée la dépense.",
+        "Santé\u00a0: type de soin, praticien facultatif, demande à envoyer soi-même facultative avec une date limite (proposée à deux ans).",
+        "Achats\u00a0: achat gardé, ou achat à retourner avec les étapes du retour. L'enseigne n'est obligatoire que pour un retour.",
+        "Voyages\u00a0: dépenses d'un voyage. Indiquez le voyage dans le champ «\u00a0Campagne ou voyage\u00a0» pour suivre son budget\u00a0; une subvention attendue est une ligne de remboursement.",
+        "Famille, Courses, Autre\u00a0: une sous-catégorie libre (suggestions prêtes) et «\u00a0Pour\u00a0», pour dire à qui est destinée la dépense.",
       ] },
-      { id: "refunds", title: "3. Suivre un remboursement", go: "tracking", goLabel: "Ouvrir le suivi", lead: "Chaque dépense peut avoir des lignes de remboursement : qui doit rembourser, combien et quand.", points: [
-        "Appuyez sur Recevoir sur une ligne quand l'argent arrive. Un montant plus petit peut être complété plus tard : les versements s'additionnent.",
+      { id: "refunds", title: "3. Suivre un remboursement", go: "tracking", goLabel: "Ouvrir le suivi", lead: "Chaque dépense peut avoir des lignes de remboursement\u00a0: qui doit rembourser, combien et quand.", points: [
+        "Appuyez sur Marquer reçu sur une ligne quand l'argent arrive. Un montant plus petit peut être complété plus tard\u00a0: les versements s'additionnent.",
         "Si moins que prévu arrive, choisissez entre relancer le reste et l'accepter en reste à charge.",
-        "Relancer note que vous avez relancé le payeur ; Refuser note un refus et son motif ; une note peut être ajoutée à tout moment.",
-        "Une ligne est En retard quand sa date est passée sans paiement. La carte de la dépense montre un seul statut : en attente, partiel, en retard, écart à relancer, reçu, refusé…",
-        "Rien n'est supprimé : les dépenses terminées sont archivées, celles saisies par erreur sont annulées avec une raison, et l'historique des actions reste sur la carte.",
+        "Relancer note que vous avez relancé le payeur\u00a0; Refusé note un refus et son motif\u00a0; une note peut être ajoutée à tout moment.",
+        "Une ligne est En retard quand sa date est passée sans paiement. La carte de la dépense montre un seul statut\u00a0: en attente, partiel, en retard, écart à relancer, reçu, refusé…",
+        "Rien n'est supprimé\u00a0: les dépenses terminées sont archivées, celles saisies par erreur sont annulées avec une raison, et l'historique des actions reste sur la carte.",
       ] },
-      { id: "returns", title: "4. Retourner un article", lead: "Un achat à retourner a des étapes : à retourner, retourné, remboursé.", points: [
+      { id: "returns", title: "4. Retourner un article", lead: "Un achat à retourner a des étapes\u00a0: à retourner, retourné, remboursé.", points: [
         "Indiquez le dernier jour pour retourner. Vous êtes prévenu une semaine avant.",
-        "Appuyez sur Marquer comme retourné avec la date (et le numéro de suivi si vous en avez un) : la date de remboursement attendue passe à 14 jours plus tard, modifiable.",
+        "Appuyez sur Marquer retourné avec la date (et le numéro de suivi si vous en avez un)\u00a0: la date de remboursement attendue passe à 14 jours plus tard, modifiable.",
         "La ligne de remboursement reste en attente, jamais en retard, tant que l'article n'a pas été retourné.",
       ] },
-      { id: "todo", title: "5. Ce qu'il y a à faire", go: "tracking", goLabel: "Ouvrir le suivi", lead: "La liste « À traiter » en haut rassemble ce qui vous attend.", points: [
+      { id: "todo", title: "5. Ce qu'il y a à faire", go: "tracking", goLabel: "Ouvrir le suivi", lead: "La liste «\u00a0À traiter\u00a0» en haut rassemble ce qui vous attend.", points: [
         "Articles à renvoyer (alerte une semaine avant), demandes à envoyer (alerte 30 jours avant), remboursements en retard et écarts à relancer.",
         "Chaque ligne a son action directe. La synthèse montre ce qui reste à recevoir, ce qui a été reçu et ce qui reste à votre charge.",
         "La liste en dessous se filtre (En cours, À relancer, Terminées, Refusées ou annulées, Archives), se cherche (l'historique des actions aussi) et se filtre par catégorie.",
       ] },
-      { id: "live", title: "6. Vue en direct et saisie rapide", go: "live", goLabel: "Ouvrir la vue en direct", lead: "Pour les dépenses courantes : ce que vous dépensez ce mois-ci, au fur et à mesure.", points: [
+      { id: "live", title: "6. Vue en direct et saisie rapide", go: "live", goLabel: "Ouvrir la vue en direct", lead: "Pour les dépenses courantes\u00a0: ce que vous dépensez ce mois-ci, au fur et à mesure.", points: [
         "Choisissez une famille (Courses par défaut). Vous voyez ce qui a été payé ce mois-ci, ce qui reste à votre charge, les mêmes jours du mois dernier avec l'évolution en pourcentage, et le mois dernier en entier.",
-        "Saisie rapide : tapez le montant, touchez une sous-catégorie, appuyez sur Ajouter. Le champ est prêt pour la suivante. La description et « Pour » sont facultatifs.",
+        "Saisie rapide\u00a0: tapez le montant, touchez une sous-catégorie, appuyez sur Ajouter. Le champ est prêt pour la suivante. La description et «\u00a0Pour\u00a0» sont facultatifs.",
         "Le budget mensuel de la famille est affiché avec sa progression, et un graphique compare le cumul avec le mois dernier.",
       ] },
-      { id: "insights", title: "7. Analyses : graphiques et statistiques", go: "insights", goLabel: "Ouvrir les analyses", lead: "Comprendre où va l'argent et comment se comportent les remboursements.", points: [
+      { id: "insights", title: "7. Analyses\u00a0: graphiques et statistiques", go: "insights", goLabel: "Ouvrir les analyses", lead: "Comprendre où va l'argent et comment se comportent les remboursements.", points: [
         "Choisissez une famille et une période (3 à 24 mois). Les tuiles montrent ce qui a été payé, ce qui reste à votre charge, ce qui a été remboursé et votre moyenne mensuelle.",
-        "« Ce qui ressort » lit les chiffres pour vous : famille principale, rythme de ce mois-ci et où il finira, taux de remboursement, payeur le plus lent et le plus rapide, jour de dépense principal.",
-        "L'anneau montre la part de chaque famille ; les barres montrent chaque mois (masquez des familles, survolez ou touchez un mois, la ligne en pointillés est la moyenne sur 3 mois) ; le calendrier montre chaque jour des 26 dernières semaines ; les classements listent enseignes, praticiens, sous-catégories, personnes et voyages.",
+        "«\u00a0Ce qui ressort\u00a0» lit les chiffres pour vous\u00a0: famille principale, rythme de ce mois-ci et où il finira, taux de remboursement, payeur le plus lent et le plus rapide, jour de dépense principal.",
+        "L'anneau montre la part de chaque famille\u00a0; les barres montrent chaque mois (masquez des familles, survolez ou touchez un mois, la ligne en pointillés est la moyenne sur 3 mois)\u00a0; le calendrier montre chaque jour des 26 dernières semaines\u00a0; les classements listent enseignes, praticiens, sous-catégories, personnes et voyages.",
         "La performance des remboursements montre, par payeur, combien est revenu et en combien de jours en général.",
       ] },
       { id: "history", title: "8. Historique, impression et export", go: "history", goLabel: "Ouvrir l'historique", lead: "Revenir sur n'importe quelle période.", points: [
-        "Filtrez par famille, type de soin, praticien, enseigne, sous-catégorie, personne et dates ; les totaux et le graphique mois par mois suivent.",
-        "Imprimez ou enregistrez en PDF ce qui est affiché ; exportez-le en CSV.",
+        "Filtrez par famille, type de soin, praticien, enseigne, sous-catégorie, personne et dates\u00a0; les totaux et le graphique mois par mois suivent.",
+        "Imprimez ou enregistrez en PDF ce qui est affiché\u00a0; exportez-le en CSV.",
         "Le bilan par année donne, pour chaque année, ce qui a été dépensé, avancé, reçu, encore attendu et resté à charge.",
       ] },
       { id: "budgets", title: "9. Budgets et alertes", go: "budgets", goLabel: "Ouvrir les budgets", lead: "Fixez une limite et soyez prévenu avant de la dépasser.", points: [
-        "Un budget mensuel par famille (ou pour tout), ou un budget pour un voyage ou une campagne (le champ « Voyage ou campagne » de la dépense).",
-        "Ce qui compte est le reste à charge. Vous êtes prévenu près de la limite (80 %) et au-delà ; les alertes apparaissent dans le suivi et dans l'onglet Budgets.",
+        "Un budget mensuel par famille (ou pour tout), ou un budget pour un voyage ou une campagne (le champ «\u00a0Campagne ou voyage\u00a0» de la dépense).",
+        "Ce qui compte est le reste à charge. Vous êtes prévenu près de la limite (80 %) et au-delà\u00a0; les alertes apparaissent dans le suivi et dans l'onglet Budgets.",
       ] },
       { id: "recurring", title: "10. Dépenses récurrentes", go: "recurring", goLabel: "Ouvrir les dépenses récurrentes", lead: "Enregistrez automatiquement ce qui revient chaque semaine, mois, trimestre ou année (cotisation de mutuelle, abonnements…).", points: [
         "Donnez une description, un montant, la fréquence et la première date. Les dépenses sont créées à leurs dates, à l'ouverture de l'application, même si vous étiez absent.",
-        "Mettez un modèle en pause, donnez-lui une date de fin ou supprimez-le : les dépenses déjà créées sont conservées. Après une modification, l'application ne crée que des dates à partir de maintenant.",
+        "Mettez un modèle en pause, donnez-lui une date de fin ou supprimez-le\u00a0: les dépenses déjà créées sont conservées. Après une modification, l'application ne crée que des dates à partir de maintenant.",
       ] },
       { id: "reminders", title: "11. Rappels", lead: "Dans le menu Sauvegarde, sous Rappels.", points: [
-        "Notification quotidienne : à l'ouverture de l'application, s'il y a quelque chose à faire, une fois par jour. Elle dit seulement combien d'éléments, jamais lesquels.",
-        "Fichier de calendrier : derniers jours pour retourner, pour envoyer une demande et dates de remboursement, en événements avec une alerte à 9 h la veille, pour l'application de calendrier de votre choix. Par défaut les événements n'ont pas de description, car les calendriers sont en général synchronisés avec un serveur.",
-        "L'application n'a pas de serveur : elle ne peut pas vous notifier quand elle est fermée. C'est le prix de la confidentialité.",
+        "Notification quotidienne\u00a0: à l'ouverture de l'application, s'il y a quelque chose à faire, une fois par jour. Elle dit seulement combien d'éléments, jamais lesquels.",
+        "Fichier de calendrier\u00a0: derniers jours pour retourner, pour envoyer une demande et dates de remboursement, en événements avec une alerte à 9 h la veille, pour l'application de calendrier de votre choix. Par défaut les événements n'ont pas de description, car les calendriers sont en général synchronisés avec un serveur.",
+        "L'application n'a pas de serveur\u00a0: elle ne peut pas vous notifier quand elle est fermée. C'est le prix de la confidentialité.",
       ] },
-      { id: "backup", title: "12. Sauvegarder vos données", lead: "Vos données ne vivent que sur cet appareil : sans sauvegarde, un téléphone perdu ou réinitialisé les emporte.", points: [
-        "Menu Sauvegarde > Exporter une sauvegarde complète, de temps en temps (un bandeau vous le rappelle). Sur un nouvel appareil, Importer une sauvegarde : rien n'est perdu, la version la plus récente de chaque élément l'emporte.",
+      { id: "backup", title: "12. Sauvegarder vos données", lead: "Vos données ne vivent que sur cet appareil\u00a0: sans sauvegarde, un téléphone perdu ou réinitialisé les emporte.", points: [
+        "Menu Sauvegarde > Exporter une sauvegarde complète, de temps en temps (un bandeau vous le rappelle). Sur un nouvel appareil, Importer une sauvegarde\u00a0: rien n'est perdu, la version la plus récente de chaque élément l'emporte.",
         "Sur ordinateur avec Chrome ou Edge, Enregistrer automatiquement dans un fichier (par exemple dans un dossier synchronisé) garde une copie à jour après chaque modification.",
         "L'export CSV (une ligne par remboursement) et la liste classée (une ligne datée par dépense) servent aux tableurs et aux autres outils.",
       ] },
-      { id: "privacy", title: "13. Confidentialité et verrouillage par code", lead: "Pas de compte, pas de serveur, pas de suivi : l'application ne fait aucune requête en dehors d'elle-même et fonctionne hors ligne une fois installée.", points: [
-        "Verrouillage par code (menu Sauvegarde) : un code de 4 à 64 caractères est demandé à l'ouverture, après un délai sans utilisation ou à la demande. Il éloigne les curieux ; il ne chiffre pas vos données, donc les sauvegardes restent lisibles.",
+      { id: "privacy", title: "13. Confidentialité et verrouillage par code", lead: "Pas de compte, pas de serveur, pas de suivi\u00a0: l'application ne fait aucune requête en dehors d'elle-même et fonctionne hors ligne une fois installée.", points: [
+        "Verrouillage par code (menu Sauvegarde)\u00a0: un code de 4 à 64 caractères est demandé à l'ouverture, après un délai sans utilisation ou à la demande. Il éloigne les curieux\u00a0; il ne chiffre pas vos données, donc les sauvegardes restent lisibles.",
         "Effacer toutes mes données supprime tout sur cet appareil, après confirmation. Code oublié fait de même.",
-        "Installez-la : sur Android, menu > Installer l'application ; sur ordinateur, l'icône d'installation de la barre d'adresse.",
+        "Installez-la\u00a0: sur Android, menu > Installer l'application\u00a0; sur ordinateur, l'icône d'installation de la barre d'adresse.",
       ] },
       { id: "demo", title: "14. Mode démonstration", lead: "Une copie séparée remplie de dépenses inventées couvrant chaque statut, alerte et écran.", points: [
-        "Ouvrez-la depuis le menu Sauvegarde (Essayer avec des données d'exemple), ou ajoutez ?demo à l'adresse. Rien de ce que vous y faites n'est enregistré, et vos propres données ne sont jamais touchées.",
-        "Quittez avec le bouton du bandeau : les données de démonstration sont effacées et vous retrouvez les vôtres.",
+        "Ouvrez-la depuis le menu Sauvegarde (Essayer avec des données d'exemple), ou ajoutez\u00a0?demo à l'adresse. Rien de ce que vous y faites n'est enregistré, et vos propres données ne sont jamais touchées.",
+        "Quittez avec le bouton du bandeau\u00a0: les données de démonstration sont effacées et vous retrouvez les vôtres.",
       ] },
       { id: "tips", title: "15. Bon à savoir", lead: "Des petites choses qui font gagner du temps.", points: [
-        "La langue (anglais ou français) se choisit en haut ; l'application suit le thème clair ou sombre de votre appareil.",
-        "Tout fonctionne au clavier : Tab pour avancer, Entrée ou Espace pour appuyer, Échap pour fermer une fenêtre ou un menu.",
-        "Sur téléphone, les onglets passent sur deux lignes quand l'écran est étroit ; les graphiques se touchent pour voir leurs chiffres.",
-        "Les montants acceptent « 12,50 », « 12.50 » et « 1 250 ».",
+        "La langue (anglais ou français) se choisit en haut\u00a0; l'application suit le thème clair ou sombre de votre appareil.",
+        "Tout fonctionne au clavier\u00a0: Tab pour avancer, Entrée ou Espace pour appuyer, Échap pour fermer une fenêtre ou un menu.",
+        "Sur téléphone, les onglets passent sur deux lignes quand l'écran est étroit\u00a0; les graphiques se touchent pour voir leurs chiffres.",
+        "Les montants acceptent «\u00a012,50\u00a0», «\u00a012.50\u00a0» et «\u00a01 250\u00a0».",
       ] },
     ],
   },

@@ -5,9 +5,14 @@ export function isShop(c: Claim): boolean {
   return c.category === SHOP_CATEGORY;
 }
 
-/** Every refund line is settled (paid in some measure, or refused): nothing more can come from this expense. */
+/** Every refund line is settled (paid in full, accepted as out of pocket, or refused): nothing more can come from this expense. */
 export function allLinesSettled(c: Claim): boolean {
-  return c.items.length > 0 && c.items.every((i) => i.received != null || i.refused);
+  return c.items.length > 0 && c.items.every((i) => i.refused || (i.received != null && (i.writeOff || i.received >= i.expected)));
+}
+
+/** The shop refused every line before the item was sent back: nothing to return any more. */
+export function returnMoot(c: Claim): boolean {
+  return isShop(c) && c.items.length > 0 && c.items.every((i) => i.refused);
 }
 
 /**
@@ -61,7 +66,7 @@ export function itemReceived(i: Item): number {
 export function claimStatus(c: Claim, today: Ymd): ClaimStatus {
   if (c.cancelled) return "cancelled";
   // An item refused by the shop before it was sent back is over: nothing to return, nothing to wait for.
-  if (awaitingReturn(c) && !(allLinesSettled(c) && c.items.every((i) => i.refused))) return c.returnBy && c.returnBy < today ? "late" : "to_return";
+  if (awaitingReturn(c) && !returnMoot(c)) return c.returnBy && c.returnBy < today ? "late" : "to_return";
   if (requestPending(c) && c.claimBy && c.claimBy < today) return "late";
   // Nothing expected back: the expense is only tracked (groceries, family, a trip without a grant…).
   if (!c.items.length && !c.needsRequest && !isShop(c)) return "no_refund";

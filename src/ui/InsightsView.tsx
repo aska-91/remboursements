@@ -39,7 +39,7 @@ function Donut({ data }: { data: Insights }) {
             return el;
           })}
           <text x="100" y="94" text-anchor="middle" class="donut-v">{formatMoney(current ? current.paid : total)}</text>
-          <text x="100" y="116" text-anchor="middle" class="donut-k">{current ? `${pct(current.paid, total)}\u00a0%` : D.all}</text>
+          <text x="100" y="116" text-anchor="middle" class="donut-k">{current ? `${pctText(pct(current.paid, total))}` : D.all}</text>
         </svg>
         <ul class="legend-list">
           {data.byGroup.map((g) => (
@@ -47,7 +47,7 @@ function Donut({ data }: { data: Insights }) {
               <button type="button" class="legend-row" aria-pressed={picked === g.group} onClick={() => setPicked(picked === g.group ? null : g.group)}>
                 <span class="swatch" style={{ background: groupVar(g.group) }} aria-hidden="true" />
                 <span class="legend-name">{strings.groups[g.group]}</span>
-                <span class="legend-val">{formatMoney(g.paid)} · {pct(g.paid, total)}&nbsp;%</span>
+                <span class="legend-val">{formatMoney(g.paid)} · {pctText(pct(g.paid, total))}</span>
               </button>
             </li>
           ))}
@@ -142,6 +142,9 @@ function Monthly({ data }: { data: Insights }) {
   );
 }
 
+/** A percentage written the way the language does: "42 %" in French, "42%" in English. */
+const pctText = (n: number) => (getLang() === "fr" ? `${n}\u00a0%` : `${n}%`);
+
 /** One square per day over 26 weeks; mouse, touch and arrow keys show the day's amount. */
 function Heat({ data, claims }: { data: Insights; claims: Claim[] }) {
   const H = strings.insights.heat;
@@ -174,6 +177,16 @@ function Heat({ data, claims }: { data: Insights; claims: Claim[] }) {
   // Squares use the room there is (never smaller than 12, so that a phone scrolls); the latest weeks are in view.
   const CELL = Math.max(12, Math.min(26, avail ? Math.floor((avail - LEFT) / weeks.length) - GAP : 14));
   useEffect(() => { const el = wrap.current; if (el) el.scrollLeft = el.scrollWidth; }, [avail]);
+  // Keep the chosen day in view when the calendar is wider than the screen (arrow keys on a phone).
+  useEffect(() => {
+    const el = wrap.current;
+    if (!el) return;
+    const w = weeks.findIndex((wk) => wk.some((d) => d.date === cursor));
+    if (w < 0) return;
+    const x = LEFT + w * (CELL + GAP);
+    if (x < el.scrollLeft + LEFT) el.scrollLeft = Math.max(0, x - LEFT);
+    else if (x + CELL > el.scrollLeft + el.clientWidth) el.scrollLeft = x + CELL - el.clientWidth + GAP;
+  }, [cursor, CELL]);
   const months: { x: number; label: string }[] = [];
   weeks.forEach((w, i) => {
     const first = w[0]!;
@@ -193,6 +206,7 @@ function Heat({ data, claims }: { data: Insights; claims: Claim[] }) {
           )))}
         </svg>
       </div>
+      <ul class="sr-only">{all.filter((d) => d.paid > 0).map((d) => <li key={d.date}>{formatDate(d.date)}: {formatMoney(d.paid)}</li>)}</ul>
       <p class="ins-readout" aria-live="polite">{day.paid > 0 ? H.readout(formatDate(day.date), formatMoney(day.paid), Math.max(1, count)) : H.none(formatDate(day.date))}</p>
       <div class="legend-inline" aria-hidden="true">
         <span class="legend-chip static">{H.less}</span>
@@ -292,12 +306,12 @@ function highlights(d: Insights): string[] {
   if (d.pace && d.pace.paid > 0) {
     const p = d.pace.change;
     const projected = formatMoney(d.pace.projected);
-    out.push(p == null || Math.abs(p) < 5 ? H.paceSame(projected) : p > 0 ? H.paceUp(p, projected) : H.paceDown(-p, projected));
+    if (p != null) out.push(Math.abs(p) < 5 ? H.paceSame(projected) : p > 0 ? H.paceUp(p, projected) : H.paceDown(-p, projected));
   }
   const expected = d.sources.reduce((s, x) => s + x.expected, 0);
   if (expected > 0) out.push(H.refundRate(pct(d.received, expected)));
   const timed = d.sources.filter((s) => s.medianDays != null && s.paidLines >= 2).sort((a, b) => a.medianDays! - b.medianDays!);
-  if (timed.length >= 2) {
+  if (timed.length >= 2 && timed[0]!.medianDays !== timed[timed.length - 1]!.medianDays) {
     out.push(H.slowest(strings.sources[timed[timed.length - 1]!.source], timed[timed.length - 1]!.medianDays!));
     out.push(H.fastest(strings.sources[timed[0]!.source], timed[0]!.medianDays!));
   }
@@ -317,7 +331,7 @@ export function InsightsView({ claims, today, scope, onScope, months, onMonths }
   const title = useRef<HTMLHeadingElement>(null);
   useEffect(() => { title.current?.focus(); }, []);
   const data = useMemo(() => insights(claims, scope, months, today), [claims, scope, months, today]);
-  const found = useMemo(() => highlights(data), [data]);
+  const found = highlights(data); // not memoised: the sentences follow the language, read at render
   return (
     <main class="main live insights" aria-labelledby="ins-title">
       <div class="row spread">

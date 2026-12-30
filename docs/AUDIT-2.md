@@ -25,4 +25,4 @@ Réalisé par un relecteur indépendant (lecture de `src/`, scripts jetables, 33
 7. Finitions : espaces insécables dans `formatMoney` et le journal, « de la Sécurité sociale », vocabulaire.
 
 ## Vérifié correct / Checked
-Aucun appel réseau tiers, aucun `innerHTML`, calculs en centimes, fuseau Paris 2025-2028, aller-retour JSON identique, formules CSV neutralisées, notification limitée à des nombres, rien lu avant le code, tableau équivalent pour chaque graphique, performance (5 000 dépenses : ~10 ms par calcul).
+Aucun appel réseau tiers, aucun `innerHTML`, calculs en centimes, fuseau Paris 2025-2028, aller-retour JSON identique, formules CSV neutralisées, notification limitée à des nombres, rien lu avant le code, tableau ou liste équivalente pour chaque graphique, performance (5 000 dépenses : ~10 ms par calcul).

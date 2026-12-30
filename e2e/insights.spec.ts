@@ -66,6 +66,16 @@ test.describe("insights", () => {
     await expect(page.locator("#ins-monthly")).toBeVisible();
   });
 
+  test("the sentences under \"What stands out\" follow a change of language", async ({ page }) => {
+    await demoIn(page, "en");
+    await tab(page, "Insights");
+    await expect(page.locator(".found")).toContainText("Most of the money goes to");
+    await page.getByLabel("Language").selectOption("fr");
+    await expect(page.getByRole("heading", { name: "Analyses", level: 2 })).toBeVisible();
+    await expect(page.locator(".found")).not.toContainText("Most of the money");
+    await expect(page.locator(".found")).toContainText("L'essentiel de l'argent");
+  });
+
   for (const lang of ["en", "fr"] as const) {
     test(`${lang}: no accessibility violation (light and dark) and no horizontal overflow`, async ({ page }) => {
       await demoIn(page, lang);

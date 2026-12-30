@@ -127,16 +127,22 @@ export function insights(all: Claim[], scope: InsightScope, months: number, toda
     b.total += c.amount;
     b.byGroup[groupOf(c.category)] += c.amount;
   }
-  bars.forEach((b, i) => {
-    const window = bars.slice(Math.max(0, i - 2), i + 1);
-    b.average = Math.round(window.reduce((s, x) => s + x.total, 0) / window.length);
+  // The first month with an expense in this scope: earlier months are not "zero months", they are before the story began.
+  const firstMonth = inScope.reduce((m, c) => (c.date.slice(0, 7) < m ? c.date.slice(0, 7) : m), today.slice(0, 7));
+  const monthTotal = new Map<string, Cents>();
+  for (const c of inScope) monthTotal.set(c.date.slice(0, 7), (monthTotal.get(c.date.slice(0, 7)) ?? 0) + c.amount);
+  bars.forEach((b) => {
+    // Three months ending here, using the months before the period too, but never those before the first expense.
+    const window = [0, 1, 2].map((k) => addMonths(`${b.month}-01`, -k).slice(0, 7)).filter((m) => m >= firstMonth);
+    b.average = window.length ? Math.round(window.reduce((s, m) => s + (monthTotal.get(m) ?? 0), 0) / window.length) : 0;
   });
+  const activeBars = bars.filter((b) => b.month >= firstMonth);
 
   // Pace of the current month against what the earlier months of the period usually reach by the same day.
   let pace: Insights["pace"] = null;
   const current = bars[bars.length - 1];
-  const before = bars.slice(0, -1);
-  if (current && before.length) {
+  const before = activeBars.slice(0, -1);
+  if (current && before.length && current.month >= firstMonth) {
     const day = Number(today.slice(8, 10));
     const days = Number(endOfMonth(today).slice(8, 10));
     const usualTotal = before.reduce((s, b) => s + b.total, 0) / before.length;
@@ -144,14 +150,15 @@ export function insights(all: Claim[], scope: InsightScope, months: number, toda
     let usualToDate = 0;
     for (const c of claims) {
       const m = c.date.slice(0, 7);
-      if (m !== current.month && Number(c.date.slice(8, 10)) <= day) usualToDate += c.amount;
+      if (m !== current.month && m >= firstMonth && Number(c.date.slice(8, 10)) <= day) usualToDate += c.amount;
     }
     usualToDate = Math.round(usualToDate / before.length);
     pace = {
       paid: current.total,
-      projected: Math.round(current.total * (days / day)),
+      // What is paid so far, plus what the earlier months usually add after this day (never less than what is paid).
+      projected: current.total + Math.max(0, Math.round(usualTotal) - usualToDate),
       usual: Math.round(usualTotal),
-      change: usualToDate > 0 ? Math.round(((current.total - usualToDate) / usualToDate) * 100) : null,
+      change: usualToDate > 0 ? Math.max(-999, Math.min(999, Math.round(((current.total - usualToDate) / usualToDate) * 100))) : null,
       day, days,
     };
   }
@@ -185,12 +192,14 @@ export function insights(all: Claim[], scope: InsightScope, months: number, toda
       for (const i of c.items) {
         if (i.source !== source) continue;
         lines++;
-        expected += i.expected;
+        // A line left without an expected amount but paid counts for what was paid.
+        expected += i.refused ? i.expected : Math.max(i.expected, i.received ?? 0);
         got += i.received ?? 0;
         if (i.refused) refused += i.expected;
         if (i.received != null && i.receivedDate) {
           // The clock starts when the money could start to come: the return, the sending of the claim, or the expense.
-          const start = c.returnedDate || c.sentDate || c.date;
+          // (a payment that came before the claim was sent did not wait for it.)
+          const start = c.returnedDate || (c.sentDate && c.sentDate <= i.receivedDate ? c.sentDate : c.date);
           days.push(Math.max(0, daysBetween(start, i.receivedDate)));
           if (i.due && i.receivedDate > i.due) late++;
         }
@@ -208,7 +217,7 @@ export function insights(all: Claim[], scope: InsightScope, months: number, toda
   return {
     scope, months, from, to: today,
     count: claims.length, paid, received, outOfPocket,
-    averagePerMonth: Math.round(paid / months),
+    averagePerMonth: Math.round(paid / Math.max(1, activeBars.length)),
     averageExpense: claims.length ? Math.round(paid / claims.length) : 0,
     biggest: [...claims].sort((a, b) => b.amount - a.amount || a.date.localeCompare(b.date)).slice(0, 5),
     byGroup: [...groups.values()].sort((a, b) => b.paid - a.paid),

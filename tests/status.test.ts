@@ -118,3 +118,11 @@ describe("settled expenses stop asking for action (audit)", () => {
     expect(claimStatus(shop({ returnBy: "2026-06-20" }), TODAY)).toBe("to_return");
   });
 });
+
+describe("a partly paid claim still has to be sent (audit)", () => {
+  it("keeps the sending alert while money is still missing", () => {
+    const c = claim({ id: "p", needsRequest: true, claimBy: "2026-06-20", items: [item({ expected: 1000, received: 200, receivedDate: "2026-06-01", due: "2026-07-01" })] });
+    expect(buildAlerts([c], TODAY).some((a) => a.kind === "request_soon")).toBe(true);
+    expect(claimStatus({ ...c, claimBy: "2026-06-01" }, TODAY)).toBe("late");
+  });
+});
