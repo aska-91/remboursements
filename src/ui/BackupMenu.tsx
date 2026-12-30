@@ -1,8 +1,10 @@
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { buildCsv } from "../export/csv";
 import { backupExportedAt, isDemoBackup, parseBackup } from "../export/json";
 import { exportFullBackup } from "./exportBackup";
 import type { BackupReminder } from "./useBackupReminder";
+import type { Reminders } from "./useReminders";
+import { buildCalendar, datedReminders } from "../domain/reminders";
 import { formatDate, toYmd } from "../domain/dates";
 import { importBackup } from "../domain/data";
 import type { AppData } from "./useAppData";
@@ -22,12 +24,14 @@ interface Props {
   confirm: (cfg: ConfirmConfig) => void;
   autosave: AutoSave;
   backup: BackupReminder;
+  reminders: Reminders;
   demo: boolean;
   lock: LockState;
   openLock: (mode: "set" | "change" | "remove") => void;
 }
 
-export function BackupMenu({ data, toast, confirm, autosave, backup, demo, lock, openLock }: Props) {
+export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, demo, lock, openLock }: Props) {
+  const [withLabels, setWithLabels] = useState(false);
   const menu = useRef<HTMLDetailsElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const close = () => { if (menu.current) menu.current.open = false; };
@@ -58,9 +62,22 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, demo, lock,
       onOk: () => {
         // Stop the automatic copy first, so that the file keeps the last data instead of being emptied too.
         backup.forget();
+        reminders.forget();
         void (file ? autosave.stop() : Promise.resolve()).then(() => data.erase());
       },
     });
+  };
+
+  const exportCalendar = () => {
+    const items = datedReminders(data.doc.claims, data.today);
+    if (!items.length) { toast(strings.reminders.calendarNone); return; }
+    close();
+    download(strings.reminders.calendarFile(data.today), buildCalendar(items, { withLabels, titles: strings.reminders.titles, name: strings.reminders.calendarName, alarmDaysBefore: 1 }, Date.now()), "text/calendar");
+    toast(strings.reminders.calendarDone(items.length));
+  };
+  const toggleNotify = async (on: boolean) => {
+    const ok = await reminders.setEnabled(on);
+    if (!ok) toast(reminders.permission === "unsupported" ? strings.reminders.unsupported : strings.reminders.denied);
   };
 
   const exportCsv = () => {
@@ -153,6 +170,25 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, demo, lock,
               <button type="button" onClick={() => { close(); void autosave.stop(); }}>{strings.autosave.stop}</button>
             </>
           )}
+        </div>
+        <div class="menu-section" role="group" aria-label={strings.reminders.menu}>
+          <strong>{strings.reminders.menu}</strong>
+          {reminders.permission === "unsupported" ? (
+            <p class="hint">{strings.reminders.unsupported}</p>
+          ) : (
+            <label class="chk">
+              <input type="checkbox" checked={reminders.enabled} onChange={(e) => void toggleNotify((e.target as HTMLInputElement).checked)} />
+              <span>{strings.reminders.notify}</span>
+            </label>
+          )}
+          {reminders.permission === "denied" && <p class="hint">{strings.reminders.denied}</p>}
+          <p class="hint">{strings.reminders.notifyHint}</p>
+          <button type="button" onClick={exportCalendar}>{strings.reminders.calendar}</button>
+          <label class="chk">
+            <input type="checkbox" checked={withLabels} onChange={(e) => setWithLabels((e.target as HTMLInputElement).checked)} />
+            <span>{strings.reminders.withLabels}</span>
+          </label>
+          <p class="hint">{strings.reminders.calendarHint} {strings.reminders.withLabelsHint}</p>
         </div>
         <div class="menu-section" role="group" aria-label={strings.lock.menu}>
           <strong>{strings.lock.menu}</strong>

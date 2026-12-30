@@ -582,6 +582,28 @@ export const en = {
     unavailable: "The demo needs a browser that allows session storage. It cannot start here.",
     titlePrefix: "Demo",
   },
+  reminders: {
+    menu: "Reminders",
+    notifyTitle: "My expenses",
+    notifyBody: (overdue: number, soon: number) => {
+      const parts = [overdue ? `${overdue} overdue` : "", soon ? `${soon} coming up` : ""].filter(Boolean);
+      return `To do: ${parts.join(", ")}. Open the app to see them.`;
+    },
+    notify: "Notify me once a day when I open the app",
+    notifyHint: "The app has no server, so it cannot wake up by itself when it is closed: the notification comes when you open it. It only says how many things are to do. For a reminder when the app is closed, use the calendar file below.",
+    denied: "Notifications are blocked for this site in your browser settings.",
+    unsupported: "This browser does not show notifications.",
+    notifyOn: "Daily notification: on",
+    calendar: "Export dates to a calendar (.ics)",
+    calendarHint: "One all-day event with a morning alert for each date you must act on or watch: last day to return an item, last day to send a claim, refund due. Import it into any calendar app.",
+    withLabels: "Put the expense descriptions in the events",
+    withLabelsHint: "Off by default: most calendars are synchronised to a server, and a description can reveal health or personal information.",
+    calendarFile: (date: string) => `my-expenses-dates-${date}.ics`,
+    calendarName: "My expenses: dates",
+    calendarNone: "No dates to export: nothing is waiting for an action or a refund.",
+    calendarDone: (n: number) => `${plural(n, "date")} exported to a calendar file.`,
+    titles: { return_by: "Last day to return an item", send_by: "Last day to send a claim", refund_due: "Refund expected" },
+  },
   reminder: {
     never: (days: number) => `You have not exported a backup yet, and your data is already ${plural(days, "day")} old. It only lives on this device: a backup protects it.`,
     old: (days: number) => `Your last backup is ${plural(days, "day")} old and you have made changes since. Export a new one to keep them safe.`,
