@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import * as A from "../domain/actions";
 import { openStorage, type OpenedStorage } from "../storage/startup";
+import { NewerDatabaseError } from "../storage/indexedDb";
+import { formInProgress } from "./dirty";
+import { leaveNotice, takeNotice } from "./notice";
 import { isDemo, leaveDemo, startDemo } from "../demo/mode";
 import { makeClaimActions, type DialogSpec } from "./claimActions";
 import { BackupMenu } from "./BackupMenu";
@@ -25,7 +28,7 @@ import { ClaimForm } from "./dialogs/ClaimForm";
 import { ConfirmDialog } from "./dialogs/ConfirmDialog";
 import { ReceiptDialog } from "./dialogs/ReceiptDialog";
 import { Toast, useToast } from "./components/Toast";
-import { useAppData } from "./useAppData";
+import { flushSaves, useAppData } from "./useAppData";
 import { useAutoSave } from "./useAutoSave";
 import { useBackupReminder } from "./useBackupReminder";
 import { useReminders } from "./useReminders";
@@ -42,22 +45,49 @@ import { applyLang, getLang, LANGS, strings, type Lang } from "./strings";
 export function App() {
   const [opened, setOpened] = useState<OpenedStorage | null>(null);
   // Behind a code, nothing is read from the device until it is typed. The demo is never locked.
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<"" | "newer" | "error">("");
+  const [blocked, setBlocked] = useState(false);
+  const [superseded, setSuperseded] = useState<{ letGo: () => void } | null>(null);
   const [unlocked, setUnlocked] = useState(() => isDemo() || !readLock());
   useEffect(() => {
-    if (unlocked) void openStorage({ demo: isDemo() }).then(setOpened, () => setFailed(true));
+    if (!unlocked) return;
+    void openStorage({ demo: isDemo(), onBlocked: () => setBlocked(true), onSuperseded: (letGo) => setSuperseded({ letGo }) })
+      .then(setOpened, (e: unknown) => setFailed(e instanceof NewerDatabaseError ? "newer" : "error"));
   }, [unlocked]);
   if (!unlocked) return <LockScreen onUnlock={() => setUnlocked(true)} />;
   if (failed) {
     return (
       <main class="wrap">
-        <p role="alert">{strings.startFailed}</p>
-        <button type="button" class="btn" onClick={() => location.reload()}>{strings.startRetry}</button>
+        <p role="alert">{failed === "newer" ? strings.startNewer : strings.startFailed}</p>
+        <button type="button" class="btn" onClick={() => location.reload()}>{failed === "newer" ? strings.startReload : strings.startRetry}</button>
       </main>
     );
   }
-  if (!opened) return <main class="wrap"><p>{strings.loading}</p></main>;
-  return <Main opened={opened} />;
+  if (!opened) return <main class="wrap"><p role={blocked ? "alert" : undefined}>{blocked ? strings.startBlocked : strings.loading}</p></main>;
+  return <Main opened={opened} letGo={superseded?.letGo} />;
+}
+
+/**
+ * A newer version of the app, in another window, waits for this one to close the database. What is being typed is not
+ * thrown away: the other window says it is waiting, and this one reloads once the form is saved or closed.
+ */
+function useStepAside(opened: OpenedStorage, letGo: (() => void) | undefined) {
+  useEffect(() => {
+    if (!letGo) return;
+    let leaving = false;
+    const check = async () => {
+      if (leaving || formInProgress()) return;
+      leaving = true;
+      await flushSaves();
+      await opened.mirror?.flush().catch(() => false);
+      letGo();
+      leaveNotice("updated");
+      window.location.reload();
+    };
+    void check();
+    const timer = setInterval(() => void check(), 300);
+    return () => clearInterval(timer);
+  }, [letGo]);
 }
 
 /** False when the expense, line, budget or model a dialog is about no longer exists. */
@@ -74,7 +104,9 @@ function stillThere(d: DialogSpec, doc: Doc): boolean {
   }
 }
 
-function Main({ opened }: { opened: OpenedStorage }) {
+function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) {
+  useStepAside(opened, letGo);
+  const [notice, setNotice] = useState(takeNotice);
   const data = useAppData(opened);
   const [lang, setLangState] = useState<Lang>(getLang());
   const changeLang = (l: Lang) => {
@@ -194,6 +226,13 @@ function Main({ opened }: { opened: OpenedStorage }) {
           <div class="banner demo" role="status">
             <span>{strings.demo.banner}</span>
             <button type="button" class="btn small primary" onClick={() => void leaveDemo()}>{strings.demo.leave}</button>
+          </div>
+        )}
+        {letGo && <p class="banner warn" role="alert">{strings.superseded}</p>}
+        {notice && (
+          <div class="banner warn no-print" role="status">
+            <span>{strings.notice[notice]}</span>
+            <button type="button" class="btn small" onClick={() => setNotice(null)}>{strings.notice.close}</button>
           </div>
         )}
         {!data.persistent && <p class="banner bad" role="alert">{strings.storageNotPersistent}</p>}

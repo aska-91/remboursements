@@ -1,9 +1,7 @@
-import { openDB, type DBSchema, type IDBPDatabase } from "idb";
+import { openDB, unwrap, type DBSchema, type IDBPDatabase } from "idb";
 import type { Budget, Claim, Doc, Recurring } from "../domain/types";
 import { mergeDocs, normalizeBudgets, normalizeRecurring, upgradeClaim } from "../domain/data";
 import type { Storage } from "./Storage";
-
-const DB_VERSION = 1;
 
 interface Schema extends DBSchema {
   /** One record per expense, keyed by id. */
@@ -14,22 +12,59 @@ interface Schema extends DBSchema {
 
 export type Db = IDBPDatabase<Schema>;
 
-export interface OpenOptions {
-  /** Another connection wants to delete or upgrade this database: called with this connection. */
-  /** `upgradingTo` is the new version, or null when the other connection wants to delete the database. */
-  onBlocking?: (db: IDBDatabase, upgradingTo: number | null) => void;
+/** One step of the upgrades: brings the database from one version to the next. */
+export type UpgradeStep = (db: IDBDatabase, tx: IDBTransaction) => void;
+
+/** Creates a store that is missing; one that is already there is left alone, with its data. */
+export function ensureStore(db: IDBDatabase, name: string, options?: IDBObjectStoreParameters): void {
+  if (!db.objectStoreNames.contains(name)) db.createObjectStore(name, options);
 }
 
-export function openDatabase(name = "refund-tracker", opts: OpenOptions = {}): Promise<Db> {
-  return openDB<Schema>(name, DB_VERSION, {
-    blocking(_current, blockedVersion, event) {
-      opts.onBlocking?.(event.target as IDBDatabase, blockedVersion);
-    },
-    upgrade(db) {
-      db.createObjectStore("claims", { keyPath: "id" });
-      db.createObjectStore("meta");
-    },
-  });
+/**
+ * The upgrades, in order: the step at index `n` goes from version `n` to `n + 1`, so the version of the database is the
+ * number of steps. To change the database, ADD a step at the end, never edit one that was published: a device goes through
+ * the steps it has not had yet, whatever version it comes from. A step only adds; it never deletes a store or a record.
+ */
+export const UPGRADE_STEPS: readonly UpgradeStep[] = [
+  (db) => {
+    ensureStore(db, "claims", { keyPath: "id" });
+    ensureStore(db, "meta");
+  },
+];
+
+/** The database was written by a newer version of the app: this one must not touch it. */
+export class NewerDatabaseError extends Error {
+  override name = "NewerDatabaseError";
+}
+
+export interface OpenOptions {
+  /**
+   * Another connection wants to delete or upgrade this database: called with this connection.
+   * `upgradingTo` is the new version, or null when the other connection wants to delete the database.
+   */
+  onBlocking?: (db: IDBDatabase, upgradingTo: number | null) => void;
+  /** The upgrade waits for another window, still open on the older version, to close its connection. */
+  onBlocked?: () => void;
+  /** For the tests: the upgrades of a later version of the app. */
+  steps?: readonly UpgradeStep[];
+}
+
+export async function openDatabase(name = "refund-tracker", opts: OpenOptions = {}): Promise<Db> {
+  const steps = opts.steps ?? UPGRADE_STEPS;
+  try {
+    return await openDB<Schema>(name, steps.length, {
+      blocked: () => opts.onBlocked?.(),
+      blocking(_current, blockedVersion, event) {
+        opts.onBlocking?.(event.target as IDBDatabase, blockedVersion);
+      },
+      upgrade(db, oldVersion, _newVersion, tx) {
+        for (const step of steps.slice(oldVersion)) step(unwrap(db) as IDBDatabase, unwrap(tx) as IDBTransaction);
+      },
+    });
+  } catch (e) {
+    if ((e as { name?: string } | null)?.name === "VersionError") throw new NewerDatabaseError("The database comes from a newer version of the app");
+    throw e;
+  }
 }
 
 async function readAll(db: Db): Promise<Doc> {

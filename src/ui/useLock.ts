@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { readLock, shouldLock, type LockConfig } from "../lock/lock";
 import type { OpenedStorage } from "../storage/startup";
+import { formInProgress } from "./dirty";
 import { flushSaves } from "./useAppData";
 
 export interface LockState {
@@ -59,8 +60,7 @@ export function useLock(opened: OpenedStorage): LockState {
     let hiddenAt: number | null = document.hidden ? Date.now() : null;
     const check = () => {
       // Only a window with something typed gets more time; any other one (the guide, a confirmation…) locks as usual.
-      const unsaved = !!document.querySelector("dialog[open][data-dirty]");
-      if (shouldLock({ now: Date.now(), lastActivity, hiddenAt, autoLockMinutes: config.autoLockMinutes, unsaved })) void lockNow();
+      if (shouldLock({ now: Date.now(), lastActivity, hiddenAt, autoLockMinutes: config.autoLockMinutes, unsaved: formInProgress() })) void lockNow();
     };
     const active = () => { lastActivity = Date.now(); };
     const visibility = () => {
