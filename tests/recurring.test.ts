@@ -5,6 +5,7 @@ import {
   claimIdFor, deleteRecurring, dueOccurrences, generateDue, isGenerated, nextOccurrence, occurrences, recurringIdOf, saveRecurring, setRecurringPaused,
   type RecurringInput,
 } from "../src/domain/recurring";
+import { deleteClaim } from "../src/domain/actions";
 import { setLang } from "../src/domain/locale";
 import type { Doc, Recurring } from "../src/domain/types";
 import { claim, NOW, TODAY } from "./fixtures";
@@ -55,6 +56,15 @@ describe("creating the expenses", () => {
   it("does nothing, and returns the same object, when everything exists", () => {
     const once = generateDue(doc([rec()]), TODAY, NOW);
     expect(generateDue(once, TODAY, NOW + 1)).toBe(once);
+  });
+  it("an expense deleted from the list is not created again by its model", () => {
+    const made = generateDue(doc([rec()]), TODAY, NOW);
+    const id = made.claims[0]!.id;
+    const gone = deleteClaim(made, id, NOW + 1);
+    expect(dueOccurrences(gone, TODAY)).toEqual([]);
+    // Nor by another device that still has it, nor by one that creates it on its own.
+    expect(mergeDocs(gone, made).claims.map((c) => c.id)).not.toContain(id);
+    expect(mergeDocs(generateDue(doc([rec()]), TODAY, NOW + 5), gone).claims.map((c) => c.id)).not.toContain(id);
   });
   it("never recreates an expense that was archived, cancelled, or deleted for good", () => {
     const base = doc([rec({ start: "2026-05-10" })]);

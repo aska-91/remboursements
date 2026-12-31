@@ -33,17 +33,61 @@ test("partial receipt, gap accepted, archive, then delete with confirmation", as
   await card.getByRole("button", { name: "Archive" }).click();
   await page.locator("button.chip", { hasText: "Archive" }).click();
   const archived = page.locator("article", { hasText: "Dr Martin" });
-  await archived.getByRole("button", { name: "Delete permanently" }).click();
+  await archived.getByRole("button", { name: "Delete" }).click();
   await expect(page.getByRole("dialog").getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await archived.getByRole("button", { name: "Delete permanently" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await archived.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete for good" }).click();
   await expect(page.locator(".card")).toHaveCount(0);
   await saved(page);
   await page.reload();
   await page.getByRole("button", { name: /^All/ }).click();
   await expect(page.locator("article", { hasText: "Dr Martin" })).toHaveCount(0);
+});
+
+test("an expense entered by mistake is deleted from the list, and an older backup does not bring it back", async ({ page }, info) => {
+  await start(page, { demo: true });
+  await page.getByRole("button", { name: "+ New expense" }).click();
+  const f = page.getByRole("dialog");
+  await f.getByLabel("Description (who, what)").fill("Entered by mistake");
+  await f.getByLabel("Amount paid (€)").fill("33");
+  await f.getByRole("button", { name: "Save" }).click();
+  const card = page.locator("article", { hasText: "Entered by mistake" });
+  await expect(card).toHaveCount(1);
+  await saved(page);
+  await page.locator("summary", { hasText: "Backup" }).click();
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: "Export a full backup" }).click()]);
+  const backup = info.outputPath("before-delete.json");
+  await dl.saveAs(backup);
+
+  await card.getByRole("button", { name: "Delete" }).click();
+  const dlg = page.getByRole("dialog", { name: "Delete this expense?" });
+  await expect(dlg).toContainText("cannot be undone");
+  await expect(dlg).toContainText("its whole history");
+  await expect(dlg).toContainText("Cancel expense");
+  // Cancel is focused: Enter keeps the expense.
+  await page.keyboard.press("Enter");
+  await expect(dlg).toHaveCount(0);
+  await expect(card).toHaveCount(1);
+  await card.getByRole("button", { name: "Delete" }).click();
+  await dlg.getByRole("button", { name: "Delete for good" }).click();
+  await expect(page.locator(".toast")).toHaveText("Expense deleted");
+  await page.getByRole("button", { name: /^All/ }).click();
+  await expect(card).toHaveCount(0);
+  await saved(page);
+  await page.reload();
+  await page.getByRole("button", { name: /^All/ }).click();
+  await expect(page.locator(".card")).toHaveCount(8);
+  await expect(card).toHaveCount(0);
+
+  await page.locator("summary", { hasText: "Backup" }).click();
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Import a backup" }).click()]);
+  await chooser.setFiles(backup);
+  await page.getByRole("dialog").getByRole("button", { name: "Import" }).click();
+  await expect(page.locator(".toast")).toHaveText("Backup imported: nothing new");
+  await expect(page.locator(".card")).toHaveCount(8);
+  await expect(card).toHaveCount(0);
 });
 
 test("a zero receipt is refused by the form", async ({ page }) => {

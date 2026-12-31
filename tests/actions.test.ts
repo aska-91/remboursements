@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import * as A from "../src/domain/actions";
+import { importBackup, mergeDocs } from "../src/domain/data";
 import { claimStatus, itemState } from "../src/domain/status";
 import type { ClaimInput } from "../src/domain/actions";
 import { claim, item, NOW, shop, TODAY } from "./fixtures";
@@ -167,14 +168,24 @@ describe("archive and delete", () => {
     expect(a.archived).toBe(true);
     expect(A.unarchiveClaim(a, later).archived).toBe(false);
   });
-  it("only archived claims can be deleted; deletion is tracked", () => {
+  it("any expense can be deleted, archived or not; the deletion is tracked", () => {
     const live = claim({ id: "live" });
     const arch = claim({ id: "arch", archived: true });
-    const doc = { version: 3 as const, claims: [live, arch], deleted: {} };
-    expect(() => A.deleteClaim(doc, "live", later)).toThrow();
-    const d = A.deleteClaim(doc, "arch", later);
-    expect(d.claims.map((c) => c.id)).toEqual(["live"]);
-    expect(d.deleted).toEqual({ arch: later });
+    const doc = { version: 3 as const, claims: [live, arch, claim({ id: "kept" })], deleted: {} };
+    const d = A.deleteClaim(A.deleteClaim(doc, "arch", later), "live", later);
+    expect(d.claims.map((c) => c.id)).toEqual(["kept"]);
+    expect(d.deleted).toEqual({ arch: later, live: later });
+    expect(() => A.deleteClaim(d, "live", later)).toThrow();
+  });
+  it("a deleted expense does not come back from an older copy, in either direction", () => {
+    const live = claim({ id: "live", mod: NOW });
+    const before = { version: 3 as const, claims: [live], deleted: {} };
+    const after = A.deleteClaim(before, "live", NOW + 1);
+    for (const m of [mergeDocs(after, before), mergeDocs(before, after)]) {
+      expect(m.claims).toEqual([]);
+      expect(m.deleted.live).toBe(NOW + 1);
+    }
+    expect(importBackup(after, before).doc.claims).toEqual([]);
   });
 });
 

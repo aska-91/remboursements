@@ -203,20 +203,18 @@ export function ClaimCard({ c, today, actions }: { c: Claim; today: Ymd; actions
         {actions.edit && <Btn label={a.edit} onClick={() => actions.edit!(c)} />}
         {actions.duplicate && <Btn label={a.duplicate} onClick={() => actions.duplicate!(c)} />}
         {c.archived ? (
-          <>
-            <Btn label={a.unarchive} onClick={() => actions.unarchive(c)} />
-            <Btn label={a.deleteForever} danger onClick={() => actions.deleteForever(c)} />
-          </>
+          <Btn label={a.unarchive} onClick={() => actions.unarchive(c)} />
         ) : (
           <>
             {isClosed(c, today) && <Btn label={a.archive} onClick={() => actions.archive(c)} />}
             {c.cancelled ? (
               <Btn label={a.reinstate} onClick={() => actions.restore(c)} />
             ) : (
-              <Btn label={a.cancelClaim} danger onClick={() => actions.cancel(c)} />
+              <Btn label={a.cancelClaim} onClick={() => actions.cancel(c)} />
             )}
           </>
         )}
+        <Btn label={a.delete} danger onClick={() => actions.delete(c)} />
       </div>
     </article>
   );

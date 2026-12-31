@@ -5,7 +5,8 @@ import { beneficiaryChoices, practitionerChoices, projectChoices, storeChoices, 
 import { blankItem, copyInput, defaultClaimBy, defaultDue, defaultItems, defaultSource, isLocked, newId, type ClaimInput } from "../../domain/actions";
 import { labelChoices, latestByLabel } from "../../domain/list";
 import { addDays } from "../../domain/dates";
-import { toCents, toEuros } from "../../domain/money";
+import { parseTypedAmount, toEuros } from "../../domain/money";
+import { AmountField, amountError } from "../components/AmountField";
 import { Dialog } from "../components/Dialog";
 import { strings } from "../strings";
 
@@ -25,9 +26,11 @@ interface Row {
 }
 
 const eurosText = (cents: number) => (cents ? String(toEuros(cents)) : "");
+/** The amount typed; 0 while it is not readable (saving is refused in that case). */
+const centsOf = (text: string) => parseTypedAmount(text) ?? 0;
 
 function rowsFor(category: Category, date: Ymd, amount: string): Row[] {
-  return defaultItems(category, date, toCents(amount)).map((i) => ({
+  return defaultItems(category, date, centsOf(amount)).map((i) => ({
     id: i.id, source: i.source, expected: eurosText(i.expected), due: i.due, dueTouched: false, hasReceipt: false, locked: false,
   }));
 }
@@ -167,6 +170,8 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
   };
 
   const [error, setError] = useState("");
+  /** A save was refused because of an amount: every wrong one says so. */
+  const [amountsRefused, setAmountsRefused] = useState(false);
   /**
    * Leaving the description field with the exact description of an earlier expense fills in the
    * rest from it (type, store, amount, refund lines), as long as nothing has been entered yet.
@@ -183,6 +188,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     setSubcategory(c.subcategory);
     setPractitioner(c.practitioner);
     setBeneficiary(c.beneficiary);
+    setProject(c.project);
     setAmount(eurosText(c.amount));
     setRefundMode(c.refundMode);
     setNeedsRequest(c.needsRequest);
@@ -204,12 +210,20 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     // Whitespace-only text passes the browser's "required" check: refuse it here, with a message.
     if (!label.trim()) return setError(strings.form.labelRequired);
     if (shop && !store.trim()) return setError(strings.form.storeRequired);
+    const firstWrong = [amountError(amount, { required: true }), ...rows.map((r) => amountError(r.expected))].findIndex((m) => m);
+    if (firstWrong >= 0) {
+      setAmountsRefused(true);
+      setError("");
+      // The amount paid comes first in the form, then one amount per line.
+      (e.currentTarget as HTMLFormElement).querySelectorAll<HTMLElement>("input.amount")[firstWrong]?.focus();
+      return;
+    }
     const request = showRequest && needsRequest;
     try {
       onSave({
-        date, label, category, store, practitioner, subcategory, beneficiary, project, amount: toCents(amount), ref, notes, returnBy, returnedDate, tracking, refundMode,
+        date, label, category, store, practitioner, subcategory, beneficiary, project, amount: centsOf(amount), ref, notes, returnBy, returnedDate, tracking, refundMode,
         needsRequest: request, claimBy: request ? claimBy : "", sentDate: request ? sentDate : "",
-        items: rows.map((r) => ({ id: r.id, source: r.source, expected: toCents(r.expected), due: r.due })),
+        items: rows.map((r) => ({ id: r.id, source: r.source, expected: centsOf(r.expected), due: r.due })),
       });
     } catch {
       // Nothing was saved: keep the form open so that the entry is not lost.
@@ -284,7 +298,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
             onInput={val(setLabel)} onChange={prefillFromLabel} />
         </label>
         <div class="grid2">
-          <label class="f">{strings.form.amount}<input type="number" step="0.01" min="0" required inputMode="decimal" ref={amountInput} value={amount} onInput={val(changeAmount)} /></label>
+          <AmountField label={strings.form.amount} required inputRef={amountInput} value={amount} onInput={changeAmount} showError={amountsRefused} />
           <label class="f">{strings.form.ref}<input type="text" maxLength={60} value={ref} onInput={val(setRef)} /></label>
         </div>
 
@@ -335,10 +349,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
                   {SOURCES.map((s) => <option key={s} value={s}>{strings.sources[s]}</option>)}
                 </select>
               </label>
-              <label class="f">
-                {strings.form.expected}
-                <input type="number" step="0.01" min="0" inputMode="decimal" value={r.expected} onInput={val((v) => setRow(r.id, { expected: v }))} />
-              </label>
+              <AmountField label={strings.form.expected} value={r.expected} onInput={(v) => setRow(r.id, { expected: v })} showError={amountsRefused} />
               <label class="f">
                 {strings.form.due}
                 <input type="date" value={r.due} onInput={val((v) => setRow(r.id, { due: v, dueTouched: true }))} />

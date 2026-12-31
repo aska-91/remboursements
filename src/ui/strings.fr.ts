@@ -275,7 +275,7 @@ export const fr: Strings = {
     duplicate: "Dupliquer",
     archive: "Archiver",
     unarchive: "Restaurer",
-    deleteForever: "Supprimer définitivement",
+    delete: "Supprimer",
     reinstate: "Rétablir",
     cancelClaim: "Annuler la dépense",
   },
@@ -325,9 +325,10 @@ export const fr: Strings = {
     returnedRefundDue: "Remboursement attendu avant le",
     returnedOk: "Enregistrer le retour",
 
-    deleteTitle: "Supprimer définitivement",
-    deleteMessage: (label) => `Supprimer « ${label} » et tout son historique ? Cette action est irréversible.`,
-    deleteOk: "Supprimer",
+    deleteTitle: "Supprimer cette dépense\u00a0?",
+    deleteMessage: (label) => `«\u00a0${label}\u00a0» et tout son historique seront supprimés définitivement. Cette action est irréversible. Pour ne plus la suivre mais en garder une trace, utilisez plutôt «\u00a0Annuler la dépense\u00a0».`,
+    deleteCancelledMessage: (label) => `«\u00a0${label}\u00a0» et tout son historique seront supprimés définitivement. Cette action est irréversible. Laissez-la telle quelle, ou archivez-la, pour en garder une trace.`,
+    deleteOk: "Supprimer définitivement",
   },
 
   overview: {
@@ -533,6 +534,8 @@ export const fr: Strings = {
     label: "Libellé (qui, quoi)",
     labelPlaceholder: "Ex. Dr Martin, consultation",
     amount: "Montant payé (€)",
+    amountInvalid: "Indiquez un montant, par exemple 12,50 ou 1 500,50.",
+    amountPositive: "Indiquez un montant supérieur à zéro, par exemple 12,50.",
     ref: "Référence (feuille de soins, n° de commande…)",
     returnBlock: "Suivi du retour",
     returnBy: "À retourner avant le",
@@ -673,7 +676,7 @@ export const fr: Strings = {
         "Si moins que prévu arrive, choisissez entre relancer le reste et l'accepter en reste à charge.",
         "Relancer note que vous avez relancé le payeur\u00a0; Refusé note un refus et son motif\u00a0; une note peut être ajoutée à tout moment.",
         "Une ligne est En retard quand sa date est passée sans paiement. La carte de la dépense montre un seul statut\u00a0: en attente, partiel, en retard, écart à relancer, reçu, refusé…",
-        "Rien n'est supprimé\u00a0: les dépenses terminées sont archivées, celles saisies par erreur sont annulées avec une raison, et l'historique des actions reste sur la carte.",
+        "Une dépense saisie par erreur\u00a0: Supprimer, sur sa carte, la retire définitivement avec son historique, après confirmation. Pour garder une trace, utilisez Annuler la dépense et donnez une raison\u00a0; rangez les dépenses terminées avec Archiver.",
       ] },
       { id: "returns", title: "4. Retourner un article", lead: "Un achat à retourner a des étapes\u00a0: à retourner, retourné, remboursé.", points: [
         "Indiquez le dernier jour pour retourner. Vous êtes prévenu une semaine avant.",

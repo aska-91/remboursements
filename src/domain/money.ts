@@ -22,8 +22,10 @@ export function formatMoney(c: Cents): string {
   return formats[getLang()].format(c / 100).replace(/[  ]/g, " ");
 }
 
-/** The largest limit accepted for a budget (10 million euros), in cents. */
-export const MAX_BUDGET: Cents = 1_000_000_000;
+/** The largest amount accepted when typing (10 million euros), in cents. */
+export const MAX_TYPED: Cents = 1_000_000_000;
+/** The largest limit accepted for a budget. */
+export const MAX_BUDGET: Cents = MAX_TYPED;
 
 /**
  * Reads an amount typed by a person: "1500", "1 500,50", "1,500.50", "1.500", "€12,5".
@@ -38,4 +40,11 @@ export function parseAmount(text: string): Cents | null {
   const whole = Number(m[1]!.replace(/[.,]/g, ""));
   const cents = whole * 100 + (m[2] ? Number(m[2].padEnd(2, "0")) : 0);
   return Number.isSafeInteger(cents) ? cents : null;
+}
+
+/** Reads an amount field: nothing typed is 0, and null is something that is not an amount (or an absurdly large one). */
+export function parseTypedAmount(text: string): Cents | null {
+  if (!text.trim()) return 0;
+  const cents = parseAmount(text);
+  return cents != null && cents <= MAX_TYPED ? cents : null;
 }

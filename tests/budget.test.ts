@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { budgetAlerts, budgetStatus, budgetStatuses, costOf, deleteBudget, saveBudget } from "../src/domain/budget";
 import { mergeDocs, normalizeBudgets } from "../src/domain/data";
-import { parseAmount } from "../src/domain/money";
+import { parseAmount, parseTypedAmount } from "../src/domain/money";
 import { matchesSearch } from "../src/domain/list";
 import { backupReminder } from "../src/domain/reminder";
 import type { Budget, Doc } from "../src/domain/types";
@@ -167,6 +167,13 @@ describe("amounts typed by a person", () => {
     ["1500", 150000], ["1 500", 150000], ["1\u00a0500,50", 150050], ["1,500.50", 150050], ["1.500", 150000], ["1,500", 150000],
     ["12,5", 1250], ["12.50", 1250], ["€12", 1200], ["0,5", 50], ["1500,5", 150050], [" 40 ", 4000],
   ])("reads %s", (text, cents) => expect(parseAmount(text)).toBe(cents));
+  it("reads an amount field: nothing is 0, what is not an amount is null", () => {
+    expect(parseTypedAmount("  ")).toBe(0);
+    expect(parseTypedAmount("1 250,50")).toBe(125050);
+    expect(parseTypedAmount("€12.50")).toBe(1250);
+    expect(parseTypedAmount("12,5,0")).toBeNull();
+    expect(parseTypedAmount("99999999999")).toBeNull(); // beyond ten million euros: a slip
+  });
   it.each(["", "abc", "1,5,5", "-5", "1e3", "99999999999999999999"])("refuses %j", (text) => expect(parseAmount(text)).toBeNull());
 });
 

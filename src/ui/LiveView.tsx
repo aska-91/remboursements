@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { formatMoney, parseAmount } from "../domain/money";
+import { formatMoney, parseTypedAmount } from "../domain/money";
 import { liveSummary, type LiveScope, type LiveSummary, type QuickInput } from "../domain/live";
 import { normKey, subcategoryChoices } from "../domain/report";
 import { compactMoney, niceMax } from "./chartScale";
@@ -106,7 +106,7 @@ function QuickEntry({ group, claims, paid, onAdd }: QuickProps) {
   const chips = [...used, ...ready].filter((s) => { const k = normKey(s); if (seen.has(k)) return false; seen.add(k); return true; });
   const submit = (e: Event) => {
     e.preventDefault();
-    const cents = parseAmount(amount);
+    const cents = parseTypedAmount(amount);
     if (cents == null || cents <= 0) {
       setError(V.quickInvalid);
       amountRef.current?.focus();

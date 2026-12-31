@@ -286,10 +286,11 @@ export function unarchiveClaim(c: Claim, now: Timestamp): Claim {
   return logged({ ...c, archived: false }, journal.unarchived(), now);
 }
 
-/** Permanent deletion, only from the archive. The id is remembered so a later merge does not restore it. */
+/**
+ * Permanent deletion of an expense entered by mistake, whatever its state. The id is remembered with the time
+ * of the deletion, so neither an older copy (import, auto-save file, other window) nor its recurring model brings it back.
+ */
 export function deleteClaim(doc: Doc, id: string, now: Timestamp): Doc {
-  const c = doc.claims.find((x) => x.id === id);
-  if (!c) throw new Error(`Unknown claim ${id}`);
-  if (!c.archived) throw new Error("Only archived expenses can be deleted");
+  if (!doc.claims.some((x) => x.id === id)) throw new Error(`Unknown claim ${id}`);
   return { ...doc, claims: doc.claims.filter((x) => x.id !== id), deleted: { ...doc.deleted, [id]: now } };
 }

@@ -280,7 +280,7 @@ export const en = {
     duplicate: "Duplicate",
     archive: "Archive",
     unarchive: "Restore",
-    deleteForever: "Delete permanently",
+    delete: "Delete",
     reinstate: "Reinstate",
     cancelClaim: "Cancel expense",
   },
@@ -331,9 +331,10 @@ export const en = {
     returnedRefundDue: "Refund expected by",
     returnedOk: "Save return",
 
-    deleteTitle: "Delete permanently",
-    deleteMessage: (label: string) => `Delete “${label}” and its whole history? This cannot be undone.`,
-    deleteOk: "Delete",
+    deleteTitle: "Delete this expense?",
+    deleteMessage: (label: string) => `“${label}” and its whole history will be deleted for good. This cannot be undone. To stop following it but keep a trace, use “Cancel expense” instead.`,
+    deleteCancelledMessage: (label: string) => `“${label}” and its whole history will be deleted for good. This cannot be undone. Leave it as it is, or archive it, to keep a trace.`,
+    deleteOk: "Delete for good",
   },
 
   // ---------- overview ----------
@@ -543,6 +544,8 @@ export const en = {
     label: "Description (who, what)",
     labelPlaceholder: "E.g. Dr Martin, consultation",
     amount: "Amount paid (€)",
+    amountInvalid: "Enter an amount, for example 12.50 or 1,500.50.",
+    amountPositive: "Enter an amount above zero, for example 12.50.",
     ref: "Reference (care form, order number…)",
     returnBlock: "Return tracking",
     returnBy: "Return before",
@@ -683,7 +686,7 @@ export const en = {
         "If less than expected arrives, choose between chasing the rest and accepting it as out of pocket.",
         "Chase records that you reminded the payer; Refused records a refusal and its reason; a note can be added at any time.",
         "A line is Late when its date has passed without payment. The expense card shows one status: pending, partial, late, gap to chase, received, refused…",
-        "Nothing is deleted: finished expenses are archived, mistaken ones are cancelled with a reason, and the history of actions stays on the card.",
+        "An expense entered by mistake: Delete on its card removes it for good, with its history, after a confirmation. To keep a trace, use Cancel expense and give a reason; put finished expenses away with Archive.",
       ] },
       { id: "returns", title: "4. Return an item", lead: "A purchase to return has steps: to return, returned, refunded.", points: [
         "Enter the last day to return. You are warned a week before.",

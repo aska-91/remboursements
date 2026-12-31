@@ -32,7 +32,7 @@ export interface ClaimActions {
   restore(c: Claim): void;
   archive(c: Claim): void;
   unarchive(c: Claim): void;
-  deleteForever(c: Claim): void;
+  delete(c: Claim): void;
   edit?(c: Claim): void;
   duplicate?(c: Claim): void;
 }
@@ -133,12 +133,12 @@ export function makeClaimActions(
       toast(strings.toast.archived);
     },
     unarchive: (c) => upd(c.id, (x, now) => A.unarchiveClaim(x, now)),
-    deleteForever: (c) =>
+    delete: (c) =>
       open({
         kind: "confirm",
         cfg: {
           title: d.deleteTitle,
-          message: d.deleteMessage(c.label),
+          message: c.cancelled ? d.deleteCancelledMessage(c.label) : d.deleteMessage(c.label),
           okLabel: d.deleteOk,
           danger: true,
           onOk: () => {

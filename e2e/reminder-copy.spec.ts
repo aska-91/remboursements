@@ -105,7 +105,7 @@ test.describe("duplicate an expense", () => {
     await expect(f.getByLabel("Expense date")).toHaveValue(ymd(0));
     await expect(f.getByLabel("Type of care")).toHaveValue("specialist");
     await expect(f.getByLabel("Amount paid (€)")).toHaveValue("80");
-    expect(await f.locator(".exp-row input[type=number]").evaluateAll((es) => es.map((e) => (e as HTMLInputElement).value))).toEqual(["30", "30"]);
+    expect(await f.locator(".exp-row input.amount").evaluateAll((es) => es.map((e) => (e as HTMLInputElement).value))).toEqual(["30", "30"]);
     expect(await f.locator(".exp-row input[type=date]").evaluateAll((es) => es.map((e) => (e as HTMLInputElement).value))).toEqual([ymd(7), ymd(14)]);
     await f.getByRole("button", { name: "Save" }).click();
     await expect(f).toBeHidden();
@@ -162,7 +162,7 @@ test.describe("modelling a new expense on a previous one", () => {
     await f.getByLabel("Description (who, what)").press("Tab");
     await expect(f.getByLabel("Type of care")).toHaveValue("specialist");
     await expect(f.getByLabel("Amount paid (€)")).toHaveValue("80");
-    await expect(f.locator(".exp-row input[type=number]").first()).toHaveValue("30");
+    await expect(f.locator(".exp-row input.amount").first()).toHaveValue("30");
     await expect(f.getByRole("status")).toContainText("Filled in from your expense “Dr Petit, cardiologist” of 18/03/2026");
     // Everything can still be changed, and the copy is saved as a new expense.
     // (A Save within a fraction of a second of the prefill is held back; a person takes longer.)
@@ -170,6 +170,16 @@ test.describe("modelling a new expense on a previous one", () => {
     await f.getByLabel("Amount paid (€)").fill("85");
     await f.getByRole("button", { name: "Save" }).click();
     await expect(page.locator("article", { hasText: "Paid €85.00" })).toHaveCount(1);
+  });
+
+  test("the campaign or trip comes along, as with Duplicate", async ({ page }) => {
+    const data = freshData();
+    await start(page, { data: { ...data, claims: data.claims.map((c) => (c.label === "Tent" ? { ...c, project: "Summer holiday" } : c)) } });
+    await page.getByRole("button", { name: "+ New expense" }).click();
+    const f = page.getByRole("dialog");
+    await f.getByLabel("Description (who, what)").fill("tent");
+    await f.getByLabel("Description (who, what)").press("Tab");
+    await expect(f.getByLabel("Campaign or trip (optional)")).toHaveValue("Summer holiday");
   });
 
   test("nothing is overwritten once something was entered", async ({ page }) => {
