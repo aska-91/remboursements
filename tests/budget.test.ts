@@ -175,6 +175,10 @@ describe("amounts typed by a person", () => {
     expect(parseTypedAmount("12,5,0")).toBeNull();
     expect(parseTypedAmount("99999999999")).toBeNull(); // beyond ten million euros: a slip
   });
+  it.each(["", "abc", "12 50", "12 5", "1 2500", "12.505,5055", "12,5055", "1,500,50", "1.500.50", "1 500.000,50", "1,500500", "0 500", "12€505", "€12€50", "12,50€50"])("refuses %j rather than guess", (text) => expect(parseAmount(text)).toBeNull());
+  it.each([["12€50", 1250], ["12 € 50", 1250], ["1 500€5", 150050], ["12,50 €", 1250], ["12€", 1200]])("the euro sign as a decimal mark, or at an end: %s", (text, cents) => expect(parseAmount(text)).toBe(cents));
+  // Euros have no thousandths: three digits after a separator are thousands.
+  it.each([["12.505", 1250500], ["12,505", 1250500], ["1.250", 125000], ["1.234.567,89", 123456789], ["12 505", 1250500]])("a group of three is thousands: %s", (text, cents) => expect(parseAmount(text)).toBe(cents));
   it.each(["", "abc", "1,5,5", "-5", "1e3", "99999999999999999999"])("refuses %j", (text) => expect(parseAmount(text)).toBeNull());
 });
 

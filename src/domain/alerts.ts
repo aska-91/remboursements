@@ -1,4 +1,4 @@
-import type { Claim, Source, Ymd } from "./types";
+import type { Claim, Item, Source, Ymd } from "./types";
 import { REQUEST_ALERT_DAYS, RETURN_ALERT_DAYS } from "./types";
 import { daysBetween } from "./dates";
 import { gap, isShop, itemState, requestPending, returnMoot } from "./status";
@@ -40,4 +40,10 @@ export function buildAlerts(claims: Claim[], today: Ymd): Alert[] {
   }
   out.sort((x, y) => x.a.severity - y.a.severity || x.key - y.key);
   return out.map((x) => x.a);
+}
+
+/** Refund lines whose date has passed without any expected amount: not an alert, but not to be forgotten either. */
+export function linesToFill(claims: Claim[], today: Ymd): { claim: Claim; item: Item }[] {
+  return claims.filter((c) => !c.archived && !c.cancelled)
+    .flatMap((claim) => claim.items.filter((i) => itemState(claim, i, today) === "to_fill").map((item) => ({ claim, item })));
 }

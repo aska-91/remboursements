@@ -351,6 +351,7 @@ export const fr: Strings = {
   },
   alerts: {
     title: (n) => `À traiter (${n})`,
+    toFill: (n, first) => (n === 1 ? `1 remboursement sans montant attendu\u00a0: ${first}` : `${n} remboursements sans montant attendu, en commençant par\u00a0: ${first}`),
     returnOverdue: (days, label) => `Délai de retour dépassé de ${jours(days)} : ${label}`,
     returnSoon: (inDays, label) => `À retourner ${inDays} : ${label}`,
     requestOverdue: (days, label) => `Délai pour réclamer dépassé de ${jours(days)} : ${label}`,
@@ -386,7 +387,7 @@ export const fr: Strings = {
     realFileInDemo: "Ce fichier contient de vraies données. La démonstration n'est pas protégée comme vos propres données : seul un fichier exporté depuis la démonstration peut y être importé.",
     invalidFile: "Ce fichier n'est pas une sauvegarde valide",
     confirmTitle: "Importer une sauvegarde",
-    confirmMessage: (n) => `Fusionner ${n === 1 ? "la" : "les"} ${plural(n, "dépense", "dépenses")} de ce fichier avec vos données ? Rien n'est perdu\u00a0: une version plus récente remplace l'ancienne, et une dépense modifiée des deux côtés garde les remboursements et l'historique des deux.`,
+    confirmMessage: (n) => `Fusionner ${n === 1 ? "la" : "les"} ${plural(n, "dépense", "dépenses")} de ce fichier avec vos données ? Ce qui n'a été modifié que d'un côté est gardé. Si la même chose a été modifiée des deux côtés, la modification la plus récente l'emporte, l'historique garde les deux, et la dépense à vérifier vous est indiquée.`,
     confirmOk: "Importer",
     imported: (added, updated, removed) =>
       added + updated + removed === 0
@@ -396,6 +397,7 @@ export const fr: Strings = {
             updated && plural(updated, "mise à jour", "mises à jour"),
             removed && plural(removed, "supprimée", "supprimées"),
           ].filter(Boolean).join(", ")}`,
+    toCheck: (n, labels) => `. ${n === 1 ? "1 dépense modifiée" : `${n} dépenses modifiées`} sur les deux appareils, à vérifier\u00a0: ${labels}`,
   },
   autosave: {
     title: "Enregistrement automatique dans un fichier",
@@ -407,10 +409,11 @@ export const fr: Strings = {
     unsupported: "L'enregistrement automatique dans un fichier nécessite Chrome ou Edge sur ordinateur. Ici, utilisez « Exporter une sauvegarde complète ».",
     help: "Après chaque modification, vos données sont aussi écrites dans un fichier de votre choix (par exemple dans Documents ou un dossier OneDrive / Google Drive). Il résiste à l'effacement des données du navigateur. Enregistrer dans un nouveau fichier remplace un fichier du même nom. Pour garder un fichier qui contient déjà une sauvegarde (après un effacement, par exemple), choisissez « Utiliser un fichier existant… » : son contenu est d'abord fusionné. Un même fichier ne doit servir qu'à un seul ordinateur à la fois.",
     active: (file, at) => `Enregistrement dans « ${file} »${at ? ` · dernier enregistrement ${formatDateTime(at)}` : ""}`,
+    starting: (file) => `Premier enregistrement dans «\u00a0${file}\u00a0» en cours…`,
     stop: "Arrêter l'enregistrement automatique",
     paused: (file) => `L'enregistrement automatique dans « ${file} » est en pause : le navigateur demande à nouveau votre autorisation.`,
     resume: "Reprendre",
-    error: (file) => `Impossible d'écrire dans « ${file} » (déplacé, supprimé ou disque plein ?). Choisissez à nouveau le fichier.`,
+    error: (file) => `Impossible d'écrire dans « ${file} » (déplacé, supprimé, disque plein, ou lecteur qui ne répond pas\u00a0?). Il n'est pas à jour\u00a0: choisissez à nouveau le fichier.`,
     chooseAgain: "Choisir le fichier",
     started: (file) => `Enregistrement automatique dans « ${file} » activé`,
     stopped: "Enregistrement automatique arrêté",
@@ -723,7 +726,7 @@ export const fr: Strings = {
         "L'application n'a pas de serveur\u00a0: elle ne peut pas vous notifier quand elle est fermée. C'est le prix de la confidentialité.",
       ] },
       { id: "backup", title: "12. Sauvegarder vos données", lead: "Vos données ne vivent que sur cet appareil\u00a0: sans sauvegarde, un téléphone perdu ou réinitialisé les emporte.", points: [
-        "Menu Sauvegarde > Exporter une sauvegarde complète, de temps en temps (un bandeau vous le rappelle). Sur un nouvel appareil, Importer une sauvegarde\u00a0: rien n'est perdu. Ce qui a changé le plus récemment l'emporte, et une dépense modifiée sur les deux appareils garde les remboursements et l'historique des deux.",
+        "Menu Sauvegarde > Exporter une sauvegarde complète, de temps en temps (un bandeau vous le rappelle). Sur un nouvel appareil, Importer une sauvegarde\u00a0: ce qui n'a été modifié que sur un appareil est gardé. Si la même chose a été modifiée sur les deux, la modification la plus récente l'emporte, l'historique garde les deux, et la dépense à vérifier vous est indiquée.",
         "Sur ordinateur avec Chrome ou Edge, Enregistrer automatiquement dans un nouveau fichier… (par exemple dans un dossier synchronisé) garde une copie à jour après chaque modification.",
         "Exporter en CSV (une ligne par remboursement) et Exporter la liste classée (une ligne datée par dépense) servent aux tableurs et aux autres outils.",
       ] },
@@ -793,6 +796,7 @@ export const fr: Strings = {
     change: "Changer le code…",
     remove: "Supprimer le code…",
     status: (minutes) => `Protégé par un code${minutes > 0 ? `, et reverrouillé après ${minutes} min sans utilisation` : ""}.`,
+    unsaved: "Un formulaire commencé et non enregistré retarde le verrouillage automatique\u00a0: de deux fois le délai au plus, et jamais de plus de 30 minutes.",
     off: "Pas de code : toute personne qui utilise cet appareil peut ouvrir l'application.",
     honest: "Le code masque l'application sur cet appareil, rien de plus : il ne chiffre pas vos données. Les sauvegardes et la copie automatique dans un fichier restent lisibles par quiconque les ouvre.",
     codeHint: "De 4 à 64 caractères. En cas d'oubli, le seul moyen de rentrer est d'effacer les données de cet appareil.",
@@ -830,6 +834,7 @@ export const fr: Strings = {
     writtenOff: "Écart classé en reste à charge",
     archived: "Dépense archivée",
     deleted: "Dépense supprimée",
+    gone: "Cet élément a été supprimé dans une autre fenêtre\u00a0: le formulaire a été fermé.",
     saved: "Enregistré",
   },
 };

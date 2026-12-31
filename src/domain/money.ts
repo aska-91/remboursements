@@ -31,18 +31,30 @@ export const MAX_TYPED: Cents = 1_000_000_000;
 /** The largest limit accepted for a budget. */
 export const MAX_BUDGET: Cents = MAX_TYPED;
 
+/** Whole euros: digits, or groups of three with one and the same separator ("1 500", "1.500", "1,500,000"). */
+const WHOLE = String.raw`(\d+|[1-9]\d{0,2}(?:([ .,])\d{3})(?:\2\d{3})*)`;
+/** The decimal mark comes last, with one or two digits. */
+const AMOUNT = new RegExp(String.raw`^${WHOLE}(?:([.,])(\d{1,2}))?$`);
+/** The euro sign as the decimal mark: "12€50". */
+const EURO_MARK = new RegExp(String.raw`^${WHOLE}(€)(\d{1,2})$`);
+
 /**
- * Reads an amount typed by a person: "1500", "1 500,50", "1,500.50", "1.500", "€12,5".
- * A separator followed by exactly three digits is a thousands separator; the last one followed by one or two digits is the decimal mark.
- * Returns null when the text is not an amount.
+ * Reads an amount typed by a person: "1500", "1 500,50", "1,500.50", "€12,5", "12€50".
+ * One or two digits after a point or a comma are cents. Three digits after a separator are always thousands, so
+ * "1.250" and "12,505" are 1,250 and 12,505 euros: an amount has no thousandths. A space only separates thousands.
+ * Returns null when the text is not an amount, or could be read in two ways ("12 50", "12,5055", "0,125", "1,500,50").
  */
 export function parseAmount(text: string): Cents | null {
-  const s = text.replace(/[€\s\u00a0\u202f]/g, "").replace(/^([.,])/, "0$1").replace(/(\d)[.,]$/, "$1");
-  const m = s.match(/^(\d{1,3}(?:[.,]\d{3})+|\d+)(?:[.,](\d{1,2}))?$/);
-  if (!m) return null;
-  if (/^0[.,]\d{3}$/.test(s)) return null; // "0,125" is a fraction of a cent, not 125 euros
-  const whole = Number(m[1]!.replace(/[.,]/g, ""));
-  const cents = whole * 100 + (m[2] ? Number(m[2].padEnd(2, "0")) : 0);
+  let s = text.replace(/[\s\u00a0\u202f]+/g, " ").trim().replace(/ ?€ ?/g, "€");
+  let m = EURO_MARK.exec(s);
+  if (!m) {
+    if (s.startsWith("€")) s = s.slice(1);
+    else if (s.endsWith("€")) s = s.slice(0, -1);
+    m = AMOUNT.exec(s.replace(/^([.,])(?=\d{1,2}$)/, "0$1").replace(/(\d)[.,]$/, "$1"));
+  }
+  // The same separator cannot be both ("1,500,50").
+  if (!m || (m[2] && m[2] === m[3])) return null;
+  const cents = Number(m[1]!.replace(/[ .,]/g, "")) * 100 + (m[4] ? Number(m[4].padEnd(2, "0")) : 0);
   return Number.isSafeInteger(cents) ? cents : null;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { claimReceived, claimRemaining, claimStatus, isClosed, itemState, nextDue } from "../src/domain/status";
-import { buildAlerts } from "../src/domain/alerts";
+import { buildAlerts, linesToFill } from "../src/domain/alerts";
 import { matchesFilter } from "../src/domain/list";
 import { datedReminders, digest } from "../src/domain/reminders";
 import { claim, item, shop, TODAY } from "./fixtures";
@@ -83,6 +83,7 @@ describe("claim status", () => {
     expect(claimStatus(c, TODAY)).toBe("to_fill");
     expect(isClosed(c, TODAY)).toBe(false);
     expect(claimRemaining(c, TODAY)).toBe(0);
+    expect(linesToFill([c, { ...c, archived: true }, { ...c, cancelled: true }], TODAY)).toHaveLength(1); // a quiet reminder, not an alert
     // Not a delay: no alert, no notification count, nothing in the calendar, not "to chase".
     expect(buildAlerts([c], TODAY)).toEqual([]);
     expect(digest([c], TODAY)).toEqual(digest([], TODAY));

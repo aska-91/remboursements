@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import type { Claim, Ymd } from "../domain/types";
 import { SOURCES } from "../domain/types";
-import { buildAlerts, type Alert } from "../domain/alerts";
+import { buildAlerts, linesToFill, type Alert } from "../domain/alerts";
 import { remainingBySource, summary, yearlyTotals } from "../domain/totals";
 import { outOfPocketTotals } from "../domain/status";
 import { formatMoney } from "../domain/money";
@@ -67,7 +67,15 @@ function alertView(a: Alert, c: Claim, actions: ClaimActions): { text: string; b
 export function ToDo({ claims, today, actions }: { claims: Claim[]; today: Ymd; actions: ClaimActions }) {
   const [showAll, setShowAll] = useState(false);
   const alerts = buildAlerts(claims, today);
-  if (!alerts.length) return null;
+  const toFill = linesToFill(claims, today);
+  // A quiet reminder, neither counted nor announced as something to do.
+  const fill = toFill.length > 0 && (
+    <p class="hint to-fill">
+      <span>{strings.alerts.toFill(toFill.length, toFill[0]!.claim.label)}</span>{" "}
+      {actions.edit && <button type="button" class="btn small" onClick={() => actions.edit!(toFill[0]!.claim)}>{strings.actions.fillIn}</button>}
+    </p>
+  );
+  if (!alerts.length) return fill ? <section class="panel" aria-label={strings.actions.fillIn}>{fill}</section> : null;
   const byId = new Map(claims.map((c) => [c.id, c]));
   const shown = showAll ? alerts : alerts.slice(0, ALERTS_SHOWN);
   return (
@@ -93,6 +101,7 @@ export function ToDo({ claims, today, actions }: { claims: Claim[]; today: Ymd; 
           {showAll ? strings.alerts.showLess : strings.alerts.showMore(alerts.length - ALERTS_SHOWN)}
         </button>
       )}
+      {fill}
     </section>
   );
 }

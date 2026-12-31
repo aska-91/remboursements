@@ -1,4 +1,5 @@
-import { useMemo } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
+import { focusNeighbour } from "./focusNext";
 import { useSessionState } from "./useSessionState";
 import type { Category, Claim, Ymd } from "../domain/types";
 import { CATEGORIES } from "../domain/types";
@@ -34,8 +35,11 @@ export function ClaimList({ lang, claims, today, actions, onAdd, onDemo }: Props
     [claims, today],
   );
 
+  const section = useRef<HTMLElement>(null);
+  useEffect(() => focusNeighbour(section.current), [claims]);
+
   return (
-    <section class="list-section" aria-label={strings.listLabel}>
+    <section class="list-section" ref={section} aria-label={strings.listLabel}>
       <div class="filters" role="search" aria-label={strings.filtersLabel}>
         <div class="seg">
           {LIST_FILTERS.map((f) => (

@@ -49,6 +49,13 @@ export interface JournalEntry {
   text: string;
 }
 
+/** The parts of an expense that two devices can change separately (their fields are in stamps.ts). */
+export type InfoPart =
+  | "amount" | "date" | "label" | "kind" | "project" | "beneficiary" | "ref" | "notes" | "refundMode"
+  | "returnBy" | "returned" | "request" | "sent" | "cancelled" | "archived";
+/** The same for a refund line: what is expected, what was received, a refusal, a reminder sent. */
+export type LinePart = "plan" | "money" | "refusal" | "chase";
+
 /** One expected refund line (e.g. the Sécurité sociale part of a doctor visit). */
 export interface Item {
   id: string;
@@ -63,8 +70,10 @@ export interface Item {
   refused: boolean;
   refusedReason: string;
   lastChase: Ymd;
-  /** When this line last changed (the time of the journal entry), to merge two devices line by line. Absent in older data. */
+  /** When this line was added or last changed (the time of the journal entry), to merge two devices line by line. Absent in older data. */
   mod?: Timestamp;
+  /** When each part of it last changed (see stamps.ts). Absent in older data. */
+  at?: Partial<Record<LinePart, Timestamp>>;
 }
 
 export interface Claim {
@@ -98,8 +107,8 @@ export interface Claim {
   sentDate: Ymd;
   log: JournalEntry[];
   mod: Timestamp;
-  /** When the expense itself last changed (edited, sent, returned, cancelled, archived), as opposed to a line or a note. Absent in older data. */
-  infoMod?: Timestamp;
+  /** When each part of the expense last changed, and up to when the journal is reflected in it (see stamps.ts). Absent in older data. */
+  at?: Partial<Record<InfoPart, Timestamp>> & { seen: Timestamp };
   items: Item[];
 }
 

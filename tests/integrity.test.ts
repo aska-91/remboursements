@@ -41,7 +41,7 @@ describe("files made by hand or damaged (M1)", () => {
     const c = read({ amount: -500, items: [{ id: "i", expected: -1, received: 1e300 }] });
     expect(c.amount).toBe(0);
     expect(c.items[0]!.expected).toBe(0);
-    expect(c.items[0]!.received).toBeLessThanOrEqual(1_000_000_000_000);
+    expect(c.items[0]!.received).toBe(1_000_000_000); // the most the form accepts: it can still be edited
   });
 });
 
@@ -234,6 +234,66 @@ describe("a drive that does not answer (S2)", () => {
     answer();
     await new Promise((r) => setTimeout(r, 5));
     expect(m.status.state).toBe("off");
+  });
+});
+
+describe("a disk that never answers (review of PR 18)", () => {
+  const mine = docOf(claim({ id: "mine", mod: 5 }));
+  const absorb = async (t: string) => parseBackup(t, TODAY);
+  const silent = () => ({ ...fakeFile(""), name: "silent.json", getFile: () => new Promise(() => {}) }) as unknown as FileHandleLike;
+  const mirror = (h?: FileHandleLike) => new FileMirror(h ? store(h) : { get: async () => undefined, set: async () => {} }, (d) => buildBackup(d, 2), 0, () => 7, absorb, 30);
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("is reported in error, never as a copy, and does not block the file chosen next", async () => {
+    const m = mirror(silent());
+    const seen: string[] = [];
+    m.subscribe((s) => seen.push(s.state));
+    await m.init(mine);
+    expect(m.status).toEqual({ state: "error", fileName: "silent.json" });
+    const good = fakeFile("");
+    await m.enable(good);
+    expect(m.status).toEqual({ state: "starting", fileName: "backup.json" }); // linked, but still empty
+    m.schedule(mine);
+    await m.flush();
+    expect(parseBackup(good.text, TODAY).claims.map((c) => c.id)).toEqual(["mine"]);
+    expect(m.status).toEqual({ state: "active", fileName: "backup.json", lastSaved: 7 });
+    expect(seen.filter((s) => s === "active")).toHaveLength(1);
+  });
+  it("in the middle of a write: another file can be chosen at once, and the old write never touches it nor the status", async () => {
+    const first = fakeFile("");
+    const m = mirror();
+    await m.enable(first);
+    m.schedule(mine);
+    await m.flush();
+    let answer!: () => void;
+    first.createWritable = () => new Promise((r) => { answer = () => r({ write: async (d: string) => { first.text = d; }, close: async () => {} }); });
+    const before = first.text;
+    m.schedule(docOf(claim({ id: "stuck" })));
+    await wait(5);
+    const second = fakeFile("");
+    await m.enable(second);
+    m.schedule(docOf(claim({ id: "second" })));
+    await m.flush();
+    expect(parseBackup(second.text, TODAY).claims.map((c) => c.id)).toEqual(["second"]);
+    answer();
+    await wait(40);
+    expect(first.text).toBe(before);
+    expect(parseBackup(second.text, TODAY).claims.map((c) => c.id)).toEqual(["second"]);
+    expect(m.status.state).toBe("active");
+  });
+  it("only slow: the error goes away by itself once the drive answers", async () => {
+    const file = fakeFile("");
+    let answer!: () => void;
+    const getFile = file.getFile;
+    file.getFile = () => new Promise((r) => { answer = () => { file.getFile = getFile; r({ text: async () => file.text }); }; });
+    const m = mirror(file);
+    await m.init(mine);
+    expect(m.status.state).toBe("error");
+    expect(file.text).toBe("");
+    answer();
+    await wait(20);
+    expect(m.status.state).toBe("active");
+    expect(parseBackup(file.text, TODAY).claims.map((c) => c.id)).toEqual(["mine"]);
   });
 });
 

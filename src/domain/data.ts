@@ -7,9 +7,9 @@ import { CATEGORIES, FREQUENCIES, GROUPS, REFUND_MODES, SHOP_CATEGORY, SOURCES }
 import { isSupportedDate, isValidYmd, today } from "./dates";
 import { toCents } from "./money";
 import { newId } from "./actions";
-import { firstByContent, mergeClaims, sameContent } from "./mergeClaims";
+import { firstByContent, mergeClaims, needsCheck, sameContent } from "./mergeClaims";
 import { normKey } from "./normKey";
-import { MAX_BUDGET } from "./money";
+import { MAX_BUDGET, MAX_TYPED } from "./money";
 
 /** Values used by the single-file prototype (French labels, amounts in euros). */
 const LEGACY_CATEGORIES: Record<string, Category> = {
@@ -36,9 +36,8 @@ const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0)
 /** A timestamp a date can show (year 1 to 9999); anything else (a file made by hand or damaged) becomes 0. */
 const MAX_TIME = 253_402_300_799_999;
 const stamp = (v: unknown): number => { const n = num(v); return n >= 0 && n <= MAX_TIME ? n : 0; };
-/** Amounts in cents: never negative, never beyond ten billion euros. */
-const MAX_CENTS = 1_000_000_000_000;
-const money = (n: number): number => Math.max(0, Math.min(MAX_CENTS, n));
+/** Amounts in cents: never negative, and never beyond what the form accepts, or the expense could no longer be edited. */
+const money = (n: number): number => Math.max(0, Math.min(MAX_TYPED, n));
 function pick<T extends string>(v: unknown, allowed: readonly T[], legacy: Record<string, T>, fallback: T): T {
   const s = str(v);
   if ((allowed as readonly string[]).includes(s)) return s as T;
@@ -51,11 +50,18 @@ function amount(v: unknown, legacy: boolean): number {
   return money(legacy ? toCents(num(v)) : Math.round(num(v)));
 }
 
-const KNOWN_ITEM_FIELDS = new Set(["id", "source", "expected", "due", "received", "receivedDate", "writeOff", "refused", "refusedReason", "lastChase", "mod"]);
+const KNOWN_ITEM_FIELDS = new Set(["id", "source", "expected", "due", "received", "receivedDate", "writeOff", "refused", "refusedReason", "lastChase", "mod", "at"]);
 function unknownItemFields(r: Raw): Raw {
   const extra: Raw = {};
   for (const [k, v] of Object.entries(r)) if (!KNOWN_ITEM_FIELDS.has(k) && !UNSAFE_KEYS.has(k)) extra[k] = v;
   return extra;
+}
+
+/** Times by part (see stamps.ts); a part only a newer version knows is kept. */
+function times(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(obj(raw))) if (!UNSAFE_KEYS.has(k) && stamp(v)) out[k] = stamp(v);
+  return out;
 }
 
 export function normalizeItem(raw: unknown, legacy: boolean): Item {
@@ -74,13 +80,14 @@ export function normalizeItem(raw: unknown, legacy: boolean): Item {
     refusedReason: str(r.refusedReason),
     lastChase: date(r.lastChase),
     ...(!legacy && stamp(r.mod) ? { mod: stamp(r.mod) } : {}),
+    ...(!legacy && r.at ? { at: times(r.at) } : {}),
   };
 }
 
 /** Every field this version of the app knows on an expense (the rest is kept as it is, see `normalizeClaim`). */
 const KNOWN_CLAIM_FIELDS = new Set([
   "id", "date", "label", "category", "store", "practitioner", "subcategory", "beneficiary", "project", "amount", "ref", "notes",
-  "archived", "cancelled", "returnBy", "returnedDate", "tracking", "refundMode", "needsRequest", "claimBy", "sentDate", "log", "mod", "infoMod", "items",
+  "archived", "cancelled", "returnBy", "returnedDate", "tracking", "refundMode", "needsRequest", "claimBy", "sentDate", "log", "mod", "at", "items",
 ]);
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -122,7 +129,7 @@ export function normalizeClaim(raw: unknown, legacy: boolean, fallbackDate: stri
     sentDate: date(r.sentDate),
     log,
     mod: stamp(r.mod),
-    ...(!legacy && stamp(r.infoMod) ? { infoMod: stamp(r.infoMod) } : {}),
+    ...(!legacy && r.at ? { at: { ...times(r.at), seen: stamp(obj(r.at).seen) } } : {}),
     items: (Array.isArray(r.items) ? r.items : []).map((i) => normalizeItem(i, legacy)),
   };
 }
@@ -199,8 +206,8 @@ export function emptyDoc(): Doc {
 const newest = <T extends { mod: number }>(a: T, b: T): T => (a.mod !== b.mod ? (a.mod > b.mod ? a : b) : sameContent(a, b) ? a : firstByContent(a, b));
 
 /**
- * Lossless merge: a later copy of an expense replaces the earlier one, and two copies changed separately are
- * combined (see mergeClaims); a deletion wins over any version older than it. The order of the two does not matter
+ * A later copy of an expense replaces the earlier one, and two copies changed separately are combined part by part
+ * (see mergeClaims, and its limits); a deletion wins over any version older than it. The order of the two does not matter
  * (except the order of the list), and what did not change keeps the very same objects as in `a`.
  */
 export function mergeDocs(a: Doc, b: Doc): Doc {
@@ -251,6 +258,8 @@ export interface ImportResult {
   updated: number;
   /** Existing expenses removed because the file records a later deletion. */
   removed: number;
+  /** Expenses where the same thing was changed on both sides: the latest change was kept, someone should look. */
+  toCheck: Claim[];
 }
 
 /** Merges a backup into the current data and counts what changed. */
@@ -265,5 +274,6 @@ export function importBackup(current: Doc, incoming: Doc): ImportResult {
     else if (prev !== c) updated++;
   }
   const removed = current.claims.filter((c) => !after.has(c.id)).length;
-  return { doc, added, updated, removed };
+  const toCheck = incoming.claims.filter((c) => after.has(c.id) && before.has(c.id) && needsCheck(before.get(c.id)!, c)).map((c) => doc.claims.find((x) => x.id === c.id)!);
+  return { doc, added, updated, removed, toCheck };
 }

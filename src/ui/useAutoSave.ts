@@ -1,5 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
-import { fileSaveSupported, type FileHandleLike, type FileMirror, type MirrorStatus } from "../storage/fileMirror";
+import { fileSaveSupported, withTimeout, type FileHandleLike, type FileMirror, type MirrorStatus } from "../storage/fileMirror";
 import { importBackup } from "../domain/data";
 import type { Doc } from "../domain/types";
 import { isDemoBackup, parseBackup } from "../export/json";
@@ -56,7 +56,7 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
       }
       let text: string;
       try {
-        text = await (await handle.getFile()).text();
+        text = await withTimeout(handle.getFile().then((f) => f.text()), 10_000);
       } catch {
         return void toast(strings.autosave.unreadable);
       }

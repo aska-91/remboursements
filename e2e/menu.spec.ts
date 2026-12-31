@@ -13,10 +13,9 @@ for (const [width, height] of [[390, 664], [320, 256], [1280, 400]] as const) {
     expect(box.y).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(box.y + box.height).toBeLessThanOrEqual(height);
-    // The first and the last button, by scrolling the menu itself (the wheel over it), really on the screen.
+    // The first and the last button, by scrolling the menu itself (its own scroll position: a phone has no wheel), really on the screen.
     await expect(page.getByRole("button", { name: "Export to CSV (spreadsheet)" })).toBeInViewport({ ratio: 1 });
     const last = page.getByRole("button", { name: "Erase all my data…" });
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await pop.evaluate((el) => { el.scrollTop = el.scrollHeight; });
     await expect(last).toBeInViewport({ ratio: 1 });
     // Keyboard: focusing it scrolls it into view, Escape closes and gives the focus back.

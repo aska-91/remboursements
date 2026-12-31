@@ -39,6 +39,10 @@ const CASES: [string, Claim[], number, number][] = [
   ["30 € refunded 50 €, and 100 € dated later this month", [overpaid, later], 10000, 10000],
   ["a refund partly received", [care], 2000, 0],
   ["a cancelled expense", [cancelled], 0, 0],
+  ["an archived expense counts like any other", [claim({ amount: 5000, archived: true, date: "2026-06-02", items: [item({ expected: 4000, received: 4000 })] })], 1000, 0],
+  ["a gap accepted as out-of-pocket", [claim({ amount: 5000, date: "2026-06-02", items: [item({ expected: 4000, received: 3000, writeOff: true })] })], 2000, 0],
+  ["a refused line", [claim({ amount: 5000, date: "2026-06-02", items: [item({ expected: 4000, refused: true }), item({ expected: 700, received: 700 })] })], 4300, 0],
+  ["a line without an expected amount", [claim({ amount: 5000, date: "2026-06-02", items: [item({ expected: 0, due: "2026-06-05" })] })], 5000, 0],
   ["all together", [overpaid, later, care, cancelled], 12000, 10000],
 ];
 
@@ -56,4 +60,18 @@ describe.each(CASES)("out-of-pocket is the same everywhere: %s", (_, claims, tot
 
 it("one expense never costs less than nothing", () => {
   expect(outOfPocket(overpaid, TODAY)).toBe(0);
+});
+
+it("each year keeps its own expenses, whatever the year of the refund", () => {
+  const today = "2027-01-02";
+  const old = claim({ date: "2026-12-31", amount: 3000, items: [item({ expected: 2000, received: 2000, receivedDate: "2027-01-02", due: "2027-01-07" })] });
+  const now = claim({ date: "2027-01-01", amount: 700, items: [] });
+  const next = claim({ date: "2027-01-20", amount: 400, items: [] });
+  const all = [old, now, next];
+  expect(yearlyTotals(all, today).map((y) => [y.year, y.outOfPocket])).toEqual([["2027", 1100], ["2026", 1000]]);
+  expect(summary(all, today)).toMatchObject({ outOfPocket: 2100, upcoming: 400 });
+  expect(buildReport(all, { ...ALL_FILTER, from: "2026-01-01", to: "2026-12-31" }, today).totals.outOfPocket).toBe(1000);
+  expect(monthlySeries(all, today).months.map((m) => [m.month, m.outOfPocket])).toEqual([["2026-12", 1000], ["2027-01", 1100]]);
+  expect(liveSummary(all, [], "all", today)).toMatchObject({ outOfPocket: 700, upcoming: 400 });
+  expect(budgetStatus({ id: "b", kind: "monthly", scope: "all", amount: 50000, mod: 1 }, all, today)).toMatchObject({ spent: 1100, upcoming: 400 });
 });

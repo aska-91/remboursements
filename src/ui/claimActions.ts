@@ -4,11 +4,12 @@ import { itemRemaining } from "../domain/status";
 import type { AppData } from "./useAppData";
 import type { ActionConfig } from "./dialogs/ActionDialog";
 import type { ConfirmConfig } from "./dialogs/ConfirmDialog";
+import { rememberNeighbour } from "./focusNext";
 import { strings } from "./strings";
 
 export type DialogSpec =
-  | { kind: "action"; cfg: ActionConfig }
-  | { kind: "confirm"; cfg: ConfirmConfig }
+  | { kind: "action"; cfg: ActionConfig; claimId: string }
+  | { kind: "confirm"; cfg: ConfirmConfig; claimId?: string }
   | { kind: "receipt"; claimId: string; itemId: string }
   | { kind: "form"; claimId?: string; copyOfId?: string }
   | { kind: "lock"; mode: "set" | "change" | "remove" }
@@ -50,6 +51,7 @@ export function makeClaimActions(
     chase: (c, i) =>
       open({
         kind: "action",
+        claimId: c.id,
         cfg: {
           title: d.chaseTitle(src(i)),
           info: d.chaseInfo(c.label, itemRemaining(c, i, data.today)),
@@ -63,6 +65,7 @@ export function makeClaimActions(
     refuse: (c, i) =>
       open({
         kind: "action",
+        claimId: c.id,
         cfg: {
           title: d.refuseTitle,
           info: `${c.label} · ${src(i)}`,
@@ -81,6 +84,7 @@ export function makeClaimActions(
     markReturned: (c) =>
       open({
         kind: "action",
+        claimId: c.id,
         cfg: {
           title: d.returnedTitle,
           info: c.label,
@@ -95,6 +99,7 @@ export function makeClaimActions(
     markSent: (c) =>
       open({
         kind: "action",
+        claimId: c.id,
         cfg: {
           title: d.sentTitle,
           info: c.label,
@@ -107,6 +112,7 @@ export function makeClaimActions(
     addNote: (c) =>
       open({
         kind: "action",
+        claimId: c.id,
         cfg: {
           title: d.noteTitle,
           info: c.label,
@@ -119,6 +125,7 @@ export function makeClaimActions(
     cancel: (c) =>
       open({
         kind: "action",
+        claimId: c.id,
         cfg: {
           title: d.cancelTitle,
           info: d.cancelInfo(c.label),
@@ -136,12 +143,14 @@ export function makeClaimActions(
     delete: (c) =>
       open({
         kind: "confirm",
+        claimId: c.id,
         cfg: {
           title: d.deleteTitle,
           message: c.cancelled ? d.deleteCancelledMessage(c.label) : d.deleteMessage(c.label),
           okLabel: d.deleteOk,
           danger: true,
           onOk: () => {
+            rememberNeighbour(c.id);
             data.updateDoc((doc, now) => A.deleteClaim(doc, c.id, now));
             toast(strings.toast.deleted);
           },

@@ -13,6 +13,10 @@ test.describe("rules shown on screen", () => {
     await expect(card.locator(".pill").first()).toHaveText("Amount to fill in");
     await expect(card).toContainText("fill in the amount you expect");
     await expect(page.locator("main")).not.toContainText("Late");
+    // A quiet line, not something to do.
+    await expect(page.locator(".to-fill")).toContainText("1 refund has no expected amount yet: Visit");
+    await expect(page.locator(".alert")).toHaveCount(0);
+    await expect(page.locator(".tile", { hasText: "To do" }).locator(".v")).toHaveText("0");
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await card.getByRole("button", { name: /^Fill in the amount/ }).click();
     const f = page.getByRole("dialog");
@@ -28,11 +32,30 @@ test.describe("rules shown on screen", () => {
     await expect(page.locator("button.chip", { hasText: "Archive" }).locator(".c")).toHaveText("1");
   });
 
-  test("an expense dated later is in the totals, said to be upcoming, and left out of the live view and the insights", async ({ page }) => {
+  test("an expense dated later is in the totals, and said to be upcoming", async ({ page }) => {
     await start(page, { data: claims([{ id: "f", date: ymd(40), label: "Trip", cat: "Achat", amount: 100, log: [], mod: 1, items: [] }]) });
     await expect(page.locator(".tile", { hasText: "Out-of-pocket" })).toContainText("of which €100.00 upcoming");
     await tab(page, "Insights");
     await expect(page.locator("main")).not.toContainText("NaN");
+  });
+
+  test("the live view and the insights say what is dated later this month, and do not count it", async ({ page }) => {
+    await page.clock.setFixedTime(new Date("2026-06-15T10:00:00Z")); // a month with days ahead, whatever the real date
+    await start(page, { data: claims([
+      { id: "n", date: "2026-06-14", label: "Shirt", cat: "Achat", amount: 20, log: [], mod: 1, items: [] },
+      { id: "f", date: "2026-06-25", label: "Trip", cat: "Achat", amount: 100, log: [], mod: 1, items: [] },
+    ]) });
+    await tab(page, "Live");
+    await page.getByRole("combobox", { name: "Family" }).selectOption("all");
+    await expect(page.locator(".tile.main .v")).toHaveText("€20.00");
+    const cost = page.locator(".tile", { hasText: "Out-of-pocket" });
+    await expect(cost.locator(".v")).toHaveText("€20.00");
+    await expect(cost).toContainText("Not counted: €100.00 upcoming");
+    await tab(page, "Insights");
+    const insight = page.locator(".tile", { hasText: "Not counted: €100.00 upcoming" });
+    await expect(insight.locator(".v")).toHaveText("€20.00");
+    await tab(page, "Tracking");
+    await expect(page.locator(".tile", { hasText: "Out-of-pocket" }).locator(".v")).toHaveText("€120.00");
   });
 
   test("the ring of the insights holds with expenses of zero euros only", async ({ page }) => {

@@ -41,6 +41,21 @@ for (const [lang, locale] of [["en", "en-US"], ["fr", "fr-FR"]] as const) {
       await expect(page.locator("article", { hasText: "Dr Virgule" })).toContainText(t.paid);
     });
 
+    test("the euro sign as a decimal mark is read, and what could be read in two ways is refused", async ({ page }) => {
+      await start(page);
+      await page.getByRole("button", { name: t.add }).click();
+      const f = page.getByRole("dialog");
+      await f.getByLabel(t.label).fill("Dr Virgule");
+      for (const text of ["12 50", "12,5055"]) {
+        await typeIn(page, f.getByLabel(t.amount), text);
+        await f.getByRole("button", { name: t.save, exact: true }).click();
+        await expect(f.getByRole("alert")).toHaveText(new RegExp(t.invalid));
+      }
+      await typeIn(page, f.getByLabel(t.amount), "12€50");
+      await f.getByRole("button", { name: t.save, exact: true }).click();
+      await expect(page.locator("article", { hasText: "Dr Virgule" })).toContainText(t.paid);
+    });
+
     test("what is not an amount is refused, with the reason next to the field", async ({ page }) => {
       await start(page);
       await page.getByRole("button", { name: t.add }).click();

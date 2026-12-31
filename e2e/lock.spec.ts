@@ -129,6 +129,18 @@ test.describe("code lock", () => {
     await expect(page.getByLabel("Description (who, what)")).toHaveValue("Half typed");
     await page.clock.fastForward(120_000);
     await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+
+    // The same for the other forms, here a note; the menu says so.
+    await unlock();
+    await openMenu(page);
+    await expect(page.getByText("A form you have started without saving delays the automatic lock")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Add note" }).first().click();
+    await page.getByRole("dialog").getByLabel("Note").fill("Half typed");
+    await page.clock.fastForward(90_000);
+    await expect(page.getByRole("dialog").getByLabel("Note")).toHaveValue("Half typed");
+    await page.clock.fastForward(120_000);
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
   });
 
   test("change and remove the code; the old one stops working", async ({ page }) => {

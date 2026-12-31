@@ -170,13 +170,9 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
   };
 
   const [error, setError] = useState("");
-  /**
-   * Something was typed or chosen: the automatic lock then waits longer (see useLock). Written straight on the
-   * form, not kept in state: drawing the form again between the `input` and the `change` of a list or a box
-   * would put back its old value, and the first choice made would be lost.
-   */
+  /** Lines added or removed with a button count as something entered too (typing is noticed by the dialog itself). */
   const form = useRef<HTMLFormElement>(null);
-  const markDirty = () => form.current?.setAttribute("data-dirty", "");
+  const markDirty = () => form.current?.closest("dialog")?.setAttribute("data-dirty", "");
   /** A save was refused because of an amount: every wrong one says so. */
   const [amountsRefused, setAmountsRefused] = useState(false);
   /**
@@ -241,7 +237,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
 
   return (
     <Dialog title={editing ? strings.form.editTitle : copyOf ? strings.form.copyTitle : strings.form.newTitle} size="wide" onClose={onClose}>
-      <form class="stack" onSubmit={submit} onInput={markDirty} ref={form}>
+      <form class="stack" onSubmit={submit} ref={form}>
         {copyOf && <p class="hint" role="status">{strings.form.copiedFrom(copyOf.label, copyOf.date)}</p>}
         <div class="grid2">
           <label class="f">{strings.form.date}<input type="date" required min="1950-01-01" max="2149-12-31" value={date} onInput={val(changeDate)} /></label>

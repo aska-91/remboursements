@@ -26,7 +26,7 @@ test.describe("expenses with and without a refund", () => {
     await expect(page.locator("h1")).toHaveText("Mes dépenses");
   });
 
-  test("groceries start with no refund line, are tracked as 'no refund expected' stay in sight for a week without anything to do", async ({ page }) => {
+  test("groceries start with no refund line, are 'no refund expected', and are shown in the default view (In progress) with nothing to do", async ({ page }) => {
     await start(page);
     const f = await fill(page, { family: "groceries", label: "Supermarket", amount: "86.40", sub: "Food" });
     await expect(f.getByRole("group", { name: /Refund line/ })).toHaveCount(0);
@@ -37,6 +37,9 @@ test.describe("expenses with and without a refund", () => {
     await expect(f.getByText("I have a claim to send myself")).toHaveCount(0);
     await f.getByRole("button", { name: "Save" }).click();
     // In the default view: what was just entered is visible (it moves to Done after a week).
+    const inProgress = page.locator("button.chip", { hasText: /^In progress/ });
+    await expect(inProgress).toHaveAttribute("aria-pressed", "true");
+    await expect(inProgress.locator(".c")).toHaveText("1");
     await expect(page.locator("button.chip", { hasText: /^Done/ }).locator(".c")).toHaveText("0");
     const card = page.locator("article", { hasText: "Supermarket" });
     await expect(card.locator(".pill")).toHaveText("No refund expected");

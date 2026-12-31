@@ -359,6 +359,7 @@ export const en = {
   },
   alerts: {
     title: (n: number) => `To do (${n})`,
+    toFill: (n: number, first: string) => (n === 1 ? `1 refund has no expected amount yet: ${first}` : `${n} refunds have no expected amount yet, starting with: ${first}`),
     returnOverdue: (days: number, label: string) => `Return deadline passed by ${plural(days, "day")}: ${label}`,
     returnSoon: (inDays: string, label: string) => `To return ${inDays}: ${label}`,
     requestOverdue: (days: number, label: string) => `Claim deadline passed by ${plural(days, "day")}: ${label}`,
@@ -395,7 +396,7 @@ export const en = {
     realFileInDemo: "This file holds real data. The demo is not protected like your own data, so only a file exported from the demo can be imported here.",
     invalidFile: "This file is not a valid backup",
     confirmTitle: "Import a backup",
-    confirmMessage: (n: number) => `Merge the ${plural(n, "expense")} from this file with your data? Nothing is lost: a more recent version replaces the older one, and an expense changed on both sides keeps the refunds and the history of both.`,
+    confirmMessage: (n: number) => `Merge the ${plural(n, "expense")} from this file with your data? What was changed on one side only is kept. Where the same thing was changed on both sides, the most recent change wins, the history keeps both, and you are told which expense to check.`,
     confirmOk: "Import",
     imported: (added: number, updated: number, removed: number) =>
       added + updated + removed === 0
@@ -405,6 +406,7 @@ export const en = {
             updated && `${updated} updated`,
             removed && `${removed} removed`,
           ].filter(Boolean).join(", ")}`,
+    toCheck: (n: number, labels: string) => `. ${n === 1 ? "1 expense was" : `${n} expenses were`} edited on both devices, please check: ${labels}`,
   },
   autosave: {
     title: "Automatic save to a file",
@@ -416,10 +418,11 @@ export const en = {
     unsupported: "Automatic saving to a file needs Chrome or Edge on a computer. Here, use “Export a full backup”.",
     help: "After every change, your data is also written to a file of your choice (for example in Documents or a OneDrive / Google Drive folder). It survives clearing the browser's data. Saving to a new file replaces a file of the same name. To keep a file that already holds a backup (after an erase, say), use “Use an existing file…”: its content is merged first. Use one file on one computer at a time.",
     active: (file: string, at?: number) => `Saving to “${file}”${at ? ` · last saved ${formatDateTime(at)}` : ""}`,
+    starting: (file: string) => `First save to “${file}” in progress…`,
     stop: "Stop automatic saving",
     paused: (file: string) => `Automatic saving to “${file}” is paused: the browser needs your permission again.`,
     resume: "Resume",
-    error: (file: string) => `Could not write to “${file}” (moved, deleted or disk full?). Choose the file again.`,
+    error: (file: string) => `Could not write to “${file}” (moved, deleted, disk full, or a drive that does not answer?). It is not up to date: choose the file again.`,
     chooseAgain: "Choose the file",
     started: (file: string) => `Automatic saving to “${file}” started`,
     stopped: "Automatic saving stopped",
@@ -734,7 +737,7 @@ export const en = {
         "The app has no server, so it cannot notify you while it is closed: that is the price of privacy.",
       ] },
       { id: "backup", title: "12. Back up your data", lead: "Your data lives only on this device: a lost or reset phone means lost data without a backup.", points: [
-        "Backup menu > Export a full backup, from time to time (a banner reminds you). On a new device, Import a backup: nothing is lost. What changed most recently wins, and an expense changed on both devices keeps the refunds and the history of both.",
+        "Backup menu > Export a full backup, from time to time (a banner reminds you). On a new device, Import a backup: what was changed on one device only is kept. Where the same thing was changed on both, the most recent change wins, the history keeps both, and you are told which expense to check.",
         "On a computer with Chrome or Edge, Save automatically to a new file… (for example in a cloud folder) keeps a copy up to date after every change.",
         "Export to CSV (one line per refund) and Export the classified list (one dated line per expense) are for spreadsheets and other tools.",
       ] },
@@ -804,6 +807,7 @@ export const en = {
     change: "Change the code…",
     remove: "Remove the code…",
     status: (minutes: number) => `Locked by a code${minutes > 0 ? `, and again after ${minutes} min without use` : ""}.`,
+    unsaved: "A form you have started without saving delays the automatic lock: by twice the time at most, and never by more than 30 minutes.",
     off: "No code: anyone using this device can open the app.",
     honest: "The code hides the app on this device, nothing more: it does not encrypt your data. Backups and the automatic file copy stay readable by anyone who opens them.",
     codeHint: "4 to 64 characters. If you forget it, the only way back in is to erase the data on this device.",
@@ -841,6 +845,7 @@ export const en = {
     writtenOff: "Gap accepted as out-of-pocket",
     archived: "Expense archived",
     deleted: "Expense deleted",
+    gone: "This was deleted in another window: the form was closed.",
     saved: "Saved",
   },
 };

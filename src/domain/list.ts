@@ -13,6 +13,7 @@ export const STATUS_PRIORITY: Record<ClaimStatus, number> = {
 /** Recent everyday expenses come after what needs an action, before what only needs waiting. */
 const RECENT_PRIORITY = 4.5;
 
+const DAY_MS = 86_400_000;
 /** An everyday expense stays in the default view this many days. */
 export const RECENT_DAYS = 7;
 
@@ -25,7 +26,9 @@ export function isRecentEveryday(c: Claim, today: Ymd): boolean {
   const since = addDays(today, -RECENT_DAYS);
   if (c.date > since) return true;
   const created = c.id.startsWith("rec:") ? 0 : (c.log[0]?.t ?? 0);
-  return created > 0 && toYmd(created) > since;
+  // The exact day (in Paris) is only worked out near the limit: it is slow, and lists hold thousands of expenses.
+  if (created < Date.parse(since) - DAY_MS) return false;
+  return created > Date.parse(since) + 3 * DAY_MS || toYmd(created) > since;
 }
 
 export function matchesFilter(c: Claim, f: ListFilter, today: Ymd): boolean {
@@ -60,16 +63,23 @@ export interface ListQuery {
   categoryLabel?: (c: Category) => string;
 }
 
-/** Urgent first, then the latest everyday expenses; open claims by next due date, closed ones by most recent date. */
-export function compareClaims(a: Claim, b: Claim, today: Ymd): number {
-  const priority = (c: Claim) => (!c.archived && isRecentEveryday(c, today) ? RECENT_PRIORITY : STATUS_PRIORITY[claimStatus(c, today)]);
-  const pa = priority(a);
-  const pb = priority(b);
-  if (pa !== pb) return pa - pb;
-  if (pa === RECENT_PRIORITY) return b.date.localeCompare(a.date) || b.mod - a.mod;
-  if (pa >= STATUS_PRIORITY.received) return b.date.localeCompare(a.date);
-  return nextDue(a, today).localeCompare(nextDue(b, today));
+/** What the order depends on, worked out once per expense. */
+interface SortKey { priority: number; due: Ymd; date: Ymd; mod: number }
+function sortKey(c: Claim, today: Ymd): SortKey {
+  const priority = !c.archived && isRecentEveryday(c, today) ? RECENT_PRIORITY : STATUS_PRIORITY[claimStatus(c, today)];
+  return { priority, due: priority < STATUS_PRIORITY.received ? nextDue(c, today) : "", date: c.date, mod: c.mod };
 }
+/** Dates are "YYYY-MM-DD": plain comparison is enough. */
+const byDate = (a: Ymd, b: Ymd) => (a < b ? -1 : a > b ? 1 : 0);
+function compareKeys(a: SortKey, b: SortKey): number {
+  if (a.priority !== b.priority) return a.priority - b.priority;
+  if (a.priority === RECENT_PRIORITY) return byDate(b.date, a.date) || b.mod - a.mod;
+  if (a.priority >= STATUS_PRIORITY.received) return byDate(b.date, a.date);
+  return byDate(a.due, b.due);
+}
+
+/** Urgent first, then the latest everyday expenses; open claims by next due date, closed ones by most recent date. */
+export const compareClaims = (a: Claim, b: Claim, today: Ymd): number => compareKeys(sortKey(a, today), sortKey(b, today));
 
 export function listClaims(claims: Claim[], q: ListQuery, today: Ymd): Claim[] {
   return claims
@@ -77,7 +87,9 @@ export function listClaims(claims: Claim[], q: ListQuery, today: Ymd): Claim[] {
       matchesFilter(c, q.filter, today) &&
       (q.category === "all" || c.category === q.category) &&
       matchesSearch(c, q.search, q.categoryLabel?.(c.category)))
-    .sort((a, b) => compareClaims(a, b, today));
+    .map((c) => ({ c, key: sortKey(c, today) }))
+    .sort((a, b) => compareKeys(a.key, b.key))
+    .map((x) => x.c);
 }
 
 /** Descriptions used before, most recent first, without duplicates (for suggestions). */
