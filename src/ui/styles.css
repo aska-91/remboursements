@@ -137,6 +137,7 @@ label.chk input { margin-top: 3px; width: 18px; height: 18px; }
 .hint.warn { color: var(--gap); font-weight: 600; }
 
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: 90vw; }
+.toast:empty { padding: 0; background: none; } /* not hidden: it must stay known to screen readers */
 @media (prefers-reduced-motion: no-preference) { .card { transition: border-color 0.2s; } }
 
 /* ---------- expense form ---------- */

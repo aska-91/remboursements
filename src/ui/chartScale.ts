@@ -11,5 +11,4 @@ export function niceMax(cents: number, fallback = 100): number {
 /** "€1.5K" / "1,5 k€": short amounts for chart axes, so that they always fit in the margin. */
 export const compactMoney = (cents: number) =>
   new Intl.NumberFormat(getLang() === "fr" ? "fr-FR" : "en-IE", { style: "currency", currency: "EUR", notation: "compact", maximumFractionDigits: 1 })
-    .format(cents / 100)
-    .replace(/[\u00a0\u202f]/g, " ");
+    .format(cents / 100);

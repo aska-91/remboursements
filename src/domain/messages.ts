@@ -4,7 +4,7 @@
  */
 import type { Source } from "./types";
 import { formatDate } from "./dates";
-import { formatMoney as m } from "./money";
+import { plainMoney as m } from "./money";
 import { getLang, type Lang } from "./locale";
 
 const SOURCES_BY_LANG: Record<Lang, Record<Source, string>> = {

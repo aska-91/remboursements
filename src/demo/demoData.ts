@@ -10,7 +10,7 @@ import { generateDue } from "../domain/recurring";
 import type { ClaimInput } from "../domain/actions";
 import * as A from "../domain/actions";
 import { addDays, addMonths } from "../domain/dates";
-import { formatMoney, toCents } from "../domain/money";
+import { plainMoney, toCents } from "../domain/money";
 import { getLang } from "../domain/locale";
 
 type Line = [Source, number, Ymd];
@@ -108,7 +108,7 @@ export function buildDemoDoc(today: Ymd): Doc {
       date: d(-45), label: L("Glasses", "Lunettes"), category: "dental_optical", amount: 349, ref: "OPT-2291",
       lines: [[SS, 12.5, d(-38)], [MU, 150, d(-31)]],
     }), 0, 12.5, d(-37)), 1, 60, d(-24));
-    c = A.recordChase(c, c.items[1]!.id, d(-10), L(`Asked for the missing ${formatMoney(9000)}`, `Demande du solde de ${formatMoney(9000)}`), "", at(d(-10), 15));
+    c = A.recordChase(c, c.items[1]!.id, d(-10), L(`Asked for the missing ${plainMoney(9000)}`, `Demande du solde de ${plainMoney(9000)}`), "", at(d(-10), 15));
     claims.push(c);
   }
 
@@ -258,8 +258,8 @@ export function buildDemoDoc(today: Ymd): Doc {
 
   // ---------------- Cancelled ----------------
   {
-    const c = create({ date: d(-14), label: L("Duplicate entry", "Saisie en double"), category: "gp", amount: 9, practitioner: "Dr Martin", lines: [[SS, 6, d(-7)]] });
-    claims.push(A.cancelClaim(c, L("Entered twice", "Saisie deux fois"), at(d(-13))));
+    const c = create({ date: d(-14), label: L("Check-up, cancelled appointment", "Bilan, rendez-vous annulé"), category: "gp", amount: 9, practitioner: "Dr Martin", lines: [[SS, 6, d(-7)]] });
+    claims.push(A.cancelClaim(c, L("Deposit paid back by the practice", "Acompte rendu par le cabinet"), at(d(-13))));
   }
 
   // ---------------- Cases the main list does not reach ----------------

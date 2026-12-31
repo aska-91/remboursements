@@ -13,9 +13,10 @@ export function useToast(): [string | null, (msg: string) => void] {
   return [msg, (m: string) => { setMsg(m); setTick((n) => n + 1); }];
 }
 
+/** Always in the page, empty when there is nothing to say: a live region that appears together with its text is often not read. */
 export function Toast({ msg }: { msg: string | null }) {
   return (
-    <div class="toast" role="status" aria-live="polite" hidden={!msg}>
+    <div class="toast" role="status" aria-live="polite">
       {msg}
     </div>
   );

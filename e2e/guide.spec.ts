@@ -25,7 +25,7 @@ test.describe("guide", () => {
   test("starts the demo and leaves it", async ({ page }) => {
     await start(page);
     await openGuide(page);
-    await page.getByRole("button", { name: "Try it with sample data" }).click();
+    await page.getByRole("button", { name: "Try with sample data" }).click();
     await page.locator(".card").first().waitFor();
     await openGuide(page);
     await expect(page.getByText("You are in the demo: everything you see is invented")).toBeVisible();

@@ -16,10 +16,14 @@ export function toEuros(c: Cents): number {
   return c / 100;
 }
 
-/** 1250 → "€12.50" in English, "12,50 €" in French. */
+/** 1250 → "€12.50" in English, "12,50 €" in French, with the no-break spaces that keep an amount on one line. */
 export function formatMoney(c: Cents): string {
-  // Normalise the narrow/no-break spaces Intl uses in French, so text stays searchable.
-  return formats[getLang()].format(c / 100).replace(/[  ]/g, " ");
+  return formats[getLang()].format(c / 100);
+}
+
+/** Same with ordinary spaces, for text that is stored (journal) and later searched or exported. */
+export function plainMoney(c: Cents): string {
+  return formatMoney(c).replace(/[\u00a0\u202f]/g, " ");
 }
 
 /** The largest amount accepted when typing (10 million euros), in cents. */

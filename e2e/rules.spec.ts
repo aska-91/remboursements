@@ -42,3 +42,15 @@ test.describe("rules shown on screen", () => {
     expect(await page.locator("main").innerHTML()).not.toContain("NaN");
   });
 });
+
+test("the message area is in the page before any message, so that a screen reader hears the first one", async ({ page }) => {
+  await start(page);
+  await expect(page.locator(".toast[role=status]")).toHaveCount(1);
+  await expect(page.locator(".toast")).toHaveText("");
+  expect(await page.locator(".toast").evaluate((e) => [getComputedStyle(e).display, getComputedStyle(e).visibility])).toEqual(["block", "visible"]);
+  await page.locator(".toast").evaluate((e) => { (window as unknown as { area: Element }).area = e; });
+  await page.locator("summary", { hasText: "Backup" }).click();
+  await page.getByRole("button", { name: /^Erase all my data/ }).click();
+  await expect(page.locator(".toast")).toHaveText("There is nothing to erase.");
+  expect(await page.evaluate(() => (window as unknown as { area: Element }).area === document.querySelector(".toast"))).toBe(true);
+});
