@@ -32,7 +32,7 @@ function BudgetCard({ s, onEdit, onDelete }: CardProps) {
       <span class="bar" aria-hidden="true"><i style={{ width: `${width}%` }} /></span>
       <p class="budget-fig">
         <strong>{B.usage(s.spent, s.limit)}</strong> · {B.percent(s.spent > s.limit ? Math.ceil((s.spent * 100) / s.limit) : Math.floor((s.spent * 100) / s.limit))}
-        <span class="budget-sub">{s.spent > s.limit ? B.over(s.spent - s.limit) : B.left(s.limit - s.spent)} · {B.count(s.count)}</span>
+        <span class="budget-sub">{s.spent > s.limit ? B.over(s.spent - s.limit) : B.left(s.limit - s.spent)} · {B.count(s.count)}{s.upcoming > 0 ? ` · ${strings.upcomingPart(s.upcoming)}` : ""}</span>
       </p>
       <div class="row">
         <button type="button" class="btn small" aria-label={B.editAria(name)} onClick={() => onEdit(s.budget)}>{B.edit}</button>

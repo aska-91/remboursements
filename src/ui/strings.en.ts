@@ -58,8 +58,12 @@ export const en = {
     refused: "Refused",
     cancelled: "Cancelled",
     no_refund: "No refund expected",
+    to_fill: "Amount to fill in",
   } satisfies Record<ClaimStatus, string>,
   archivedPill: "Archived",
+  /** Out-of-pocket: what is dated after today, in a total that counts it, or next to one that does not. */
+  upcomingPart: (amount: number) => `of which ${m(amount)} upcoming`,
+  upcomingNotCounted: (amount: number) => `Not counted: ${m(amount)} upcoming`,
 
   /** "in 3 days" / "today" / "overdue by 2 days" */
   inDays: (d: number) => (d < 0 ? `overdue by ${days(-d)}` : d === 0 ? "today" : `in ${days(d)}`),
@@ -245,6 +249,7 @@ export const en = {
     due: (due: string, d: number) => `Due ${formatDate(due)} (in ${days(d)})`,
     noDue: "No expected date",
     noAmount: "Amount not set",
+    toFill: (due: string) => `Expected on ${formatDate(due)}: fill in the amount you expect`,
     chased: (date: string) => ` · chased on ${formatDate(date)}`,
   },
   shop: {
@@ -267,6 +272,7 @@ export const en = {
   },
   actions: {
     markReceived: "Mark received",
+    fillIn: "Fill in the amount",
     topUp: "Top-up received",
     chase: "Chase",
     refused: "Refused",
@@ -499,7 +505,7 @@ export const en = {
     no: "no",
     cancelled: "Cancelled",
     itemStatus: {
-      received: "Received", gap: "Gap", written_off: "Out-of-pocket", refused: "Refused", pending: "Pending", late: "Late",
+      received: "Received", gap: "Gap", written_off: "Out-of-pocket", refused: "Refused", pending: "Pending", late: "Late", to_fill: "Amount to fill in",
     } satisfies Record<ItemState, string>,
   },
 

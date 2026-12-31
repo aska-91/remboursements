@@ -48,11 +48,13 @@ describe("refund lines are optional", () => {
   it("a trip grant is expected 30 days after the expense", () => {
     expect(A.defaultDue("grant", "2026-06-01", "travel")).toBe("2026-07-01");
   });
-  it("a groceries expense without lines is 'no refund expected', done, and out of the 'in progress' view", () => {
+  it("a groceries expense without lines is 'no refund expected', visible with what is in progress for a week, then done", () => {
     const c = A.createClaim(input(), NOW);
     expect(claimStatus(c, TODAY)).toBe("no_refund");
-    const q = (filter: "in_progress" | "done") => listClaims([c], { filter, search: "", category: "all" }, TODAY).length;
-    expect([q("in_progress"), q("done")]).toEqual([0, 1]);
+    const q = (filter: "in_progress" | "done", today: string) => listClaims([c], { filter, search: "", category: "all" }, today).length;
+    expect([q("in_progress", TODAY), q("done", TODAY)]).toEqual([1, 0]);
+    expect([q("in_progress", "2026-06-21"), q("done", "2026-06-21")]).toEqual([1, 0]);
+    expect([q("in_progress", "2026-06-22"), q("done", "2026-06-22")]).toEqual([0, 1]);
   });
   it("a refund line added later turns it back into a normal expense to follow", () => {
     const c = A.createClaim(input({ category: "travel", subcategory: "Hotel", items: [{ id: "g1", source: "grant", expected: 15000, due: "2026-07-01" }] }), NOW);

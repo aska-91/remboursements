@@ -6,7 +6,7 @@ import {
   ALL_FILTER, PERIOD_PRESETS, buildReport, monthlySeries, normKey, periodRange, beneficiaryChoices, practitionerChoices, statusOf, storeChoices, subcategoryChoices,
   type Breakdown as BreakdownDef, type BreakdownRow, type PeriodPreset, type Report, type ReportFilter, type Totals,
 } from "../domain/report";
-import { claimReceived, claimRemaining } from "../domain/status";
+import { claimReceived, claimRemaining, outOfPocket } from "../domain/status";
 import { formatDate } from "../domain/dates";
 import { formatMoney } from "../domain/money";
 import { buildReportCsv } from "../export/reportCsv";
@@ -126,9 +126,10 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
     toast(strings.backup.exported);
   };
   const print = () => {
-    // Chrome proposes the page title as the PDF file name.
+    // Chrome proposes the page title as the PDF file name, and keeps it in the print queue and the browser's history:
+    // no name of a practitioner, a store or a person in it (the page itself says what it is about).
     const previous = document.title;
-    document.title = H.printTitle(subtitle, preset === "all" ? "" : periodText);
+    document.title = `${strings.appName} · ${H.title} · ${today}`;
     const restore = () => { document.title = previous; window.removeEventListener("afterprint", restore); };
     window.addEventListener("afterprint", restore);
     window.print();
@@ -239,7 +240,7 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
             <Tile k={H.advanced} v={formatMoney(t.advanced)} n={H.advancedSub(t.count)} />
             <Tile k={H.refunded} v={formatMoney(t.received)} n={H.refundedSub} />
             <Tile k={H.pending} v={formatMoney(t.remaining)} n={H.pendingSub} />
-            <Tile tone="main" k={H.realCost} v={formatMoney(t.outOfPocket)} n={H.realCostSub} />
+            <Tile tone="main" k={H.realCost} v={formatMoney(t.outOfPocket)} n={t.upcoming ? strings.upcomingPart(t.upcoming) : H.realCostSub} />
           </div>
 
           {series.months.length >= 2 && <MonthlyChart series={series} />}
@@ -326,7 +327,7 @@ function TimelineItem({ c, today }: { c: Claim; today: Ymd }) {
           <div><dt>{H.paid}</dt><dd>{formatMoney(c.amount)}</dd></div>
           <div><dt>{H.refundedShort}</dt><dd>{formatMoney(received)}</dd></div>
           <div><dt>{H.toReceive}</dt><dd>{formatMoney(remaining)}</dd></div>
-          <div class="cost"><dt>{H.cost}</dt><dd>{formatMoney(c.amount - received - remaining)}</dd></div>
+          <div class="cost"><dt>{H.cost}</dt><dd>{formatMoney(outOfPocket(c, today))}</dd></div>
         </dl>
       </div>
     </li>

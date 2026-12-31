@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { budgetAlerts, budgetStatus, budgetStatuses, costOf, deleteBudget, saveBudget } from "../src/domain/budget";
+import { budgetAlerts, budgetStatus, budgetStatuses, deleteBudget, saveBudget } from "../src/domain/budget";
 import { mergeDocs, normalizeBudgets } from "../src/domain/data";
 import { parseAmount, parseTypedAmount } from "../src/domain/money";
 import { matchesSearch } from "../src/domain/list";
 import { backupReminder } from "../src/domain/reminder";
 import type { Budget, Doc } from "../src/domain/types";
+import { outOfPocket } from "../src/domain/status";
 import { claim, item, NOW, TODAY } from "./fixtures";
 
 // TODAY is in 2026-06 (see fixtures).
@@ -16,11 +17,11 @@ const doc = (budgets: Budget[] = []): Doc => ({ version: 3, claims: [], budgets,
 
 describe("what an expense costs", () => {
   it("is what stays at your expense once refunds are received or expected", () => {
-    expect(costOf(claim({ category: "groceries", amount: 5000, items: [] }), TODAY)).toBe(5000);
-    expect(costOf(claim({ category: "gp", amount: 3000, items: [item({ expected: 2000, received: 2000, receivedDate: TODAY }), item({ expected: 900 })] }), TODAY)).toBe(100);
+    expect(outOfPocket(claim({ category: "groceries", amount: 5000, items: [] }), TODAY)).toBe(5000);
+    expect(outOfPocket(claim({ category: "gp", amount: 3000, items: [item({ expected: 2000, received: 2000, receivedDate: TODAY }), item({ expected: 900 })] }), TODAY)).toBe(100);
   });
   it("never goes below zero", () => {
-    expect(costOf(claim({ amount: 1000, items: [item({ expected: 2000, received: 2000, receivedDate: TODAY })] }), TODAY)).toBe(0);
+    expect(outOfPocket(claim({ amount: 1000, items: [item({ expected: 2000, received: 2000, receivedDate: TODAY })] }), TODAY)).toBe(0);
   });
 });
 

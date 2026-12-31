@@ -229,8 +229,8 @@ test.describe("history", () => {
       window.print = () => { (window as unknown as { printedTitle: string }).printedTitle = document.title; };
     });
     await panel(page).getByRole("button", { name: "Print / Save as PDF" }).click();
-    // The title becomes the suggested file name of the PDF.
-    expect(await page.evaluate(() => (window as unknown as { printedTitle: string }).printedTitle)).toBe("History · Zara · 01/01/2026 – 31/12/2026");
+    // The title becomes the suggested file name of the PDF: no store or name in it, the page itself has them.
+    expect(await page.evaluate(() => (window as unknown as { printedTitle: string }).printedTitle)).toMatch(/^My expenses · History · \d{4}-\d\d-\d\d$/);
     await page.emulateMedia({ media: "print" });
     await expect(page.locator(".print-head")).toBeVisible();
     await expect(page.locator(".print-head h2")).toHaveText("History · Zara");

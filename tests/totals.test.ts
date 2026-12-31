@@ -16,6 +16,7 @@ describe("summary", () => {
       remaining: 1500 + 800 + 700, remainingCount: 3,
       atRisk: 800 + 700,
       outOfPocket: 8000 - 4200 - 3000,
+      upcoming: 0,
     });
   });
   it("by source", () => {

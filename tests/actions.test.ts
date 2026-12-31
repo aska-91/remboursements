@@ -168,6 +168,14 @@ describe("archive and delete", () => {
     expect(a.archived).toBe(true);
     expect(A.unarchiveClaim(a, later).archived).toBe(false);
   });
+  it("reopening an archived expense takes it out of the archive, so that it is counted and seen in the same place", () => {
+    const arch = (p: Parameters<typeof item>[0]) => claim({ archived: true, items: [item({ id: "a", ...p })] });
+    expect(A.undoReceipt(arch({ received: 1000 }), "a", later).archived).toBe(false);
+    expect(A.reopenGap(arch({ received: 700, writeOff: true }), "a", later).archived).toBe(false);
+    expect(A.undoRefusal(arch({ refused: true, refusedReason: "No" }), "a", later).archived).toBe(false);
+    // Still over: it stays put away.
+    expect(A.addNote(arch({ received: 1000 }), TODAY, "Kept", later).archived).toBe(true);
+  });
   it("any expense can be deleted, archived or not; the deletion is tracked", () => {
     const live = claim({ id: "live" });
     const arch = claim({ id: "arch", archived: true });

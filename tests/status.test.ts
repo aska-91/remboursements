@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { claimReceived, claimRemaining, claimStatus, isClosed, itemState, nextDue } from "../src/domain/status";
 import { buildAlerts } from "../src/domain/alerts";
-import { datedReminders } from "../src/domain/reminders";
+import { matchesFilter } from "../src/domain/list";
+import { datedReminders, digest } from "../src/domain/reminders";
 import { claim, item, shop, TODAY } from "./fixtures";
 
 describe("item state", () => {
@@ -66,9 +67,34 @@ describe("claim status", () => {
     expect(claimStatus(claim({ items: [], needsRequest: true, claimBy: "2027-01-01" }), TODAY)).toBe("to_send");
     expect(claimStatus(claim({ items: [], needsRequest: true, claimBy: "2026-01-01" }), TODAY)).toBe("late");
   });
-  it("a purchase to return keeps its return steps even without lines, and is never 'no refund' once returned", () => {
+  it("a purchase to return keeps its return steps even without lines; once returned, nothing is left to wait for", () => {
     expect(claimStatus(claim({ category: "item_return", store: "Zara", items: [] }), TODAY)).toBe("to_return");
-    expect(claimStatus(claim({ category: "item_return", store: "Zara", items: [], returnedDate: "2026-06-10" }), TODAY)).toBe("pending");
+    expect(claimStatus(claim({ category: "item_return", store: "Zara", items: [], returnedDate: "2026-06-10" }), TODAY)).toBe("no_refund");
+  });
+  it("a claim sent whose lines were all removed is finished too, and can be archived", () => {
+    const sent = claim({ items: [], needsRequest: true, claimBy: "2026-01-01", sentDate: "2026-06-01" });
+    expect(claimStatus(sent, TODAY)).toBe("no_refund");
+    expect(isClosed(sent, TODAY)).toBe(true);
+  });
+  it("a line past its date without an expected amount asks for the amount, and is not late", () => {
+    const zero = item({ expected: 0, due: "2026-06-01" });
+    const c = claim({ items: [zero] });
+    expect(itemState(c, zero, TODAY)).toBe("to_fill");
+    expect(claimStatus(c, TODAY)).toBe("to_fill");
+    expect(isClosed(c, TODAY)).toBe(false);
+    expect(claimRemaining(c, TODAY)).toBe(0);
+    // Not a delay: no alert, no notification count, nothing in the calendar, not "to chase".
+    expect(buildAlerts([c], TODAY)).toEqual([]);
+    expect(digest([c], TODAY)).toEqual(digest([], TODAY));
+    expect(datedReminders([claim({ items: [item({ expected: 0, due: "2026-07-01" })] })], TODAY)).toEqual([]);
+    expect(matchesFilter(c, "to_chase", TODAY)).toBe(false);
+    expect(matchesFilter(c, "in_progress", TODAY)).toBe(true);
+    // A real delay or gap on another line comes first; before its date the line just waits.
+    expect(claimStatus(claim({ items: [zero, item({ due: "2026-06-01" })] }), TODAY)).toBe("late");
+    expect(claimStatus(claim({ items: [zero, item({ received: 500 })] }), TODAY)).toBe("gap");
+    expect(claimStatus(claim({ items: [item({ expected: 0, due: "2026-07-01" })] }), TODAY)).toBe("pending");
+    // An item not sent back yet keeps its line on hold.
+    expect(itemState(shop({ returnedDate: "" }), zero, TODAY)).toBe("pending");
   });
   it("isClosed", () => {
     expect(isClosed(claim({ items: [item({ received: 1000 })] }), TODAY)).toBe(true);

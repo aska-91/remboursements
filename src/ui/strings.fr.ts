@@ -59,8 +59,11 @@ export const fr: Strings = {
     refused: "Refusé",
     cancelled: "Annulée",
     no_refund: "Sans remboursement",
+    to_fill: "Montant à renseigner",
   },
   archivedPill: "Archivée",
+  upcomingPart: (amount) => `dont ${m(amount)} à venir`,
+  upcomingNotCounted: (amount) => `Non compté\u00a0: ${m(amount)} à venir`,
 
   inDays: (d) => (d < 0 ? `dépassé de ${jours(-d)}` : d === 0 ? "aujourd'hui" : `dans ${jours(d)}`),
 
@@ -240,6 +243,7 @@ export const fr: Strings = {
     due: (due, d) => `Prévu le ${fd(due)} (dans ${jours(d)})`,
     noDue: "Pas de date prévue",
     noAmount: "Montant non renseigné",
+    toFill: (due) => `Prévu le ${fd(due)}\u00a0: indiquez le montant attendu`,
     chased: (date) => ` · relancé le ${fd(date)}`,
   },
   shop: {
@@ -262,6 +266,7 @@ export const fr: Strings = {
   },
   actions: {
     markReceived: "Marquer reçu",
+    fillIn: "Renseigner le montant",
     topUp: "Complément reçu",
     chase: "Relancer",
     refused: "Refusé",
@@ -491,7 +496,7 @@ export const fr: Strings = {
     no: "non",
     cancelled: "Annulée",
     itemStatus: {
-      received: "Reçu", gap: "Écart", written_off: "Reste à charge", refused: "Refusé", pending: "En attente", late: "En retard",
+      received: "Reçu", gap: "Écart", written_off: "Reste à charge", refused: "Refusé", pending: "En attente", late: "En retard", to_fill: "Montant à renseigner",
     },
   },
 

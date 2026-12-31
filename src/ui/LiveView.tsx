@@ -185,7 +185,7 @@ export function LiveView({ claims, budgets, today, scope, onScope, onAdd, onSeeB
       )}
       <section class="tiles" aria-label={V.month(monthName(s.month))}>
         <div class="tile main"><span class="k">{V.paid}</span><span class="v">{formatMoney(s.paid)}</span><span class="n">{V.expenses(s.count)}</span></div>
-        <div class="tile"><span class="k">{V.outOfPocket}</span><span class="v">{formatMoney(s.outOfPocket)}</span></div>
+        <div class="tile"><span class="k">{V.outOfPocket}</span><span class="v">{formatMoney(s.outOfPocket)}</span>{s.upcoming > 0 && <span class="n">{strings.upcomingNotCounted(s.upcoming)}</span>}</div>
         <div class="tile"><span class="k">{V.lastSame}</span><span class="v">{formatMoney(s.previousToDate)}</span><span class="n">{s.changePercent == null ? V.noCompare : V.change(s.changePercent)}</span></div>
         <div class="tile"><span class="k">{V.lastTotal}</span><span class="v">{formatMoney(s.previousTotal)}</span></div>
       </section>
@@ -197,7 +197,7 @@ export function LiveView({ claims, budgets, today, scope, onScope, onAdd, onSeeB
               <span class="bar" aria-hidden="true"><i style={{ width: `${ratio}%` }} /></span>
               <p class="budget-fig"><strong>{V.budgetLine(s.budget.spent, s.budget.limit, pct)}</strong> <span class={`pill b-${s.budget.level}`}>{strings.budgets.level[s.budget.level]}</span></p>
             </div>
-            {s.paidAfterToday > 0 && <p class="hint">{V.afterToday(formatMoney(s.paidAfterToday))}</p>}
+            {s.upcoming > 0 && <p class="hint">{V.afterToday(formatMoney(s.upcoming))}</p>}
             <div class="row"><button type="button" class="btn small" onClick={onSeeBudgets}>{V.seeBudgets}</button></div>
           </>
         ) : (

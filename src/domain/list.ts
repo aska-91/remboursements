@@ -1,5 +1,6 @@
 import type { Category, Claim, ClaimStatus, Ymd } from "./types";
 import { claimStatus, nextDue } from "./status";
+import { addDays, toYmd } from "./dates";
 import { normKey } from "./report";
 
 export const LIST_FILTERS = ["in_progress", "to_chase", "done", "refused_cancelled", "archived", "all"] as const;
@@ -7,8 +8,25 @@ export type ListFilter = (typeof LIST_FILTERS)[number];
 
 /** Urgency order used for sorting. */
 export const STATUS_PRIORITY: Record<ClaimStatus, number> = {
-  late: 0, gap: 1, to_return: 2, to_send: 3, partial: 4, pending: 5, received: 6, no_refund: 6, refused: 7, cancelled: 8,
+  late: 0, gap: 1, to_return: 2, to_send: 3, to_fill: 4, partial: 5, pending: 6, received: 7, no_refund: 7, refused: 8, cancelled: 9,
 };
+/** Recent everyday expenses come after what needs an action, before what only needs waiting. */
+const RECENT_PRIORITY = 4.5;
+
+/** An everyday expense stays in the default view this many days. */
+export const RECENT_DAYS = 7;
+
+/**
+ * An expense without a refund noted or dated in the last days (or dated later): what was just entered must be
+ * visible. One created by a recurring model counts by its date only, or a new model would bring in all its past.
+ */
+export function isRecentEveryday(c: Claim, today: Ymd): boolean {
+  if (claimStatus(c, today) !== "no_refund") return false;
+  const since = addDays(today, -RECENT_DAYS);
+  if (c.date > since) return true;
+  const created = c.id.startsWith("rec:") ? 0 : (c.log[0]?.t ?? 0);
+  return created > 0 && toYmd(created) > since;
+}
 
 export function matchesFilter(c: Claim, f: ListFilter, today: Ymd): boolean {
   if (f === "all") return true;
@@ -16,9 +34,9 @@ export function matchesFilter(c: Claim, f: ListFilter, today: Ymd): boolean {
   if (c.archived) return false;
   const s = claimStatus(c, today);
   switch (f) {
-    case "in_progress": return s !== "received" && s !== "no_refund" && s !== "refused" && s !== "cancelled";
+    case "in_progress": return isRecentEveryday(c, today) || !(s === "received" || s === "no_refund" || s === "refused" || s === "cancelled");
     case "to_chase": return s === "late" || s === "gap";
-    case "done": return s === "received" || s === "no_refund";
+    case "done": return s === "received" || (s === "no_refund" && !isRecentEveryday(c, today));
     case "refused_cancelled": return s === "refused" || s === "cancelled";
   }
 }
@@ -42,11 +60,13 @@ export interface ListQuery {
   categoryLabel?: (c: Category) => string;
 }
 
-/** Urgent first; open claims by next due date, closed ones by most recent date. */
+/** Urgent first, then the latest everyday expenses; open claims by next due date, closed ones by most recent date. */
 export function compareClaims(a: Claim, b: Claim, today: Ymd): number {
-  const pa = STATUS_PRIORITY[claimStatus(a, today)];
-  const pb = STATUS_PRIORITY[claimStatus(b, today)];
+  const priority = (c: Claim) => (!c.archived && isRecentEveryday(c, today) ? RECENT_PRIORITY : STATUS_PRIORITY[claimStatus(c, today)]);
+  const pa = priority(a);
+  const pb = priority(b);
   if (pa !== pb) return pa - pb;
+  if (pa === RECENT_PRIORITY) return b.date.localeCompare(a.date) || b.mod - a.mod;
   if (pa >= STATUS_PRIORITY.received) return b.date.localeCompare(a.date);
   return nextDue(a, today).localeCompare(nextDue(b, today));
 }

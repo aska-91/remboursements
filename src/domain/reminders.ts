@@ -21,7 +21,7 @@ export const CALENDAR_DAYS = 800; // a claim deadline is proposed at date + 2 ye
 
 /**
  * Every date the person has to act on or watch, from today on: last day to return an item, last day to send a claim
- * to the insurer, and the date a refund is due. Expenses that are archived, cancelled or already dealt with give none.
+ * to the insurer, and the date a refund is due. Expenses that are archived, cancelled or already dealt with give none, nor do lines without an expected amount.
  */
 export function datedReminders(claims: Claim[], today: Ymd): DatedReminder[] {
   const out: DatedReminder[] = [];
@@ -35,7 +35,7 @@ export function datedReminders(claims: Claim[], today: Ymd): DatedReminder[] {
     if (isShop(c) && !c.returnedDate && !returnMoot(c)) add(c.returnBy, "return_by", c);
     if (!isShop(c) && requestPending(c)) add(c.claimBy, "send_by", c);
     if (awaitingReturn(c)) continue; // refund lines are on hold until the item is sent back
-    for (const i of c.items) if (itemOpen(c, i, today) && i.received == null) add(i.due, "refund_due", c, `:${i.id}`);
+    for (const i of c.items) if (i.expected > 0 && itemOpen(c, i, today) && i.received == null) add(i.due, "refund_due", c, `:${i.id}`);
   }
   return out.sort((a, b) => a.date.localeCompare(b.date) || a.uid.localeCompare(b.uid));
 }

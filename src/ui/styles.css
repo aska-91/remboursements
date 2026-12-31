@@ -68,7 +68,7 @@ h1 { font-family: var(--font-display); font-size: 28px; line-height: 1.1; margin
 /* ---------- cards ---------- */
 .list { display: flex; flex-direction: column; gap: 12px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.card.s-pending, .card.s-to_send, .card.s-to_return { border-left-color: var(--wait); }
+.card.s-pending, .card.s-to_fill, .card.s-to_send, .card.s-to_return { border-left-color: var(--wait); }
 .card.s-partial { border-left-color: var(--part); }
 .card.s-received { border-left-color: var(--ok); }
 .card.s-late, .card.s-refused { border-left-color: var(--late); }
@@ -82,7 +82,7 @@ h1 { font-family: var(--font-display); font-size: 28px; line-height: 1.1; margin
 .meta { color: var(--muted); font-size: 13px; }
 .pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .pill { display: inline-block; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.p-pending, .p-to_send, .p-to_return { background: var(--wait-bg); color: var(--wait); }
+.p-pending, .p-to_fill, .p-to_send, .p-to_return { background: var(--wait-bg); color: var(--wait); }
 .p-partial { background: var(--part-bg); color: var(--part); }
 .p-received { background: var(--ok-bg); color: var(--ok); }
 .p-late, .p-refused { background: var(--late-bg); color: var(--late); }

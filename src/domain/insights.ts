@@ -6,8 +6,7 @@
 import type { Cents, Claim, Group, Source, Ymd } from "./types";
 import { GROUPS, SOURCES, groupOf } from "./types";
 import { addDays, addMonths, daysBetween, endOfMonth, startOfMonth } from "./dates";
-import { costOf } from "./budget";
-import { claimReceived } from "./status";
+import { claimReceived, isUpcoming, outOfPocket as costOf, outOfPocketTotals } from "./status";
 import { choices, normKey } from "./report";
 
 export type InsightScope = Group | "all";
@@ -43,6 +42,8 @@ export interface Insights {
   paid: Cents;
   received: Cents;
   outOfPocket: Cents;
+  /** Out-of-pocket of the expenses dated after today, which none of these figures count. */
+  upcoming: Cents;
   averagePerMonth: Cents;
   averageExpense: Cents;
   /** Expense with the largest amount. */
@@ -59,7 +60,7 @@ export interface Insights {
   sources: SourceStat[];
 }
 
-const counted = (c: Claim, today: Ymd) => !c.cancelled && c.date <= today;
+const counted = (c: Claim, today: Ymd) => !c.cancelled && !isUpcoming(c, today);
 const zeroGroups = (): Record<Group, Cents> => Object.fromEntries(GROUPS.map((g) => [g, 0])) as Record<Group, Cents>;
 
 /** Weekday of a "YYYY-MM-DD" date, 0 = Monday. */
@@ -98,6 +99,7 @@ function levelOf(paid: Cents, max: Cents): HeatDay["level"] {
 
 export function insights(all: Claim[], scope: InsightScope, months: number, today: Ymd): Insights {
   const inScope = all.filter((c) => counted(c, today) && (scope === "all" || groupOf(c.category) === scope));
+  const upcoming = outOfPocketTotals(all.filter((c) => scope === "all" || groupOf(c.category) === scope), today).upcoming;
   const from = startOfMonth(addMonths(today, -(months - 1)));
   const claims = inScope.filter((c) => c.date >= from);
 
@@ -216,7 +218,7 @@ export function insights(all: Claim[], scope: InsightScope, months: number, toda
 
   return {
     scope, months, from, to: today,
-    count: claims.length, paid, received, outOfPocket,
+    count: claims.length, paid, received, outOfPocket, upcoming,
     averagePerMonth: Math.round(paid / Math.max(1, activeBars.length)),
     averageExpense: claims.length ? Math.round(paid / claims.length) : 0,
     biggest: [...claims].sort((a, b) => b.amount - a.amount || a.date.localeCompare(b.date)).slice(0, 5),

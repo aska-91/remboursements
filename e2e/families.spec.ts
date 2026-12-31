@@ -26,7 +26,7 @@ test.describe("expenses with and without a refund", () => {
     await expect(page.locator("h1")).toHaveText("Mes dépenses");
   });
 
-  test("groceries start with no refund line, are tracked as 'no refund expected' and sit in Done, not In progress", async ({ page }) => {
+  test("groceries start with no refund line, are tracked as 'no refund expected' stay in sight for a week without anything to do", async ({ page }) => {
     await start(page);
     const f = await fill(page, { family: "groceries", label: "Supermarket", amount: "86.40", sub: "Food" });
     await expect(f.getByRole("group", { name: /Refund line/ })).toHaveCount(0);
@@ -36,9 +36,8 @@ test.describe("expenses with and without a refund", () => {
     // No claim to send for groceries.
     await expect(f.getByText("I have a claim to send myself")).toHaveCount(0);
     await f.getByRole("button", { name: "Save" }).click();
-    await expect(page.locator(".empty")).toContainText("No expenses in this view"); // nothing "In progress"
-    await expect(page.locator("article", { hasText: "Supermarket" })).toHaveCount(0);
-    await page.locator("button.chip", { hasText: /^Done/ }).click();
+    // In the default view: what was just entered is visible (it moves to Done after a week).
+    await expect(page.locator("button.chip", { hasText: /^Done/ }).locator(".c")).toHaveText("0");
     const card = page.locator("article", { hasText: "Supermarket" });
     await expect(card.locator(".pill")).toHaveText("No refund expected");
     await expect(card.locator(".meta").first()).toContainText("Groceries · Food");
@@ -69,7 +68,6 @@ test.describe("expenses with and without a refund", () => {
     await expect(field(f, "Kind")).toHaveValue("purchase");
     await expect(f.getByText("Return tracking")).toHaveCount(0);
     await f.getByRole("button", { name: "Save" }).click();
-    await page.locator("button.chip", { hasText: /^Done/ }).click();
     await expect(page.locator("article", { hasText: "Desk lamp" }).locator(".pill")).toHaveText("No refund expected");
     await openForm(page);
     const g = page.getByRole("dialog");
@@ -85,7 +83,6 @@ test.describe("the refund is never forgotten", () => {
     await start(page);
     const f = await fill(page, { family: "shopping", label: "Desk lamp", amount: "29.99" });
     await f.getByRole("button", { name: "Save" }).click();
-    await page.locator("button.chip", { hasText: /^Done/ }).click();
     await page.locator("article", { hasText: "Desk lamp" }).getByRole("button", { name: "Edit" }).click();
     const e = page.getByRole("dialog");
     await expect(e.getByRole("group", { name: /Refund line/ })).toHaveCount(0);

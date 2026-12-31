@@ -2,13 +2,12 @@
  * Budgets: a monthly limit per family (or for everything), or a limit for a whole campaign / trip.
  * Pure functions: nothing here touches the DOM or the storage.
  *
- * What counts is the out-of-pocket cost: paid − refunds received − refunds still expected, never
- * below zero for one expense (so an over-refunded expense does not lower the budget's total).
- * Elsewhere "Out-of-pocket" is not capped per expense. Cancelled expenses are ignored.
+ * What counts is the out-of-pocket cost, by the rule shared by the whole app (`outOfPocket` in status.ts).
+ * Expenses dated later in the month count too (shown apart as "upcoming"). Cancelled expenses are ignored.
  */
 import type { Budget, Cents, Claim, Doc, Timestamp, Ymd } from "./types";
 import { GROUPS, groupOf } from "./types";
-import { claimReceived, claimRemaining } from "./status";
+import { isUpcoming, outOfPocket } from "./status";
 import { normKey } from "./normKey";
 import { MAX_BUDGET } from "./money";
 import { newId } from "./actions";
@@ -22,6 +21,8 @@ export interface BudgetStatus {
   budget: Budget;
   /** Out-of-pocket cost counted against the limit. */
   spent: Cents;
+  /** The part of it dated after today. */
+  upcoming: Cents;
   limit: Cents;
   /** spent / limit (1 = the limit is reached). */
   ratio: number;
@@ -32,11 +33,6 @@ export interface BudgetStatus {
   count: number;
 }
 
-/** What one expense costs once its refunds are taken into account. */
-export function costOf(c: Claim, today: Ymd): Cents {
-  return Math.max(0, c.amount - claimReceived(c) - claimRemaining(c, today));
-}
-
 function counts(b: Budget, c: Claim, month: string): boolean {
   if (c.cancelled) return false;
   if (b.kind === "monthly") return c.date.slice(0, 7) === month && (b.scope === "all" || groupOf(c.category) === b.scope);
@@ -45,15 +41,17 @@ function counts(b: Budget, c: Claim, month: string): boolean {
 
 export function budgetStatus(b: Budget, claims: Claim[], today: Ymd): BudgetStatus {
   const month = b.kind === "monthly" ? today.slice(0, 7) : "";
-  let spent = 0, count = 0;
+  let spent = 0, upcoming = 0, count = 0;
   for (const c of claims) {
     if (!counts(b, c, month)) continue;
-    spent += costOf(c, today);
+    const cost = outOfPocket(c, today);
+    spent += cost;
+    if (isUpcoming(c, today)) upcoming += cost;
     count++;
   }
   const ratio = b.amount > 0 ? spent / b.amount : 0;
   const level: BudgetLevel = spent > b.amount ? "over" : ratio >= NEAR_RATIO ? "near" : "ok";
-  return { budget: b, spent, limit: b.amount, ratio, level, month, count };
+  return { budget: b, spent, upcoming, limit: b.amount, ratio, level, month, count };
 }
 
 const LEVEL_ORDER: Record<BudgetLevel, number> = { over: 0, near: 1, ok: 2 };

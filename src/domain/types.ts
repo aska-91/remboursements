@@ -159,11 +159,16 @@ export interface Doc {
   deleted: Record<string, Timestamp>;
 }
 
-export type ItemState = "refused" | "received" | "gap" | "written_off" | "late" | "pending";
+export type ItemState =
+  | "refused" | "received" | "gap" | "written_off" | "late" | "pending"
+  /** The date has passed but no expected amount was ever entered: nothing to chase yet, an amount to fill in. */
+  | "to_fill";
 
 export type ClaimStatus =
   | "cancelled" | "to_return" | "late" | "gap" | "to_send"
   | "partial" | "pending" | "received" | "refused"
+  /** Only waiting for an expected amount to be entered (see ItemState). */
+  | "to_fill"
   /** No refund expected: the expense is only tracked. */
   | "no_refund";
 

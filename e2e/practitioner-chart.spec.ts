@@ -80,7 +80,7 @@ test.describe("practitioner", () => {
     await expect(practitionerSelect(page)).toHaveValue("all");
   });
 
-  test("the title proposed for the PDF names the practitioner", async ({ page }) => {
+  test("the page title while printing does not name the practitioner (it ends up in the print queue and the history)", async ({ page }) => {
     await start(page, { data: historyData });
     await openHistory(page);
     await panel(page).getByLabel("Family").selectOption("health");
@@ -90,7 +90,7 @@ test.describe("practitioner", () => {
       window.print = () => { (window as unknown as { printedTitle: string }).printedTitle = document.title; };
     });
     await panel(page).getByRole("button", { name: "Print / Save as PDF" }).click();
-    expect(await page.evaluate(() => (window as unknown as { printedTitle: string }).printedTitle)).toBe("History · Health · Dr Leroy");
+    expect(await page.evaluate(() => (window as unknown as { printedTitle: string }).printedTitle)).toMatch(/^My expenses · History · \d{4}-\d\d-\d\d$/);
   });
 
   test("both CSV exports have a Practitioner column", async ({ page }, info) => {
@@ -216,9 +216,9 @@ test.describe("review fixes: chart numbers, phone, print, filters", () => {
       expect(r.y + r.h).toBeLessThanOrEqual(height);
     }
     const title = (await chart(page).locator("svg.chart title").first().textContent()) ?? "";
-    expect(title).toContain("Out-of-pocket -€30.00");
+    expect(title).toContain("Out-of-pocket €0.00");
     expect(title).toContain("(refunds exceed what was paid)");
-    await expect(chart(page).locator("table tbody tr").first().locator("td").nth(1)).toHaveText("-€30.00");
+    await expect(chart(page).locator("table tbody tr").first().locator("td").nth(1)).toHaveText("€0.00");
   });
 
   test("tiny and huge amounts: every part is visible and parts never overlap", async ({ page }) => {

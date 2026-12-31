@@ -30,7 +30,7 @@ function Donut({ data }: { data: Insights }) {
         <svg class="donut" viewBox="0 0 200 200" role="img" aria-label={data.byGroup.map((g) => D.share(strings.groups[g.group], pct(g.paid, total), formatMoney(g.paid))).join(". ")}>
           <circle cx="100" cy="100" r={R} fill="none" stroke="var(--line)" stroke-width={W} />
           {data.byGroup.map((g) => {
-            const len = (g.paid / total) * C;
+            const len = total > 0 ? (g.paid / total) * C : 0; // only expenses of 0 €: an empty ring
             const el = (
               <circle key={g.group} class={`donut-seg${picked && picked !== g.group ? " dim" : ""}`} cx="100" cy="100" r={R} fill="none" stroke={groupVar(g.group)} stroke-width={picked === g.group ? W + 6 : W}
                 stroke-dasharray={`${Math.max(0, len - 1.5)} ${C - Math.max(0, len - 1.5)}`} stroke-dashoffset={-offset} transform="rotate(-90 100 100)" />
@@ -353,7 +353,7 @@ export function InsightsView({ claims, today, scope, onScope, months, onMonths }
         <>
           <div class="tiles">
             <div class="tile main"><span class="k">{I.tiles.paid}</span><span class="v">{formatMoney(data.paid)}</span><span class="n">{I.tiles.count(data.count)}</span></div>
-            <div class="tile"><span class="k">{I.tiles.outOfPocket}</span><span class="v">{formatMoney(data.outOfPocket)}</span><span class="n">{I.tiles.outHint}</span></div>
+            <div class="tile"><span class="k">{I.tiles.outOfPocket}</span><span class="v">{formatMoney(data.outOfPocket)}</span><span class="n">{I.tiles.outHint}{data.upcoming > 0 ? `. ${strings.upcomingNotCounted(data.upcoming)}` : ""}</span></div>
             <div class="tile"><span class="k">{I.tiles.refunded}</span><span class="v">{formatMoney(data.received)}</span></div>
             <div class="tile"><span class="k">{I.tiles.perMonth}</span><span class="v">{formatMoney(data.averagePerMonth)}</span><span class="n">{I.tiles.perExpense(formatMoney(data.averageExpense))}</span></div>
           </div>

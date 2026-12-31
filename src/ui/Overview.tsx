@@ -3,6 +3,7 @@ import type { Claim, Ymd } from "../domain/types";
 import { SOURCES } from "../domain/types";
 import { buildAlerts, type Alert } from "../domain/alerts";
 import { remainingBySource, summary, yearlyTotals } from "../domain/totals";
+import { outOfPocketTotals } from "../domain/status";
 import { formatMoney } from "../domain/money";
 import type { ClaimActions } from "./claimActions";
 import { strings } from "./strings";
@@ -28,7 +29,7 @@ export function Tiles({ claims, today }: { claims: Claim[]; today: Ymd }) {
       <Tile tone="main" k={o.remaining} v={formatMoney(s.remaining)} n={o.remainingSub(s.remainingCount)} />
       <Tile tone={todo ? "late" : ""} k={o.toDo} v={String(todo)} n={o.toDoSub(s.atRisk)} />
       <Tile k={o.received} v={formatMoney(s.received)} n={o.receivedSub(s.advanced)} />
-      <Tile k={o.outOfPocket} v={formatMoney(s.outOfPocket)} n={o.outOfPocketSub} />
+      <Tile k={o.outOfPocket} v={formatMoney(s.outOfPocket)} n={s.upcoming ? strings.upcomingPart(s.upcoming) : o.outOfPocketSub} />
     </section>
   );
 }
@@ -122,11 +123,13 @@ export function Sources({ claims, today }: { claims: Claim[]; today: Ymd }) {
 
 export function YearTotals({ claims, today }: { claims: Claim[]; today: Ymd }) {
   const years = yearlyTotals(claims, today);
+  const { upcoming } = outOfPocketTotals(claims, today);
   const y = strings.yearly;
   return (
     <details class="panel yearly">
       <summary>{y.title}</summary>
       {years.length ? (
+        <>
         <div class="tablewrap" tabIndex={0} role="region" aria-label={y.title}>
           <table>
             <thead>
@@ -145,6 +148,8 @@ export function YearTotals({ claims, today }: { claims: Claim[]; today: Ymd }) {
             </tbody>
           </table>
         </div>
+        {upcoming > 0 && <p class="hint">{strings.upcomingPart(upcoming)}</p>}
+        </>
       ) : (
         <p class="meta">{y.empty}</p>
       )}

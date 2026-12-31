@@ -1,0 +1,44 @@
+import type { Page } from "@playwright/test";
+import AxeBuilder from "@axe-core/playwright";
+import { expect, start, test, ymd } from "./fixtures";
+
+const tab = (page: Page, name: string) => page.getByRole("button", { name, exact: true }).click();
+const claims = (list: unknown[]) => ({ v: 2, deleted: {}, claims: list });
+
+test.describe("rules shown on screen", () => {
+  test("a refund line without an expected amount asks for it once its date has passed, without any alert", async ({ page }) => {
+    await start(page, { data: claims([{ id: "z", date: ymd(-20), label: "Visit", cat: "Médecin généraliste", amount: 30, log: [], mod: 1,
+      items: [{ id: "z1", source: "Mutuelle", expected: 0, due: ymd(-3) }] }]) });
+    const card = page.locator("article", { hasText: "Visit" });
+    await expect(card.locator(".pill").first()).toHaveText("Amount to fill in");
+    await expect(card).toContainText("fill in the amount you expect");
+    await expect(page.locator("main")).not.toContainText("Late");
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await card.getByRole("button", { name: /^Fill in the amount/ }).click();
+    const f = page.getByRole("dialog");
+    await f.getByLabel("Expected amount (€)").fill("7,50");
+    await f.getByRole("button", { name: "Save" }).click();
+    await expect(card.locator(".pill").first()).toHaveText("Late"); // now there is something to chase
+  });
+
+  test("an item returned whose refund line was removed is finished, and can be archived", async ({ page }) => {
+    await start(page, { data: claims([{ id: "r", date: ymd(-20), label: "Coat", cat: "Retour d'article", amount: 50, returnedDate: ymd(-10), log: [], mod: 1, items: [] }]) });
+    await page.locator("button.chip", { hasText: "Done" }).click();
+    await page.locator("article", { hasText: "Coat" }).getByRole("button", { name: /^Archive/ }).click();
+    await expect(page.locator("button.chip", { hasText: "Archive" }).locator(".c")).toHaveText("1");
+  });
+
+  test("an expense dated later is in the totals, said to be upcoming, and left out of the live view and the insights", async ({ page }) => {
+    await start(page, { data: claims([{ id: "f", date: ymd(40), label: "Trip", cat: "Achat", amount: 100, log: [], mod: 1, items: [] }]) });
+    await expect(page.locator(".tile", { hasText: "Out-of-pocket" })).toContainText("of which €100.00 upcoming");
+    await tab(page, "Insights");
+    await expect(page.locator("main")).not.toContainText("NaN");
+  });
+
+  test("the ring of the insights holds with expenses of zero euros only", async ({ page }) => {
+    await start(page, { data: claims([{ id: "0", date: ymd(-1), label: "Free visit", cat: "Médecin généraliste", amount: 0, log: [], mod: 1, items: [] }]) });
+    await tab(page, "Insights");
+    await expect(page.locator("svg.donut")).toBeVisible();
+    expect(await page.locator("main").innerHTML()).not.toContain("NaN");
+  });
+});
