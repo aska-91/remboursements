@@ -124,16 +124,16 @@ describe("creating the expenses", () => {
 
 describe("editing models", () => {
   it("adds, edits (keeping the id and the paused state) and checks the input", () => {
-    let d = saveRecurring(doc(), input(), 100);
+    let d = saveRecurring(doc(), input(), TODAY, 100);
     const id = d.recurring![0]!.id;
     d = setRecurringPaused(d, id, true, TODAY, 150);
-    d = saveRecurring(d, input({ id, amount: 1499, label: "  Netflix   HD " }), 200);
+    d = saveRecurring(d, input({ id, amount: 1499, label: "  Netflix   HD " }), TODAY, 200);
     expect(d.recurring).toHaveLength(1);
     expect(d.recurring![0]).toMatchObject({ id, amount: 1499, label: "Netflix HD", paused: true });
     expect(d.recurring![0]!.mod).toBeGreaterThan(150);
     for (const bad of [input({ label: " " }), input({ amount: 0 }), input({ amount: 1.5 }), input({ amount: 2e9 }), input({ start: "2026-02-31" }), input({ start: "1900-01-01" }),
       input({ end: "2025-12-31" }), input({ category: "item_return" }), input({ frequency: "daily" as never })]) {
-      expect(() => saveRecurring(doc(), bad, 1)).toThrow();
+      expect(() => saveRecurring(doc(), bad, TODAY, 1)).toThrow();
     }
   });
   it("deleting removes the model for good but keeps the expenses it created", () => {
@@ -179,7 +179,7 @@ describe("changing a model never replays the past", () => {
   const withHistory = () => generateDue(doc([rec({ start: "2026-01-05" })]), TODAY, NOW); // 6 monthly expenses, 5 Jan to 5 Jun
   const edit = (d: Doc, p: Partial<RecurringInput>) => {
     const r = d.recurring![0]!;
-    return saveRecurring(d, { id: r.id, label: r.label, category: r.category, subcategory: "", beneficiary: "", project: "", amount: r.amount, frequency: r.frequency, start: r.start, end: r.end, ...p }, NOW);
+    return saveRecurring(d, { id: r.id, label: r.label, category: r.category, subcategory: "", beneficiary: "", project: "", amount: r.amount, frequency: r.frequency, start: r.start, end: r.end, ...p }, TODAY, NOW);
   };
   it("moving the first date or changing the frequency creates nothing for dates already covered", () => {
     const d = withHistory();
@@ -195,11 +195,26 @@ describe("changing a model never replays the past", () => {
   it("other changes keep `from`, and a model with nothing created yet follows its new first date", () => {
     const d = withHistory();
     expect(edit(d, { amount: 5000 }).recurring![0]!.from).toBe("2026-01-05");
-    const fresh = saveRecurring(doc(), input({ start: "2026-05-01" }), NOW);
+    const fresh = saveRecurring(doc(), input({ start: "2026-05-01" }), TODAY, NOW);
     expect(edit(fresh, { start: "2026-02-01" }).recurring![0]!.from).toBe("2026-02-01");
   });
+  it("taking up again a model that had ended goes on from today, without what would have fallen due meanwhile", () => {
+    const ended = generateDue(doc([rec({ start: "2025-01-05", end: "2025-03-31" })]), TODAY, NOW);
+    expect(ended.claims).toHaveLength(3);
+    const endless = edit(ended, { end: "" });
+    expect(endless.recurring![0]!.from).toBe(TODAY);
+    expect(dueOccurrences(endless, TODAY)).toEqual([]); // and not the 14 months since
+    expect(nextOccurrence(endless.recurring![0]!, TODAY)).toBe("2026-07-05");
+    // A date due today is created; putting the end off counts the same; bringing it forward changes nothing.
+    expect(dueOccurrences(edit(ended, { end: "2026-12-31", start: "2025-01-05" }), TODAY)).toEqual([]);
+    expect(dueOccurrences(edit(ended, { end: "", frequency: "weekly", start: "2025-01-06" }), TODAY).map((d) => d.date)).toEqual([TODAY]);
+    expect(edit(ended, { end: "2025-02-28" }).recurring![0]!.from).toBe("2025-01-05");
+    // One that has not ended yet keeps going as before.
+    const running = doc([rec({ start: "2026-05-05", end: "2026-07-01" })]);
+    expect(dueOccurrences(edit(running, { end: "" }), TODAY)).toHaveLength(2);
+  });
   it("saving tells how many expenses it would create", () => {
-    expect(dueOccurrences(saveRecurring(doc(), input({ start: "2026-01-15" }), NOW), TODAY)).toHaveLength(6);
+    expect(dueOccurrences(saveRecurring(doc(), input({ start: "2026-01-15" }), TODAY, NOW), TODAY)).toHaveLength(6);
   });
 });
 

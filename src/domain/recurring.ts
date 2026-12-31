@@ -9,8 +9,9 @@
  *   was deleted for good.
  * - The created expense's `mod` is the occurrence date, not "now", so that a window that has not seen a
  *   later deletion cannot bring the expense back by creating it again.
- * - Changing a model only affects the dates after `from`: changing the first date or the frequency, or ending a
- *   pause, moves `from` forward, so the past is never replayed. The expenses already created are theirs.
+ * - Changing a model only affects the dates after `from`: changing the first date or the frequency, ending a
+ *   pause, or taking up again a model that had ended, moves `from` forward, so the past is never replayed. The
+ *   expenses already created are theirs.
  */
 import type { Claim, Doc, Frequency, Recurring, Timestamp, Ymd } from "./types";
 import { SHOP_CATEGORY, CATEGORIES, FREQUENCIES } from "./types";
@@ -151,17 +152,21 @@ function lastCreated(doc: Doc, id: string): Ymd {
 
 /**
  * Adds a recurring expense, or changes the one with `input.id`. Changing the first date or the frequency of a model
- * that already created expenses moves `from` after the last one: the past is not replayed (and not duplicated).
+ * that already created expenses moves `from` after the last one: the past is not replayed (and not duplicated). In the same
+ * way a model that had ended, and whose last date is removed or put off, goes on from `today`.
  */
-export function saveRecurring(doc: Doc, input: RecurringInput, now: Timestamp): Doc {
+export function saveRecurring(doc: Doc, input: RecurringInput, today: Ymd, now: Timestamp): Doc {
   check(input);
   const list = doc.recurring ?? [];
   const prev = input.id ? list.find((r) => r.id === input.id) : undefined;
+  const latest = (...dates: Ymd[]) => dates.reduce((a, b) => (a > b ? a : b));
   let from = prev?.from ?? input.start;
-  if (!prev) from = input.start;
-  else if (prev.start !== input.start || prev.frequency !== input.frequency) {
+  if (prev) {
     const last = lastCreated(doc, prev.id);
-    from = last ? [input.start, prev.from, addDays(last, 1)].reduce((a, b) => (a > b ? a : b)) : input.start;
+    const rescheduled = prev.start !== input.start || prev.frequency !== input.frequency;
+    if (rescheduled) from = last ? latest(input.start, prev.from, addDays(last, 1)) : input.start;
+    const goesOn = !!prev.end && prev.end < today && (!input.end || input.end > prev.end);
+    if (goesOn && (last || !rescheduled)) from = latest(from, today);
   }
   const next: Recurring = {
     id: prev?.id ?? newId(), label: input.label.trim().replace(/\s+/g, " "), category: input.category,

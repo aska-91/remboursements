@@ -2,7 +2,7 @@ import { useEffect, useState } from "preact/hooks";
 import { fileSaveSupported, withTimeout, type FileHandleLike, type FileMirror, type MirrorStatus } from "../storage/fileMirror";
 import { importBackup } from "../domain/data";
 import type { Claim, Doc } from "../domain/types";
-import { isDemoBackup, parseBackup } from "../export/json";
+import { backupOddDates, isDemoBackup, parseBackup } from "../export/json";
 import type { AppData } from "./useAppData";
 import { strings } from "./strings";
 
@@ -15,15 +15,18 @@ export interface AutoSave {
   /** "new": the browser's Save dialog (it empties a file that already exists); "existing": the Open dialog, which keeps the file so its backup can be merged. */
   choose(mode: "new" | "existing"): Promise<void>;
   resume(): Promise<void>;
-  stop(): Promise<void>;
+  /** False when the file could not be brought up to date, or not unlinked, before stopping. */
+  stop(): Promise<boolean>;
 }
 
-/** End of a message after a merge: the expenses changed on both sides, up to three names. */
-export function checkNote(toCheck: Claim[]): string {
-  if (!toCheck.length) return "";
-  const labels = toCheck.slice(0, 3).map((c) => c.label).join(", ") + (toCheck.length > 3 ? "…" : "");
-  return strings.backup.toCheck(toCheck.length, labels);
+const names = (labels: string[]) => labels.slice(0, 3).join(", ") + (labels.length > 3 ? "…" : "");
+/** End of a message after a merge: the expenses changed on both sides, and those of the file with an impossible date, up to three names each. */
+export function checkNote(toCheck: Claim[], odd: string[] = []): string {
+  return (toCheck.length ? strings.backup.toCheck(toCheck.length, names(toCheck.map((c) => c.label))) : "") +
+    (odd.length ? strings.backup.oddDates(odd.length, names(odd)) : "");
 }
+/** Why a file was refused. */
+export const refusal = (e: unknown): string => ((e as Error | null)?.name === "NewerFileError" ? strings.backup.newerFile : strings.backup.invalidFile);
 
 type SavePicker = (opts: object) => Promise<FileHandleLike>;
 type OpenPicker = (opts: object) => Promise<FileHandleLike[]>;
@@ -52,7 +55,9 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
       if ((e as { name?: string })?.name !== "AbortError") toast(strings.autosave.cannotOpen);
       return; // picker closed, or it failed (said above)
     }
+    if (data.clockWrong()) return void toast(strings.clock.refused); // nothing could be saved, so nothing is linked
     let incoming: Doc | undefined;
+    let odd: string[] = [];
     if (mode === "existing") {
       // Nothing is linked and nothing is written until the file is known to be usable: a file we cannot
       // read or merge (not a backup, damaged, from the demo, from a newer version) is left exactly as it is.
@@ -71,8 +76,9 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
         if (isDemoBackup(text)) return void toast(strings.backup.demoFile);
         try {
           incoming = parseBackup(text, data.today);
-        } catch {
-          return void toast(strings.backup.invalidFile);
+          odd = backupOddDates(text);
+        } catch (e) {
+          return void toast(refusal(e));
         }
       }
     }
@@ -90,7 +96,7 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
       toCheck = r.toCheck;
       return r.doc;
     });
-    toast(strings.autosave.started(handle.name) + checkNote(toCheck));
+    toast(strings.autosave.started(handle.name) + checkNote(toCheck, odd));
   };
 
   return {
@@ -105,6 +111,7 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
       const done = await mirror?.flush(10_000);
       await mirror?.disable();
       toast(done === false ? strings.autosave.stoppedEarly : strings.autosave.stopped);
+      return done !== false;
     },
   };
 }

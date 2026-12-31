@@ -19,6 +19,12 @@ export const en = {
   startBlocked: "The app was updated, but another window still has the previous version open. Finish what you are entering there, or close that window: this one goes on by itself.",
   startNewer: "The data on this device was opened with a newer version of the app than this one. Nothing was erased. Reload to get the new version; if this message comes back, close every window of the app, then open it again.",
   startReload: "Reload",
+  clock: {
+    past: (day: string) => `This device believes it is ${day}, which is not possible.`,
+    future: (day: string) => `This device believes it is ${day}, which is probably wrong.`,
+    fix: "Nothing is recorded until its clock is right, because dates decide which version of an expense is kept. In the settings of the device, under Date and time, turn on the automatic setting, then come back here.",
+    refused: "Not recorded: the clock of this device is wrong. Correct its date in the settings, then try again.",
+  },
   superseded: "The app was updated in another window. This window will reload as soon as your entry is saved or closed.",
   notice: {
     updated: "This window was reloaded because the app was updated in another one. Everything you had saved is here.",
@@ -171,12 +177,13 @@ export const en = {
     start: "First date",
     end: "Last date (optional)",
     startHint: "Dates up to today are created right away.",
+    goesOnHint: "It had ended: it goes on from today. The dates missed since then are not created.",
     preview: (n: number) => `${plural(n, "expense")} dated up to today will be recorded as soon as you save.`,
     confirmMany: (n: number) => `Yes, create these ${n} expenses`,
     save: "Save",
     invalidLabel: "Enter a description.",
     invalidAmount: "Enter the amount as a number above zero, for example 45 or 1,500.50.",
-    invalidDates: "Check the dates: the first one must be a real date (between 1950 and 2149), and the last one cannot be before it.",
+    invalidDates: "Check the dates: the first one must be a real date (between 1950 and 2100), and the last one cannot be before it.",
     saved: "Recurring expense saved",
     deleted: "Recurring expense deleted",
     createdToast: (n: number) => `${plural(n, "recurring expense")} recorded automatically.`,
@@ -404,18 +411,21 @@ export const en = {
     demoFile: "This file was exported from the demo (sample data). It cannot be imported into your own data.",
     realFileInDemo: "This file holds real data. The demo is not protected like your own data, so only a file exported from the demo can be imported here.",
     invalidFile: "This file is not a valid backup",
+    newerFile: "This file was made by a newer version of the app. Reload the app to update it, then import the file again. Nothing was changed.",
     confirmTitle: "Import a backup",
     confirmMessage: (n: number) => `Merge the ${plural(n, "expense")} from this file with your data? What was changed on one side only is kept. Where the same thing was changed on both sides, the most recent change wins, the history keeps both, and you are told which expense to check.`,
     confirmOk: "Import",
-    imported: (added: number, updated: number, removed: number) =>
-      added + updated + removed === 0
+    imported: (added: number, updated: number, removed: number, extras: number) =>
+      added + updated + removed + extras === 0
         ? "Backup imported: nothing new"
         : `Backup imported: ${[
             added && plural(added, "expense") + " added",
             updated && `${updated} updated`,
             removed && `${removed} removed`,
+            extras && `${plural(extras, "budget or recurring expense", "budgets or recurring expenses")} updated`,
           ].filter(Boolean).join(", ")}`,
     toCheck: (n: number, labels: string) => `. ${n === 1 ? "1 expense was" : `${n} expenses were`} edited on both devices, please check: ${labels}`,
+    oddDates: (n: number, labels: string) => `. ${n === 1 ? "1 expense" : `${n} expenses`} of the file had an impossible date, corrected or left out, please check: ${labels}`,
   },
   autosave: {
     title: "Automatic save to a file",
@@ -432,6 +442,7 @@ export const en = {
     paused: (file: string) => `Automatic saving to “${file}” is paused: the browser needs your permission again.`,
     resume: "Resume",
     error: (file: string) => `Could not write to “${file}” (moved, deleted, disk full, or a drive that does not answer?). It is not up to date: choose the file again.`,
+    newer: (file: string) => `“${file}” was written by a newer version of the app: it is left as it is, and your latest changes are not in it. Reload the app to update it.`,
     chooseAgain: "Choose the file",
     started: (file: string) => `Automatic saving to “${file}” started`,
     stopped: "Automatic saving stopped",
@@ -754,7 +765,7 @@ export const en = {
       ] },
       { id: "privacy", title: "13. Privacy and code lock", lead: "No account, no server, no tracking: the app makes no request outside itself, and works offline once installed.", points: [
         "Code lock (Backup menu, Set a code…): a code of 4 to 64 characters is asked for when the app is opened, after a delay without use, or when you press Lock now. It keeps curious eyes out; it does not encrypt your data, so backups remain readable.",
-        "Erase all my data… removes every expense, budget and recurring expense from this device, after a confirmation; the code and the language stay. Forgot your code? on the locked screen erases the same data and removes the code.",
+        "Erase all my data… removes every expense, budget and recurring expense from this device, after a confirmation; the code and the language you chose are forgotten too. Forgot your code? on the locked screen does the same.",
         "Install it: on Android, menu > Install app; on a computer, the install icon of the address bar.",
       ] },
       { id: "demo", title: "14. Demo mode", lead: "A separate copy filled with invented expenses covering every status, alert and screen.", points: [
@@ -843,6 +854,8 @@ export const en = {
       `Erase ${n === 1 ? "the 1 expense" : `all ${n} expenses`} and their whole history from this device? This cannot be undone. If you want to keep a copy, export a full backup first.`,
     extrasNote: (b: number, r: number) => ` This also erases your ${[b ? plural(b, "budget") : "", r ? plural(r, "recurring expense") : ""].filter(Boolean).join(" and ")}.`,
     onlyExtras: (b: number, r: number) => `Erase your ${[b ? plural(b, "budget") : "", r ? plural(r, "recurring expense") : ""].filter(Boolean).join(" and ")} from this device? This cannot be undone. If you want to keep a copy, export a full backup first.`,
+    settingsNote: (code: boolean) => ` ${code ? "Your code and the language you chose are" : "The language you chose is"} forgotten too.`,
+    failed: "The data could not be erased. Close the other windows of the app and try again.",
     messageAutosaveStale: (file: string) => ` Automatic saving to “${file}” is not up to date (it is paused or in error): the file may be missing your latest changes. Export a full backup first.`,
     messageAutosave: (file: string) => ` Automatic saving to “${file}” will be stopped; that file is not changed and keeps your last data. To get that data back, choose that file again with “Use an existing file…” (or use “Import a backup”).`,
     ok: "Erase everything",

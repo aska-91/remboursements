@@ -1,6 +1,6 @@
 import { openDB, unwrap, type DBSchema, type IDBPDatabase } from "idb";
 import type { Budget, Claim, Doc, Recurring } from "../domain/types";
-import { mergeDocs, normalizeBudgets, normalizeRecurring, upgradeClaim } from "../domain/data";
+import { mergeDocs, normalizeBudgets, normalizeDeleted, normalizeRecurring, upgradeClaim } from "../domain/data";
 import type { Storage } from "./Storage";
 
 interface Schema extends DBSchema {
@@ -77,7 +77,7 @@ async function readAll(db: Db): Promise<Doc> {
     tx.done,
   ]);
   // Records written by earlier versions may lack newer fields: complete them on the way in.
-  return { version: 3, claims: claims.map(upgradeClaim), budgets: normalizeBudgets(budgets), recurring: normalizeRecurring(recurring), deleted: (deleted as Doc["deleted"] | undefined) ?? {} };
+  return { version: 3, claims: claims.map(upgradeClaim), budgets: normalizeBudgets(budgets), recurring: normalizeRecurring(recurring), deleted: normalizeDeleted(deleted) };
 }
 
 export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): Storage {
@@ -96,7 +96,7 @@ export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): St
         claims: raw.map(upgradeClaim),
         budgets: normalizeBudgets(await meta.get("budgets")),
         recurring: normalizeRecurring(await meta.get("recurring")),
-        deleted: ((await meta.get("deleted")) as Doc["deleted"] | undefined) ?? {},
+        deleted: normalizeDeleted(await meta.get("deleted")),
       };
       const merged = mergeDocs(stored, doc);
       const keep = new Set(merged.claims.map((c) => c.id));

@@ -20,6 +20,12 @@ export const fr: Strings = {
   startBlocked: "L'application a été mise à jour, mais une autre fenêtre est encore ouverte sur la version précédente. Terminez-y votre saisie, ou fermez cette fenêtre\u00a0: celle-ci continuera toute seule.",
   startNewer: "Les données de cet appareil ont été ouvertes avec une version de l'application plus récente que celle-ci. Rien n'a été effacé. Rechargez pour obtenir la nouvelle version\u00a0; si ce message revient, fermez toutes les fenêtres de l'application, puis rouvrez-la.",
   startReload: "Recharger",
+  clock: {
+    past: (day) => `Cet appareil se croit le ${day}, ce qui n'est pas possible.`,
+    future: (day) => `Cet appareil se croit le ${day}, ce qui est sans doute faux.`,
+    fix: "Rien n'est enregistré tant que son horloge n'est pas à l'heure, car les dates décident de la version gardée d'une dépense. Dans les réglages de l'appareil, à Date et heure, activez le réglage automatique, puis revenez ici.",
+    refused: "Non enregistré\u00a0: l'horloge de cet appareil est fausse. Corrigez sa date dans les réglages, puis réessayez.",
+  },
   superseded: "L'application a été mise à jour dans une autre fenêtre. Celle-ci se rechargera dès que votre saisie sera enregistrée ou fermée.",
   notice: {
     updated: "Cette fenêtre a été rechargée parce que l'application a été mise à jour dans une autre. Tout ce que vous aviez enregistré est là.",
@@ -168,12 +174,13 @@ export const fr: Strings = {
     start: "Première date",
     end: "Dernière date (facultatif)",
     startHint: "Les dates jusqu'à aujourd'hui sont créées tout de suite.",
+    goesOnHint: "Elle était terminée\u00a0: elle reprend à partir d'aujourd'hui. Les dates passées entre-temps ne sont pas créées.",
     preview: (n) => `${plural(n, "dépense datée", "dépenses datées")} jusqu'à aujourd'hui ${n === 1 ? "sera enregistrée" : "seront enregistrées"} dès que vous enregistrez.`,
     confirmMany: (n) => `Oui, créer ces ${n} dépenses`,
     save: "Enregistrer",
     invalidLabel: "Indiquez une description.",
     invalidAmount: "Indiquez le montant sous forme de nombre supérieur à zéro, par exemple 45 ou 1 500,50.",
-    invalidDates: "Vérifiez les dates : la première doit être une vraie date (entre 1950 et 2149), et la dernière ne peut pas la précéder.",
+    invalidDates: "Vérifiez les dates : la première doit être une vraie date (entre 1950 et 2100), et la dernière ne peut pas la précéder.",
     saved: "Dépense récurrente enregistrée",
     deleted: "Dépense récurrente supprimée",
     createdToast: (n) => `${plural(n, "dépense récurrente enregistrée", "dépenses récurrentes enregistrées")} automatiquement.`,
@@ -395,18 +402,21 @@ export const fr: Strings = {
     demoFile: "Ce fichier a été exporté depuis la démonstration (données d'exemple). Il ne peut pas être importé dans vos propres données.",
     realFileInDemo: "Ce fichier contient de vraies données. La démonstration n'est pas protégée comme vos propres données : seul un fichier exporté depuis la démonstration peut y être importé.",
     invalidFile: "Ce fichier n'est pas une sauvegarde valide",
+    newerFile: "Ce fichier vient d'une version plus récente de l'application. Rechargez l'application pour la mettre à jour, puis importez-le à nouveau. Rien n'a été modifié.",
     confirmTitle: "Importer une sauvegarde",
     confirmMessage: (n) => `Fusionner ${n === 1 ? "la" : "les"} ${plural(n, "dépense", "dépenses")} de ce fichier avec vos données ? Ce qui n'a été modifié que d'un côté est gardé. Si la même chose a été modifiée des deux côtés, la modification la plus récente l'emporte, l'historique garde les deux, et la dépense à vérifier vous est indiquée.`,
     confirmOk: "Importer",
-    imported: (added, updated, removed) =>
-      added + updated + removed === 0
+    imported: (added, updated, removed, extras) =>
+      added + updated + removed + extras === 0
         ? "Sauvegarde importée : rien de nouveau"
         : `Sauvegarde importée : ${[
             added && plural(added, "dépense ajoutée", "dépenses ajoutées"),
             updated && plural(updated, "mise à jour", "mises à jour"),
             removed && plural(removed, "supprimée", "supprimées"),
+            extras && plural(extras, "budget ou dépense récurrente mis à jour", "budgets ou dépenses récurrentes mis à jour"),
           ].filter(Boolean).join(", ")}`,
     toCheck: (n, labels) => `. ${n === 1 ? "1 dépense modifiée" : `${n} dépenses modifiées`} sur les deux appareils, à vérifier\u00a0: ${labels}`,
+    oddDates: (n, labels) => `. ${n === 1 ? "1 dépense" : `${n} dépenses`} du fichier avec une date impossible, corrigée ou retirée, à vérifier\u00a0: ${labels}`,
   },
   autosave: {
     title: "Enregistrement automatique dans un fichier",
@@ -423,6 +433,7 @@ export const fr: Strings = {
     paused: (file) => `L'enregistrement automatique dans « ${file} » est en pause : le navigateur demande à nouveau votre autorisation.`,
     resume: "Reprendre",
     error: (file) => `Impossible d'écrire dans « ${file} » (déplacé, supprimé, disque plein, ou lecteur qui ne répond pas\u00a0?). Il n'est pas à jour\u00a0: choisissez à nouveau le fichier.`,
+    newer: (file) => `«\u00a0${file}\u00a0» a été écrit par une version plus récente de l'application\u00a0: il est laissé tel quel, et vos dernières modifications n'y sont pas. Rechargez l'application pour la mettre à jour.`,
     chooseAgain: "Choisir le fichier",
     started: (file) => `Enregistrement automatique dans « ${file} » activé`,
     stopped: "Enregistrement automatique arrêté",
@@ -743,7 +754,7 @@ export const fr: Strings = {
       ] },
       { id: "privacy", title: "13. Confidentialité et verrouillage par code", lead: "Pas de compte, pas de serveur, pas de suivi\u00a0: l'application ne fait aucune requête en dehors d'elle-même et fonctionne hors ligne une fois installée.", points: [
         "Verrouillage par code (menu Sauvegarde, Définir un code…)\u00a0: un code de 4 à 64 caractères est demandé à l'ouverture, après un délai sans utilisation ou avec Verrouiller. Il éloigne les curieux\u00a0; il ne chiffre pas vos données, donc les sauvegardes restent lisibles.",
-        "Effacer toutes mes données… supprime de cet appareil toutes les dépenses, tous les budgets et toutes les récurrences, après confirmation\u00a0; le code et la langue restent. Code oublié\u00a0? sur l'écran verrouillé efface les mêmes données et retire le code.",
+        "Effacer toutes mes données… supprime de cet appareil toutes les dépenses, tous les budgets et toutes les récurrences, après confirmation\u00a0; le code et la langue choisie sont oubliés aussi. Code oublié\u00a0? sur l'écran verrouillé fait la même chose.",
         "Installez-la\u00a0: sur Android, menu > Installer l'application\u00a0; sur ordinateur, l'icône d'installation de la barre d'adresse.",
       ] },
       { id: "demo", title: "14. Mode démonstration", lead: "Une copie séparée remplie de dépenses inventées couvrant chaque statut, alerte et écran.", points: [
@@ -832,6 +843,8 @@ export const fr: Strings = {
       `Effacer ${n === 1 ? "la dépense" : `les ${n} dépenses`} et tout l'historique de cet appareil ? Cette action est irréversible. Si vous voulez en garder une copie, exportez d'abord une sauvegarde complète.`,
     extrasNote: (b, r) => ` Cela efface aussi ${[b ? plural(b, "budget", "budgets") : "", r ? plural(r, "dépense récurrente", "dépenses récurrentes") : ""].filter(Boolean).join(" et ")}.`,
     onlyExtras: (b, r) => `Effacer ${[b ? plural(b, "budget", "budgets") : "", r ? plural(r, "dépense récurrente", "dépenses récurrentes") : ""].filter(Boolean).join(" et ")} de cet appareil ? Cette action est irréversible. Si vous voulez en garder une copie, exportez d'abord une sauvegarde complète.`,
+    settingsNote: (code) => (code ? " Votre code et la langue choisie sont oubliés aussi." : " La langue choisie est oubliée aussi."),
+    failed: "Les données n'ont pas pu être effacées. Fermez les autres fenêtres de l'application et réessayez.",
     messageAutosaveStale: (file) => ` L'enregistrement automatique dans « ${file} » n'est pas à jour (en pause ou en erreur) : le fichier peut ne pas contenir vos dernières modifications. Exportez d'abord une sauvegarde complète.`,
     messageAutosave: (file) => ` L'enregistrement automatique dans « ${file} » sera arrêté ; ce fichier n'est pas modifié et garde vos dernières données. Pour les retrouver, choisissez à nouveau ce fichier avec « Utiliser un fichier existant… » (ou utilisez « Importer une sauvegarde »).`,
     ok: "Tout effacer",

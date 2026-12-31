@@ -1,5 +1,5 @@
 import type { Page } from "@playwright/test";
-import { expect, start, test } from "./fixtures";
+import { expect, saved, start, test } from "./fixtures";
 
 /** Replaces the native file picker with a file in the browser's private file system (same API). */
 async function fakePicker(page: Page) {
@@ -60,13 +60,19 @@ test("saves to the chosen file after every change, and stops when asked", async 
   }
 
   // Stop: the file no longer changes.
+  await page.clock.install();
   await openMenu(page);
   await page.getByRole("button", { name: "Stop automatic saving" }).click();
   const before = await readFile(page);
   await card.getByRole("button", { name: "Add note" }).click();
   await page.getByRole("dialog").getByLabel("Note").fill("Not saved to the file");
   await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
-  await page.waitForTimeout(1500);
+  await saved(page);
+  await expect(card.getByText("History (4)")).toBeVisible(); // recorded in the app…
+  // …and nothing is left that could write to the file: a write would come 0.8 s after the change. The time is jumped over, not waited for.
+  await page.clock.runFor(5000);
+  await openMenu(page);
+  await expect(page.getByRole("button", { name: "Save automatically to a new file…" })).toBeVisible(); // not linked any more
   expect(await readFile(page)).toBe(before);
 });
 
@@ -110,6 +116,40 @@ test("erasing right after a change still leaves that change in the file", async 
   expect(text).toContain("Last change before erasing");
 });
 
+test("erasing everything also forgets the code and the language, and goes on even if automatic saving cannot be stopped", async ({ page }) => {
+  await fakePicker(page);
+  await start(page, { demo: true });
+  await writeFile(page, "");
+  await page.getByLabel("Language").selectOption("fr");
+  await page.getByLabel("Langue").selectOption("en");
+  await openMenu(page);
+  await page.getByRole("button", { name: "Set a code…" }).click();
+  const lock = page.getByRole("dialog");
+  await lock.getByLabel("New code", { exact: true }).fill("1234");
+  await lock.getByLabel("Repeat the new code").fill("1234");
+  await lock.getByRole("button", { name: "Set the code" }).click();
+  await expect(page.locator(".toast")).toHaveText("Code set");
+  await openMenu(page);
+  await page.getByRole("button", { name: "Save automatically to a new file…" }).click();
+  await expect.poll(async () => JSON.parse((await readFile(page)) || "{}").claims?.length).toBe(8);
+  // The browser refuses to forget the file.
+  await page.evaluate(() => {
+    const put = IDBObjectStore.prototype.put;
+    IDBObjectStore.prototype.put = function (value: unknown, key?: IDBValidKey) {
+      if (key === "autoSaveFile") throw new DOMException("refused", "UnknownError");
+      return put.call(this, value, key);
+    };
+  });
+  await openMenu(page);
+  await page.getByRole("button", { name: "Erase all my data…" }).click();
+  await expect(page.getByRole("dialog")).toContainText("Your code and the language you chose are forgotten too.");
+  await page.getByRole("dialog").getByRole("button", { name: "Erase everything" }).click();
+  await expect(page.locator(".empty")).toBeVisible(); // not the locked screen
+  await expect(page.getByText("Everything was erased from this device, but automatic saving could not be stopped cleanly")).toBeVisible();
+  expect(await page.evaluate(() => Object.keys(localStorage))).toEqual([]);
+  expect(JSON.parse(await readFile(page)).claims).toHaveLength(8);
+});
+
 test("after an erase, choosing the same file with 'Use an existing file' brings the data back", async ({ page }) => {
   await fakePicker(page);
   await start(page, { demo: true });
@@ -134,7 +174,7 @@ test("an existing file that cannot be merged is left untouched and not linked", 
   for (const [text, message] of [
     ['{"hello":"world"}', "This file is not a valid backup"],
     ['{"version":3,"claims":[', "This file is not a valid backup"],
-    ['{"version":4,"claims":[]}', "This file is not a valid backup"],
+    ['{"version":4,"claims":[]}', "This file was made by a newer version of the app. Reload the app to update it, then import the file again. Nothing was changed."],
   ] as const) {
     await writeFile(page, text);
     await openMenu(page);

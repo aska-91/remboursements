@@ -4,6 +4,8 @@ import { VitePWA } from "vite-plugin-pwa";
 
 export default defineConfig({
   base: "./",
+  // The day of the build (not the minute: two builds of the same day are the same): a clock before it is wrong.
+  define: { __BUILT_AT__: Math.floor(Date.now() / 86_400_000) * 86_400_000 },
   plugins: [
     preact(),
     VitePWA({

@@ -15,7 +15,7 @@ import { RecurringView } from "./RecurringView";
 import { LiveView } from "./LiveView";
 import { quickClaim, type LiveScope, type QuickInput } from "../domain/live";
 import { formatMoney } from "../domain/money";
-import { today as todayNow } from "../domain/dates";
+import { formatDate, today as todayNow } from "../domain/dates";
 import { RecurringDialog } from "./dialogs/RecurringDialog";
 import { deleteRecurring, dueOccurrences, generateDue, saveRecurring, setRecurringPaused, type RecurringInput } from "../domain/recurring";
 import type { Recurring } from "../domain/types";
@@ -107,7 +107,8 @@ function stillThere(d: DialogSpec, doc: Doc): boolean {
 function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) {
   useStepAside(opened, letGo);
   const [notice, setNotice] = useState(takeNotice);
-  const data = useAppData(opened);
+  const [toastMsg, toast] = useToast();
+  const data = useAppData(opened, () => toast(strings.clock.refused));
   const [lang, setLangState] = useState<Lang>(getLang());
   const changeLang = (l: Lang) => {
     applyLang(l);
@@ -118,9 +119,13 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
     document.documentElement.dataset.demo = "";
     document.title = `${strings.demo.titlePrefix} · ${strings.appName}`;
   }, [opened.demo, lang]);
-  const [dialog, setDialog] = useState<DialogSpec | null>(null);
+  const [dialog, showDialog] = useState<DialogSpec | null>(null);
+  // Said before anything is typed, not when it is too late.
+  const setDialog = (d: DialogSpec | null) => {
+    if (d && d.kind !== "guide" && d.kind !== "lock" && !(d.kind === "confirm" && d.anyClock) && data.clockWrong()) return toast(strings.clock.refused);
+    showDialog(d);
+  };
   const [view, setView] = useState<"tracking" | "live" | "insights" | "history" | "budgets" | "recurring">("tracking");
-  const [toastMsg, toast] = useToast();
   const autosave = useAutoSave(data, opened.mirror, toast);
   const backup = useBackupReminder(data.doc, { autosaveActive: autosave.status.state === "active" || !autosave.ready, demo: !!opened.demo, today: data.today });
   const reminders = useReminders(data.doc, { demo: !!opened.demo, today: data.today });
@@ -141,22 +146,22 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
     // The date is read now, not when the screen was drawn: an entry just after midnight is dated today.
     const input = { ...q, date: todayNow() };
     quickClaim(input, 0); // checked first, so that a refusal reaches the form
-    data.updateDoc((d, now) => ({ ...d, claims: [quickClaim(input, now), ...d.claims] }));
+    if (!data.updateDoc((d, now) => ({ ...d, claims: [quickClaim(input, now), ...d.claims] }))) throw new Error("wrong clock");
     toast(strings.live.quickAdded(formatMoney(q.amount), strings.groups[q.group]));
   };
   const budgets = data.doc.budgets ?? [];
   const recurring = data.doc.recurring ?? [];
   // Recurring expenses are recorded when they fall due: at start-up, when a model changes and when the day changes.
   useEffect(() => {
+    if (data.clock) return; // with a wrong date, years of expenses could be created
     const due = dueOccurrences(data.doc, data.today);
-    if (!due.length) return;
-    data.updateDoc((d, now) => generateDue(d, data.today, now));
+    if (!due.length || !data.updateDoc((d, now) => generateDue(d, data.today, now))) return;
     toast(strings.recurring.createdToast(due.length));
-  }, [data.today, data.doc.recurring, data.doc.claims.length, opened.demo]);
+  }, [data.today, data.clock, data.doc.recurring, data.doc.claims.length, opened.demo]);
   const saveRecurringInput = (input: RecurringInput) => {
     // Checked first, so that a refusal reaches the dialog instead of being lost inside the save.
-    saveRecurring(data.doc, input, 0);
-    data.updateDoc((d, now) => saveRecurring(d, input, now));
+    saveRecurring(data.doc, input, data.today, 0);
+    if (!data.updateDoc((d, now) => saveRecurring(d, input, data.today, now))) return;
     toast(strings.recurring.saved);
   };
   const askDeleteRecurring = (r: Recurring) =>
@@ -168,16 +173,14 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
         okLabel: strings.recurring.remove,
         danger: true,
         onOk: () => {
-          data.updateDoc((d, now) => deleteRecurring(d, r.id, now));
-          toast(strings.recurring.deleted);
+          if (data.updateDoc((d, now) => deleteRecurring(d, r.id, now))) toast(strings.recurring.deleted);
         },
       },
     });
   const saveBudgetInput = (input: BudgetInput) => {
     // Checked first, so that a refusal (another budget covers that campaign) reaches the dialog instead of being lost inside the save.
     saveBudget(data.doc, input, 0);
-    data.updateDoc((d, now) => saveBudget(d, input, now));
-    toast(strings.budgets.saved);
+    if (data.updateDoc((d, now) => saveBudget(d, input, now))) toast(strings.budgets.saved);
   };
   const askDeleteBudget = (b: Budget) =>
     setDialog({
@@ -188,8 +191,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
         okLabel: strings.budgets.remove,
         danger: true,
         onOk: () => {
-          data.updateDoc((d, now) => deleteBudget(d, b.id, now));
-          toast(strings.budgets.deleted);
+          if (data.updateDoc((d, now) => deleteBudget(d, b.id, now))) toast(strings.budgets.deleted);
         },
       },
     });
@@ -210,7 +212,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
               </select>
             </label>
             <button type="button" class="btn" onClick={() => setDialog({ kind: "guide" })}>{strings.guide.button}</button>
-            <BackupMenu backup={backup} reminders={reminders} demo={!!opened.demo} data={data} toast={toast} confirm={(cfg) => setDialog({ kind: "confirm", cfg })} autosave={autosave} lock={lock} openLock={(mode) => setDialog({ kind: "lock", mode })} />
+            <BackupMenu backup={backup} reminders={reminders} demo={!!opened.demo} data={data} toast={toast} confirm={(cfg, anyClock) => setDialog({ kind: "confirm", cfg, anyClock })} autosave={autosave} lock={lock} openLock={(mode) => setDialog({ kind: "lock", mode })} />
             {lock.config && <button type="button" class="btn" onClick={() => void lock.lockNow()}>{strings.lock.lockNow}</button>}
             <button type="button" class="btn primary" onClick={() => setDialog({ kind: "form" })}>{strings.newExpense}</button>
           </div>
@@ -235,6 +237,11 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
             <button type="button" class="btn small" onClick={() => setNotice(null)}>{strings.notice.close}</button>
           </div>
         )}
+        {data.clock && (
+          <div class="banner bad no-print" role="alert">
+            <span>{strings.clock[data.clock](formatDate(data.today))} {strings.clock.fix}</span>
+          </div>
+        )}
         {!data.persistent && <p class="banner bad" role="alert">{strings.storageNotPersistent}</p>}
         {data.saveError && <p class="banner bad" role="alert">{strings.saveFailed}</p>}
         {autosave.status.state === "paused" && (
@@ -245,7 +252,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
         )}
         {autosave.status.state === "error" && (
           <div class="banner bad" role="alert">
-            <span>{strings.autosave.error(autosave.status.fileName)}</span>
+            <span>{autosave.status.newer ? strings.autosave.newer(autosave.status.fileName) : strings.autosave.error(autosave.status.fileName)}</span>
             <button type="button" class="btn small" onClick={() => void autosave.choose("existing")}>{strings.autosave.chooseAgain}</button>
           </div>
         )}
@@ -300,7 +307,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
         />
       )}
       {dialog?.kind === "recurring" && (!dialog.recurringId || recurring.some((x) => x.id === dialog.recurringId)) && (
-        <RecurringDialog recurring={dialog.recurringId ? recurring.find((x) => x.id === dialog.recurringId) : undefined} today={data.today} onSave={saveRecurringInput} preview={(input) => dueOccurrences(saveRecurring(data.doc, input, 0), data.today).length} onClose={close} />
+        <RecurringDialog recurring={dialog.recurringId ? recurring.find((x) => x.id === dialog.recurringId) : undefined} today={data.today} onSave={saveRecurringInput} preview={(input) => dueOccurrences(saveRecurring(data.doc, input, data.today, 0), data.today).length} onClose={close} />
       )}
       {dialog?.kind === "receipt" && (() => {
         const c = data.doc.claims.find((x) => x.id === dialog.claimId);
@@ -309,8 +316,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
         return (
           <ReceiptDialog claim={c} item={i} today={data.today} onClose={close}
             onOk={(amount, date, writeOff) => {
-              data.updateClaim(c.id, (x, now) => A.recordReceipt(x, i.id, amount, date, writeOff, now));
-              toast(strings.toast.received);
+              if (data.updateClaim(c.id, (x, now) => A.recordReceipt(x, i.id, amount, date, writeOff, now))) toast(strings.toast.received);
             }} />
         );
       })()}
@@ -321,14 +327,12 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
         return (
           <ClaimForm claim={editing} copyOf={copy} claims={data.doc.claims} today={data.today} onClose={close}
             onSave={(input) => {
-              if (editing) {
-                data.updateClaim(editing.id, (x, now) => A.editClaim(x, input, now));
-                toast(strings.toast.edited);
-              } else {
-                // New expenses go first, as in the prototype.
-                data.updateDoc((d, now) => ({ ...d, claims: [A.createClaim(input, now), ...d.claims] }));
-                toast(strings.toast.added);
-              }
+              // New expenses go first, as in the prototype. Refused: the form stays open.
+              const done = editing
+                ? data.updateClaim(editing.id, (x, now) => A.editClaim(x, input, now))
+                : data.updateDoc((d, now) => ({ ...d, claims: [A.createClaim(input, now), ...d.claims] }));
+              if (!done) throw new Error(strings.clock.refused);
+              toast(editing ? strings.toast.edited : strings.toast.added);
             }} />
         );
       })()}

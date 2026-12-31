@@ -4,7 +4,7 @@ import { DEFAULT_DELAY_DAYS, GROUPS, HEALTH_CATEGORIES, REFUND_MODES, SHOP_CATEG
 import { beneficiaryChoices, practitionerChoices, projectChoices, storeChoices, subcategoryChoices } from "../../domain/report";
 import { blankItem, copyInput, defaultClaimBy, defaultDue, defaultItems, defaultSource, isLocked, newId, type ClaimInput } from "../../domain/actions";
 import { labelChoices, latestByLabel } from "../../domain/list";
-import { addDays } from "../../domain/dates";
+import { addDays, MAX_DATE, MIN_DATE } from "../../domain/dates";
 import { parseTypedAmount, toEuros } from "../../domain/money";
 import { AmountField, amountError } from "../components/AmountField";
 import { Dialog } from "../components/Dialog";
@@ -228,9 +228,9 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
         needsRequest: request, claimBy: request ? claimBy : "", sentDate: request ? sentDate : "",
         items: rows.map((r) => ({ id: r.id, source: r.source, expected: centsOf(r.expected), due: r.due })),
       });
-    } catch {
+    } catch (e) {
       // Nothing was saved: keep the form open so that the entry is not lost.
-      return setError(strings.form.saveFailed);
+      return setError((e as Error).message === strings.clock.refused ? strings.clock.refused : strings.form.saveFailed);
     }
     onClose();
   };
@@ -240,7 +240,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
       <form class="stack" onSubmit={submit} ref={form}>
         {copyOf && <p class="hint" role="status">{strings.form.copiedFrom(copyOf.label, copyOf.date)}</p>}
         <div class="grid2">
-          <label class="f">{strings.form.date}<input type="date" required min="1950-01-01" max="2149-12-31" value={date} onInput={val(changeDate)} /></label>
+          <label class="f">{strings.form.date}<input type="date" required min={MIN_DATE} max={MAX_DATE} value={date} onInput={val(changeDate)} /></label>
           <label class="f">
             {strings.form.family}
             <select value={group} onChange={val((v) => changeGroup(v as Group))}>
@@ -309,14 +309,14 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
           <fieldset class="block">
             <legend>{strings.form.returnBlock}</legend>
             <div class="grid2">
-              <label class="f">{strings.form.returnBy}<input type="date" value={returnBy} onInput={val(setReturnBy)} /></label>
+              <label class="f">{strings.form.returnBy}<input type="date" min={MIN_DATE} max={MAX_DATE} value={returnBy} onInput={val(setReturnBy)} /></label>
               <label class="f">
                 {strings.form.refundMode}
                 <select value={refundMode} onChange={val((v) => { setClassTouched(true); setRefundMode(v as RefundMode); })}>
                   {REFUND_MODES.map((m) => <option key={m} value={m}>{strings.refundModeOptions[m]}</option>)}
                 </select>
               </label>
-              <label class="f">{strings.form.returnedDate}<input type="date" value={returnedDate} onInput={val(setReturnedDate)} /></label>
+              <label class="f">{strings.form.returnedDate}<input type="date" min={MIN_DATE} max={MAX_DATE} value={returnedDate} onInput={val(setReturnedDate)} /></label>
               <label class="f">{strings.form.tracking}<input type="text" maxLength={60} value={tracking} onInput={val(setTracking)} /></label>
             </div>
             <p class="hint">{strings.form.returnHint}</p>
@@ -330,8 +330,8 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
             {needsRequest && (
               <>
                 <div class="grid2">
-                  <label class="f">{strings.form.claimBy}<input type="date" value={claimBy} onInput={val((v) => { setClaimBy(v); setClaimByTouched(true); })} /></label>
-                  <label class="f">{strings.form.sentDate}<input type="date" value={sentDate} onInput={val(setSentDate)} /></label>
+                  <label class="f">{strings.form.claimBy}<input type="date" min={MIN_DATE} max={MAX_DATE} value={claimBy} onInput={val((v) => { setClaimBy(v); setClaimByTouched(true); })} /></label>
+                  <label class="f">{strings.form.sentDate}<input type="date" min={MIN_DATE} max={MAX_DATE} value={sentDate} onInput={val(setSentDate)} /></label>
                 </div>
                 <p class="hint">{group === "health" ? strings.form.requestHint : strings.form.requestHintOther}</p>
               </>
@@ -355,7 +355,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
               <AmountField label={strings.form.expected} value={r.expected} onInput={(v) => setRow(r.id, { expected: v })} showError={amountsRefused} />
               <label class="f">
                 {strings.form.due}
-                <input type="date" value={r.due} onInput={val((v) => setRow(r.id, { due: v, dueTouched: true }))} />
+                <input type="date" min={MIN_DATE} max={MAX_DATE} value={r.due} onInput={val((v) => setRow(r.id, { due: v, dueTouched: true }))} />
               </label>
               {r.locked ? (
                 <p class="hint rm" id={`locked-${r.id}`}>{strings.form.lockedLine}</p>

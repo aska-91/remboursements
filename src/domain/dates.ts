@@ -65,9 +65,19 @@ export function isValidYmd(s: unknown): s is Ymd {
   return fromUtc(Date.UTC(y, m - 1, d)) === s;
 }
 
-/** A real date the app accepts for an expense: 1950 to 2149. */
+/** The dates the app accepts, typed or read from a file. */
+export const MIN_DATE: Ymd = "1950-01-01";
+export const MAX_DATE: Ymd = "2100-12-31";
+
+/** A real date within these limits. */
 export function isSupportedDate(s: unknown): s is Ymd {
-  return isValidYmd(s) && s >= "1950-01-01" && s <= "2149-12-31";
+  return isValidYmd(s) && s >= MIN_DATE && s <= MAX_DATE;
+}
+
+/** A date read from a file or from the device: a year typed with two digits (0026) is read as meant (2026); "" when it cannot be used. */
+export function cleanDate(s: unknown): Ymd {
+  const d = typeof s === "string" && s.startsWith("00") ? `20${s.slice(2)}` : s;
+  return isSupportedDate(d) ? d : "";
 }
 
 /** First day of the month of `s`. */
