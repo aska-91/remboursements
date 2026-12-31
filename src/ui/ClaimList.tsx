@@ -23,9 +23,11 @@ interface Props {
   onAdd: () => void;
   /** Starts the demo; absent while already in the demo. */
   onDemo?: () => void;
+  /** The filters and the search were put back to show an expense just added. */
+  onFiltersCleared: () => void;
 }
 
-export const ClaimList = memo(function ClaimList({ lang, claims, today, actions, onAdd, onDemo }: Props) {
+export const ClaimList = memo(function ClaimList({ lang, claims, today, actions, onAdd, onDemo, onFiltersCleared }: Props) {
   const [filter, setFilterState] = useSessionState<ListFilter>("list.filter", "in_progress");
   const [search, setSearchState] = useSessionState("list.search", "");
   const [category, setCategoryState] = useSessionState<Category | "all">("list.category", "all");
@@ -60,6 +62,7 @@ export const ClaimList = memo(function ClaimList({ lang, claims, today, actions,
       if (!target.added) return;
       const f = matchesFilter(claim, filter, today) ? filter : matchesFilter(claim, "in_progress", today) ? "in_progress" : "all";
       setFilterState(f); setSearchState(""); setCategoryState("all");
+      onFiltersCleared();
       at = place(listClaims(claims, { filter: f, search: "", category: "all", categoryLabel }, today));
     } else if (at < limit) return showCard(target.id);
     firstNew.current = target.id;

@@ -31,7 +31,7 @@ export const en = {
     refused: "Not recorded: the clock of this device is wrong. Correct its date in the settings, then try again.",
     trust: "My clock is right, continue",
     trustTitle: "Is the date right?",
-    trustMessage: (day: string) => `This device believes it is ${day}. If that is today's date, you can continue: the app had only not been updated for a very long time. If it is not, correct the clock first: expenses would be recorded with wrong dates, and recurring expenses would be created up to that day.`,
+    trustMessage: (day: string, due: number) => `This device believes it is ${day}. If that is today's date, you can continue: the app had only not been updated for a very long time. If it is not, correct the clock first: expenses would be recorded with wrong dates.${due ? ` ${plural(due, "recurring expense")} dated up to that day will be created at once if you continue.` : ""}`,
     trustOk: "The date is right",
   },
   superseded: "The app was updated in another window. This window will reload as soon as your entry is saved or closed (in the quick entry: added or cleared).",
@@ -876,6 +876,7 @@ export const en = {
 
   toast: {
     added: "Expense added",
+    addedCleared: "Expense added. Filters cleared to show it.",
     edited: "Expense edited",
     received: "Refund recorded",
     writtenOff: "Gap accepted as out-of-pocket",

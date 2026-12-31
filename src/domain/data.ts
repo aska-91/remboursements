@@ -225,6 +225,24 @@ export function normalizeRecurring(raw: unknown): Recurring[] {
   return out;
 }
 
+/** A whole data set already in memory, whose times were read or recorded before the clock was put right (see openDoc.ts). The very same object when there is nothing to bring back. */
+export function settleDoc(d: Doc, now: number): Doc {
+  const each = <T>(list: T[], f: (x: T) => T): T[] => {
+    const out = list.map(f);
+    return out.some((x, k) => x !== list[k]) ? out : list;
+  };
+  const mod = <T extends { mod: number }>(x: T): T => {
+    const t = settleTime(x.mod, now);
+    return t === x.mod ? x : { ...x, mod: t };
+  };
+  const claims = each(d.claims, (c) => settleClaimTimes(c, now));
+  const budgets = each(d.budgets ?? [], mod);
+  const recurring = each(d.recurring ?? [], mod);
+  const deletedWrong = Object.values(d.deleted).some((t) => settleTime(t, now) !== t);
+  if (claims === d.claims && !deletedWrong && budgets === (d.budgets ?? budgets) && recurring === (d.recurring ?? recurring)) return d;
+  return { ...d, claims, budgets, recurring, deleted: deletedWrong ? Object.fromEntries(Object.entries(d.deleted).map(([k, t]) => [k, settleTime(t, now)])) : d.deleted };
+}
+
 export function emptyDoc(): Doc {
   return { version: 3, claims: [], budgets: [], recurring: [], deleted: {} };
 }

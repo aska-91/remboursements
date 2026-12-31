@@ -139,6 +139,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
   const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data.updateClaim, data.updateDoc, data.today, lang]);
   const addExpense = useCallback(() => setDialog({ kind: "form" }), []);
   const seeDemo = useCallback(() => void startDemo().then((ok) => { if (!ok) toast(strings.demo.unavailable); }), []);
+  const sayCleared = useCallback(() => toast(strings.toast.addedCleared), []);
   const close = () => setDialog(null);
   // What the open dialog is about was deleted in another window: say why the form goes away.
   const gone = !!dialog && !stillThere(dialog, data.doc);
@@ -161,15 +162,16 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
   const recurring = data.doc.recurring ?? [];
   // Recurring expenses are recorded when they fall due: at start-up, when a model changes and when the day changes.
   useEffect(() => {
-    if (data.clock) return; // with a wrong date, years of expenses could be created
-    const due = dueOccurrences(data.doc, data.today);
-    if (!due.length || !data.updateDoc((d, now) => generateDue(d, data.today, now))) return;
+    if (data.clock || data.clockWrongNow()) return; // with a wrong date, years of expenses could be created
+    // The date of this very moment, here and below: the one on the screen may be older than a correction of the clock.
+    const due = dueOccurrences(data.doc, todayNow());
+    if (!due.length || !data.updateDoc((d, now) => generateDue(d, todayNow(), now))) return;
     toast(strings.recurring.createdToast(due.length));
   }, [data.today, data.clock, data.doc.recurring, data.doc.claims.length, opened.demo]);
   const saveRecurringInput = (input: RecurringInput) => {
     // Checked first, so that a refusal reaches the dialog instead of being lost inside the save.
-    saveRecurring(data.doc, input, data.today, 0);
-    if (!data.updateDoc((d, now) => saveRecurring(d, input, data.today, now))) throw new ClockRefused();
+    saveRecurring(data.doc, input, todayNow(), 0);
+    if (!data.updateDoc((d, now) => saveRecurring(d, input, todayNow(), now))) throw new ClockRefused();
     toast(strings.recurring.saved);
   };
   const askDeleteRecurring = (r: Recurring) =>
@@ -199,7 +201,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
     showDialog({ kind: "confirm", anyClock: true, cfg: { title: U.typedTitle, message: U.typedMessage, okLabel: U.typedOk, danger: true, onOk: () => void update(true) } });
   };
   const askTrustClock = () =>
-    showDialog({ kind: "confirm", anyClock: true, cfg: { title: strings.clock.trustTitle, message: strings.clock.trustMessage(formatDate(todayNow())), okLabel: strings.clock.trustOk, onOk: data.trustClock } });
+    showDialog({ kind: "confirm", anyClock: true, cfg: { title: strings.clock.trustTitle, message: strings.clock.trustMessage(formatDate(todayNow()), dueOccurrences(data.doc, todayNow()).length), okLabel: strings.clock.trustOk, onOk: data.trustClock } });
   const askDeleteBudget = (b: Budget) =>
     setDialog({
       kind: "confirm",
@@ -298,7 +300,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
           <LiveView claims={data.doc.claims} budgets={budgets} today={data.today} scope={liveScope} onScope={setLiveScope} onAdd={addQuick} onSeeBudgets={() => setView("budgets")} />
         ) : view === "recurring" ? (
           <RecurringView recurring={recurring} claims={data.doc.claims} today={data.today} onAdd={() => setDialog({ kind: "recurring" })} onEdit={(r) => setDialog({ kind: "recurring", recurringId: r.id })}
-            onPause={(r) => data.updateDoc((d, now) => setRecurringPaused(d, r.id, !r.paused, data.today, now))} onDelete={askDeleteRecurring} />
+            onPause={(r) => data.updateDoc((d, now) => setRecurringPaused(d, r.id, !r.paused, todayNow(), now))} onDelete={askDeleteRecurring} />
         ) : view === "budgets" ? (
           <BudgetsView claims={data.doc.claims} budgets={budgets} today={data.today} onAdd={() => setDialog({ kind: "budget" })} onEdit={(b) => setDialog({ kind: "budget", budgetId: b.id })} onDelete={askDeleteBudget} />
         ) : view === "history" ? (
@@ -315,7 +317,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
               <YearTotals lang={lang} claims={data.doc.claims} today={data.today} />
             </aside>
             <main class="main">
-              <ClaimList lang={lang} claims={data.doc.claims} today={data.today} actions={actions} onAdd={addExpense} onDemo={opened.demo ? undefined : seeDemo} />
+              <ClaimList lang={lang} claims={data.doc.claims} today={data.today} actions={actions} onAdd={addExpense} onDemo={opened.demo ? undefined : seeDemo} onFiltersCleared={sayCleared} />
             </main>
           </div>
         )}
@@ -332,7 +334,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
         />
       )}
       {dialog?.kind === "recurring" && (!dialog.recurringId || recurring.some((x) => x.id === dialog.recurringId)) && (
-        <RecurringDialog recurring={dialog.recurringId ? recurring.find((x) => x.id === dialog.recurringId) : undefined} today={data.today} onSave={saveRecurringInput} preview={(input) => data.clock ? 0 : dueOccurrences(saveRecurring(data.doc, input, data.today, 0), data.today).length} onClose={close} />
+        <RecurringDialog recurring={dialog.recurringId ? recurring.find((x) => x.id === dialog.recurringId) : undefined} today={data.today} onSave={saveRecurringInput} preview={(input) => data.clockWrongNow() ? 0 : dueOccurrences(saveRecurring(data.doc, input, todayNow(), 0), todayNow()).length} onClose={close} />
       )}
       {dialog?.kind === "receipt" && (() => {
         const c = data.doc.claims.find((x) => x.id === dialog.claimId);

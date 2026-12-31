@@ -9,6 +9,7 @@ import { kindLabel } from "./labels";
 import { whyRefused } from "./clockRefused";
 import { getLang, strings } from "./strings";
 import { AmountRead, ambiguity } from "./components/AmountRead";
+import { useFormError } from "./formError";
 
 const monthName = (month: string) =>
   new Intl.DateTimeFormat(getLang(), { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-15T12:00:00Z`));
@@ -99,7 +100,7 @@ function QuickEntry({ group, claims, paid, onAdd }: QuickProps) {
   const [sub, setSub] = useState("");
   const [label, setLabel] = useState("");
   const [who, setWho] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError, tries] = useFormError();
   /** What was just added: stays on screen (the toast goes away, and a phone keyboard may hide it). */
   const [added, setAdded] = useState("");
   const amountRef = useRef<HTMLInputElement>(null);
@@ -154,7 +155,7 @@ function QuickEntry({ group, claims, paid, onAdd }: QuickProps) {
           <label class="f">{V.quickFor}<input type="text" maxLength={60} autoComplete="off" value={who} onInput={(e) => setWho((e.target as HTMLInputElement).value)} /></label>
         </div>
         {added && !error && <p class="hint" role="status">{V.quickDone(added, formatMoney(paid))}</p>}
-        {error && <p id="quick-error" class="form-error" role="alert">{error}</p>}
+        {error && <p key={tries} id="quick-error" class="form-error" role="alert">{error}</p>}
         <div class="row"><button type="submit" class="btn primary">{V.quickAdd}</button></div>
       </form>
     </section>

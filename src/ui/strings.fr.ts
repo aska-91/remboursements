@@ -32,7 +32,7 @@ export const fr: Strings = {
     refused: "Non enregistré\u00a0: l'horloge de cet appareil est fausse. Corrigez sa date dans les réglages, puis réessayez.",
     trust: "Mon horloge est juste, continuer",
     trustTitle: "La date est-elle juste\u00a0?",
-    trustMessage: (day) => `Cet appareil se croit le ${day}. Si c'est bien la date d'aujourd'hui, vous pouvez continuer\u00a0: l'application n'avait simplement pas été mise à jour depuis très longtemps. Sinon, corrigez d'abord l'horloge\u00a0: des dépenses seraient enregistrées à de fausses dates, et les dépenses récurrentes créées jusqu'à ce jour-là.`,
+    trustMessage: (day, due) => `Cet appareil se croit le ${day}. Si c'est bien la date d'aujourd'hui, vous pouvez continuer\u00a0: l'application n'avait simplement pas été mise à jour depuis très longtemps. Sinon, corrigez d'abord l'horloge\u00a0: des dépenses seraient enregistrées à de fausses dates.${due ? ` Si vous continuez, ${plural(due, "dépense récurrente datée", "dépenses récurrentes datées")} jusqu'à ce jour-là ${due === 1 ? "sera créée" : "seront créées"} aussitôt.` : ""}`,
     trustOk: "La date est juste",
   },
   superseded: "L'application a été mise à jour dans une autre fenêtre. Celle-ci se rechargera dès que votre saisie sera enregistrée ou fermée (dans la saisie rapide\u00a0: ajoutée ou effacée).",
@@ -865,6 +865,7 @@ export const fr: Strings = {
 
   toast: {
     added: "Dépense ajoutée",
+    addedCleared: "Dépense ajoutée. Filtres effacés pour l'afficher.",
     edited: "Dépense modifiée",
     received: "Remboursement enregistré",
     writtenOff: "Écart classé en reste à charge",

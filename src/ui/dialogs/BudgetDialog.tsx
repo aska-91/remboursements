@@ -7,6 +7,7 @@ import { Dialog } from "../components/Dialog";
 import { whyRefused } from "../clockRefused";
 import { strings } from "../strings";
 import { AmountRead, ambiguity } from "../components/AmountRead";
+import { useFormError } from "../formError";
 
 interface Props {
   /** The budget being edited; none for a new one. */
@@ -24,7 +25,7 @@ export function BudgetDialog({ budget, projects, onSave, onClose }: Props) {
   const [family, setFamily] = useState(budget?.kind === "monthly" ? budget.scope : "all");
   const [project, setProject] = useState(budget?.kind === "project" ? budget.scope : "");
   const [limit, setLimit] = useState(budget ? String(toEuros(budget.amount)) : "");
-  const [error, setError] = useState("");
+  const [error, setError, tries] = useFormError();
   const val = (f: (v: string) => void) => (e: Event) => { f((e.target as HTMLInputElement).value); setError(""); };
 
   const submit = (e: Event) => {
@@ -72,7 +73,7 @@ export function BudgetDialog({ budget, projects, onSave, onClose }: Props) {
         </label>
         <AmountRead value={limit} />
         <p class="hint">{B.limitHint}</p>
-        {error && <p class="form-error" role="alert">{error}</p>}
+        {error && <p key={tries} class="form-error" role="alert">{error}</p>}
         <div class="row end">
           <button type="button" class="btn" onClick={onClose}>{strings.dialog.cancel}</button>
           <button type="submit" class="btn primary">{B.save}</button>

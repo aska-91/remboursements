@@ -99,5 +99,6 @@ test("an expense added or changed is always seen: the list goes as far as it, an
   await page.getByRole("searchbox").fill("nothing");
   await add("Found all the same");
   await expect(title("Found all the same")).toBeFocused();
+  await expect(page.locator(".toast")).toHaveText("Expense added. Filters cleared to show it.");
   await expect(page.getByRole("searchbox")).toHaveValue("");
 });

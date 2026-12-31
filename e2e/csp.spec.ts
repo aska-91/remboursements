@@ -86,10 +86,10 @@ test("the code dialog, the locked screen and an import work under the policy", a
   expect(refused).toEqual([]);
 });
 
-test("the policy is in force: no inline script, no connection to anywhere", async ({ browser }) => {
+test("the policy is in force: no inline script, no connection to anywhere", async ({ browser, baseURL }) => {
   const page = await browser.newPage(); // without the check of console errors: they are what is expected here
   const refused = await watch(page);
-  await page.goto("http://localhost:4175/");
+  await page.goto(baseURL!);
   const policy = await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute("content");
   expect(policy).not.toContain("unsafe");
   const result = await page.evaluate(async () => {

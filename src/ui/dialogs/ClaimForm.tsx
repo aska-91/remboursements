@@ -10,6 +10,7 @@ import { AmountField, amountError } from "../components/AmountField";
 import { Dialog } from "../components/Dialog";
 import { whyRefused } from "../clockRefused";
 import { strings } from "../strings";
+import { useFormError } from "../formError";
 
 
 /** One editable refund line. Amounts stay as typed text until saving. */
@@ -170,7 +171,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     setRows([...rows, { id: newId(), source: i.source, expected: "", due: i.due, dueTouched: false, hasReceipt: false, locked: false }]);
   };
 
-  const [error, setError] = useState("");
+  const [error, setError, tries] = useFormError();
   /** Lines added or removed with a button count as something entered too (typing is noticed by the dialog itself). */
   const form = useRef<HTMLFormElement>(null);
   const markDirty = () => form.current?.closest("dialog")?.setAttribute("data-dirty", "");
@@ -371,7 +372,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
         </fieldset>
 
         <label class="f">{strings.form.notes}<textarea rows={2} maxLength={400} value={notes} onInput={val(setNotes)} /></label>
-        {error && <p class="hint warn" role="alert">{error}</p>}
+        {error && <p key={tries} class="hint warn" role="alert">{error}</p>}
         <div class="row end">
           <button type="button" class="btn" onClick={onClose}>{strings.dialog.cancel}</button>
           <button type="submit" class="btn primary">{strings.form.save}</button>

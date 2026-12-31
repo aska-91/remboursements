@@ -1,15 +1,19 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as A from "../src/domain/actions";
 import { deleteBudget, saveBudget } from "../src/domain/budget";
 import { setBuildTime } from "../src/domain/clock";
 import { importBackup } from "../src/domain/data";
+import { OpenDoc } from "../src/domain/openDoc";
 import { deleteRecurring, dueOccurrences, saveRecurring, type RecurringInput } from "../src/domain/recurring";
 import type { Budget, Doc, Recurring } from "../src/domain/types";
 import { buildBackup, parseBackup } from "../src/export/json";
 import { FileMirror, type FileHandleLike } from "../src/storage/fileMirror";
 import { indexedDbStorage, openDatabase, setMeta, type Db } from "../src/storage/indexedDb";
 import { absorbFile } from "../src/storage/startup";
-import { claim } from "./fixtures";
+import { memoryStorage } from "../src/storage/memory";
+import type { Storage } from "../src/storage/Storage";
+import { claim, item } from "./fixtures";
 
 /**
  * A device whose clock was two years fast, then put right. The clock of these tests never stands still: every reading
@@ -167,5 +171,89 @@ describe("the same time in a file", () => {
     const written = JSON.parse(text) as Doc;
     expect(written).toMatchObject({ budgets: [], recurring: [] });
     expect(Math.max(...Object.values(written.deleted))).toBeLessThanOrEqual(Date.now());
+  });
+});
+
+/** An open window: what `useAppData` does, without the screen. */
+async function openWindow(storage: Storage) {
+  const open = new OpenDoc(await storage.load());
+  return {
+    get doc() { return open.current; },
+    async change(edit: (d: Doc) => Doc) {
+      const next = edit(open.current);
+      open.set(next);
+      wait(50);
+      open.merge(await storage.save(next));
+    },
+    async told() { open.merge(await storage.load()); },
+  };
+}
+const onClaim = (f: (c: Doc["claims"][number], now: number) => Doc["claims"][number]) => (d: Doc): Doc =>
+  ({ ...d, claims: d.claims.map((c) => (c.id === "c" ? f(c, Math.max(Date.now(), c.mod + 1)) : c)) });
+const note = (text: string) => onClaim((c, now) => A.addNote(c, "2027-01-10", text, now));
+const receive = (cents: number) => onClaim((c, now) => A.recordReceipt(c, "ss", cents, "2027-01-10", false, now));
+const visit = () => claim({ id: "c", mod: START - DAY, log: [{ t: START - DAY, text: "Expense created" }], items: [item({ id: "ss", expected: 2000 })] });
+
+describe("the clock is put right while the window stays open", () => {
+  for (const [kind, make] of [["IndexedDB", () => indexedDbStorage(db)], ["memory", () => memoryStorage()]] as const) {
+    it(`no journal entry is ever added twice, however many saves (${kind})`, async () => {
+      const storage = make();
+      await storage.save(doc({ claims: [visit()] }));
+      vi.setSystemTime(FAST);
+      const w = await openWindow(storage);
+      await w.change(note("fast 1"));
+      wait(1000);
+      await w.change(note("fast 2"));
+      vi.setSystemTime(START);
+      for (let k = 1; k <= 6; k++) {
+        wait(60_000);
+        await w.change(note(`right ${k}`));
+        expect(w.doc.claims[0]!.log).toHaveLength(3 + k);
+      }
+      expect(w.doc.claims[0]!.log.map((l) => l.text).filter((t) => t.includes("fast"))).toHaveLength(2);
+      expect((await storage.load()).claims[0]).toEqual(w.doc.claims[0]);
+      expect(Math.max(...w.doc.claims[0]!.log.map((l) => l.t))).toBeLessThanOrEqual(Date.now());
+    });
+  }
+  it("a payment of another device is still added exactly", async () => {
+    const storage = indexedDbStorage(db);
+    await storage.save(doc({ claims: [visit()] }));
+    const phone = receive(500)(doc({ claims: [visit()] }));
+    vi.setSystemTime(FAST);
+    const w = await openWindow(storage);
+    await w.change(receive(1000));
+    vi.setSystemTime(START);
+    wait(60_000);
+    for (let k = 0; k < 4; k++) await w.change(note(`n${k}`));
+    await w.change((d) => importBackup(d, parseBackup(buildBackup(phone, Date.now()), "2027-01-10")).doc);
+    expect(w.doc.claims[0]!.items[0]!.received).toBe(1500);
+    await w.change(note("after"));
+    expect(w.doc.claims[0]!.items[0]!.received).toBe(1500);
+    expect(w.doc.claims[0]!.log).toHaveLength(1 + 1 + 4 + 1 + 1);
+  });
+  it("a window open since then does not put its old budget back over the change made in another one", async () => {
+    const storage = indexedDbStorage(db);
+    await storage.save(doc({ budgets: [budget({ mod: START - DAY })] }));
+    vi.setSystemTime(FAST);
+    const a = await openWindow(storage);
+    await a.change(change(6000));
+    vi.setSystemTime(START);
+    const b = await openWindow(storage);
+    await b.change(change(9900));
+    await a.change((d) => ({ ...d, claims: [visit(), ...d.claims] })); // not told of it yet
+    expect(a.doc.budgets).toMatchObject([{ amount: 9900 }]);
+    await b.told();
+    expect(b.doc.budgets).toMatchObject([{ amount: 9900 }]);
+  });
+  it("a recurring expense deleted then stays deleted, and right data keeps the very same objects", async () => {
+    const storage = indexedDbStorage(db);
+    vi.setSystemTime(FAST);
+    const w = await openWindow(storage);
+    await w.change((d) => ({ ...d, recurring: [gym()] }));
+    vi.setSystemTime(START);
+    await w.change((d) => deleteRecurring(d, "r", Date.now()));
+    await w.told();
+    expect(w.doc.recurring).toEqual([]);
+    expect(w.doc).toBe(w.doc);
   });
 });
