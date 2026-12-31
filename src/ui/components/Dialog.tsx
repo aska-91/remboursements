@@ -36,6 +36,10 @@ export function Dialog({ title, info, size = "small", onClose, children }: Props
       ref={ref}
       class={`modal modal-${size}`}
       aria-labelledby="dialog-title"
+      // Something was typed or chosen: the automatic lock then waits longer (see useLock). Written straight on the element,
+      // not kept in state: drawing a form again between the `input` and the `change` of a list or a box would put back
+      // its old value, and the first choice made would be lost.
+      onInput={(e) => e.currentTarget.setAttribute("data-dirty", "")}
       // A click on the backdrop (outside the box) closes a small dialog. Never the wide form (a stray click
       // would lose the entry), and never a press on the dialog's own scrollbar (it is inside its rectangle).
       onMouseDown={(e) => {

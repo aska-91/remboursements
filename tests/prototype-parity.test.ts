@@ -1,6 +1,13 @@
 /**
  * Runs the real prototype code (prototype/index.html) on hundreds of random
  * expenses and checks that the new domain code gives the same results.
+ *
+ * Deliberate differences, each kept out of the comparison where it applies and nowhere else:
+ * 1. an expense with no refund line and nothing left to send or return is "no refund expected" (`noRefund`);
+ * 2. a claim whose lines are all settled no longer has to be sent;
+ * 3. an item refused by the shop before it was returned no longer has to be returned;
+ * 4. a line past its date without an expected amount is "amount to fill in" instead of "late (0,00 €)" (`toFill`);
+ * 5. out-of-pocket is never negative for one expense (the prototype let an overpaid one lower the total).
  */
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -9,7 +16,7 @@ import { mergeDocs, readDoc } from "../src/domain/data";
 import { compareClaims, LIST_FILTERS, matchesFilter } from "../src/domain/list";
 import { claimReceived, claimRemaining, claimStatus, itemState, nextDue } from "../src/domain/status";
 import { summary, yearlyTotals } from "../src/domain/totals";
-import type { ClaimStatus, ItemState } from "../src/domain/types";
+import type { Claim, ClaimStatus, ItemState } from "../src/domain/types";
 
 const html = readFileSync(new URL("../prototype/index.html", import.meta.url), "utf8");
 const script = html.slice(html.indexOf("<script>") + 8, html.lastIndexOf("</script>"));
@@ -34,10 +41,13 @@ const source = [
 const P = new Function(source)() as Record<string, any>;
 
 /**
- * The one deliberate difference with the prototype: an expense with no refund line (and no claim to send)
- * is "no refund expected", where the prototype called it "pending" and kept it in progress forever.
+ * A deliberate difference with the prototype: an expense with no refund line (and no claim left to send, no item left
+ * to return) is "no refund expected", where the prototype called it "pending" and kept it in progress forever.
  */
-const noRefund = (c: { items: unknown[]; needsRequest: boolean; cancelled: boolean; category: string }) => !c.items.length && !c.needsRequest && !c.cancelled && c.category !== "item_return";
+const noRefund = (c: Claim) => !c.items.length && !c.cancelled && !(c.needsRequest && !c.sentDate) && !(c.category === "item_return" && !c.returnedDate);
+
+/** Lines of difference 4: only those the new state applies to. */
+const toFill = (c: Claim) => c.items.some((i) => itemState(c, i, TODAY) === "to_fill");
 
 const ITEM: Record<string, ItemState> = { refuse: "refused", recu: "received", ecart: "gap", solde: "written_off", retard: "late", attente: "pending" };
 const STATUS: Record<string, ClaimStatus> = {
@@ -96,13 +106,29 @@ describe("same results as the prototype", () => {
   const cents = (euros: number) => Math.round(euros * 100);
 
   it("line states", () => {
-    old.forEach((c, k) => c.items.forEach((i: unknown, j: number) =>
-      expect(itemState(neu[k]!, neu[k]!.items[j]!, TODAY), `claim ${k} line ${j}`).toBe(ITEM[P.itemState(c, i)])));
+    let filled = 0;
+    old.forEach((c, k) => c.items.forEach((i: { expected: number; received: number | null; due: string }, j: number) => {
+      const state = itemState(neu[k]!, neu[k]!.items[j]!, TODAY);
+      if (state === "to_fill") {
+        filled++;
+        expect(ITEM[P.itemState(c, i)]).toBe("late");
+        expect([i.expected, i.received, i.due < TODAY]).toEqual([0, null, true]);
+      } else expect(state, `claim ${k} line ${j}`).toBe(ITEM[P.itemState(c, i)]);
+    }));
+    expect(filled).toBeGreaterThan(5); // the case is really there
+    // Lines without an amount whose date has not passed are compared like any other.
+    expect(neu.flatMap((c) => c.items.filter((i) => !i.expected && i.received == null && itemState(c, i, TODAY) === "pending")).length).toBeGreaterThan(5);
   });
   it("expense statuses and amounts", () => {
     old.forEach((c, k) => {
       const expected = noRefund(neu[k]!) && P.claimStatus(c) === "attente" ? "no_refund" : STATUS[P.claimStatus(c)];
-      expect(claimStatus(neu[k]!, TODAY), `claim ${k}`).toBe(expected);
+      if (!toFill(neu[k]!) || expected !== "late") expect(claimStatus(neu[k]!, TODAY), `claim ${k}`).toBe(expected);
+      else {
+        // The same as the prototype would say if those lines were not due yet.
+        const later = { ...c, items: c.items.map((i: { expected: number; received: number | null }) => (i.expected || i.received != null ? i : { ...i, due: "" })) };
+        const s = STATUS[P.claimStatus(later)]!;
+        expect(claimStatus(neu[k]!, TODAY), `claim ${k}`).toBe(s === "pending" || s === "partial" ? "to_fill" : s);
+      }
       expect(claimRemaining(neu[k]!, TODAY), `claim ${k}`).toBe(cents(P.claimRemaining(c)));
       expect(claimReceived(neu[k]!), `claim ${k}`).toBe(cents(P.claimReceived(c)));
       expect(nextDue(neu[k]!, TODAY), `claim ${k}`).toBe(P.nextDue(c));
@@ -111,22 +137,26 @@ describe("same results as the prototype", () => {
   it("list filters and urgency order", () => {
     for (const f of LIST_FILTERS) {
       old.forEach((c, k) => {
-        // A claim without lines moves from "in progress" to "done".
+        // A claim without lines moves from "in progress" to "done", a week after its date.
         if (noRefund(neu[k]!) && P.claimStatus(c) === "attente" && (f === "in_progress" || f === "done")) {
-          expect(matchesFilter(neu[k]!, f, TODAY)).toBe(f === "done" && !neu[k]!.archived);
+          expect(matchesFilter(neu[k]!, f, TODAY)).toBe(!neu[k]!.archived && (f === "done") === (neu[k]!.date <= "2026-06-08"));
           return;
         }
+        if (f === "to_chase" && claimStatus(neu[k]!, TODAY) === "to_fill") return void expect(matchesFilter(neu[k]!, f, TODAY)).toBe(false);
+        // Still to send, returned and so on: nothing to chase either once the empty line no longer counts as late.
+        if (f === "to_chase" && toFill(neu[k]!) && claimStatus(neu[k]!, TODAY) === "to_send") return void expect(matchesFilter(neu[k]!, f, TODAY)).toBe(false);
         expect(matchesFilter(neu[k]!, f, TODAY)).toBe(P.inFilter(c, FILTER[f]));
       });
     }
     const prio = (c: unknown) => P.PRIO[P.claimStatus(c)];
     for (let k = 0; k + 1 < old.length; k++) {
       const a = prio(old[k]), b = prio(old[k + 1]);
-      if (a !== b && !noRefund(neu[k]!) && !noRefund(neu[k + 1]!)) expect(Math.sign(compareClaims(neu[k]!, neu[k + 1]!, TODAY))).toBe(Math.sign(a - b));
+      if (a !== b && [neu[k]!, neu[k + 1]!].every((c) => !noRefund(c) && !toFill(c))) expect(Math.sign(compareClaims(neu[k]!, neu[k + 1]!, TODAY))).toBe(Math.sign(a - b));
     }
   });
   it("to-do list (same entries, same order)", () => {
-    P.setClaims(old);
+    // The prototype would raise a "late (0,00 €)" alert for a line without an amount: those lines are taken as not due.
+    P.setClaims(old.map((c) => ({ ...c, items: c.items.map((i: { expected: number; received: number | null }) => (i.expected || i.received != null ? i : { ...i, due: "" })) })));
     const o = P.buildAlerts().map((a: { text: string }) => a.text);
     const n = buildAlerts(neu, TODAY);
     expect(n).toHaveLength(o.length);

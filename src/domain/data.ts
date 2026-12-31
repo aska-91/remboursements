@@ -7,8 +7,9 @@ import { CATEGORIES, FREQUENCIES, GROUPS, REFUND_MODES, SHOP_CATEGORY, SOURCES }
 import { isSupportedDate, isValidYmd, today } from "./dates";
 import { toCents } from "./money";
 import { newId } from "./actions";
+import { firstByContent, mergeClaims, needsCheck, sameContent } from "./mergeClaims";
 import { normKey } from "./normKey";
-import { MAX_BUDGET } from "./money";
+import { MAX_BUDGET, MAX_TYPED } from "./money";
 
 /** Values used by the single-file prototype (French labels, amounts in euros). */
 const LEGACY_CATEGORIES: Record<string, Category> = {
@@ -35,9 +36,8 @@ const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0)
 /** A timestamp a date can show (year 1 to 9999); anything else (a file made by hand or damaged) becomes 0. */
 const MAX_TIME = 253_402_300_799_999;
 const stamp = (v: unknown): number => { const n = num(v); return n >= 0 && n <= MAX_TIME ? n : 0; };
-/** Amounts in cents: never negative, never beyond ten billion euros. */
-const MAX_CENTS = 1_000_000_000_000;
-const money = (n: number): number => Math.max(0, Math.min(MAX_CENTS, n));
+/** Amounts in cents: never negative, and never beyond what the form accepts, or the expense could no longer be edited. */
+const money = (n: number): number => Math.max(0, Math.min(MAX_TYPED, n));
 function pick<T extends string>(v: unknown, allowed: readonly T[], legacy: Record<string, T>, fallback: T): T {
   const s = str(v);
   if ((allowed as readonly string[]).includes(s)) return s as T;
@@ -50,11 +50,18 @@ function amount(v: unknown, legacy: boolean): number {
   return money(legacy ? toCents(num(v)) : Math.round(num(v)));
 }
 
-const KNOWN_ITEM_FIELDS = new Set(["id", "source", "expected", "due", "received", "receivedDate", "writeOff", "refused", "refusedReason", "lastChase"]);
+const KNOWN_ITEM_FIELDS = new Set(["id", "source", "expected", "due", "received", "receivedDate", "writeOff", "refused", "refusedReason", "lastChase", "mod", "at"]);
 function unknownItemFields(r: Raw): Raw {
   const extra: Raw = {};
   for (const [k, v] of Object.entries(r)) if (!KNOWN_ITEM_FIELDS.has(k) && !UNSAFE_KEYS.has(k)) extra[k] = v;
   return extra;
+}
+
+/** Times by part (see stamps.ts); a part only a newer version knows is kept. */
+function times(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(obj(raw))) if (!UNSAFE_KEYS.has(k) && stamp(v)) out[k] = stamp(v);
+  return out;
 }
 
 export function normalizeItem(raw: unknown, legacy: boolean): Item {
@@ -72,13 +79,15 @@ export function normalizeItem(raw: unknown, legacy: boolean): Item {
     refused: !!r.refused,
     refusedReason: str(r.refusedReason),
     lastChase: date(r.lastChase),
+    ...(!legacy && stamp(r.mod) ? { mod: stamp(r.mod) } : {}),
+    ...(!legacy && r.at ? { at: times(r.at) } : {}),
   };
 }
 
 /** Every field this version of the app knows on an expense (the rest is kept as it is, see `normalizeClaim`). */
 const KNOWN_CLAIM_FIELDS = new Set([
   "id", "date", "label", "category", "store", "practitioner", "subcategory", "beneficiary", "project", "amount", "ref", "notes",
-  "archived", "cancelled", "returnBy", "returnedDate", "tracking", "refundMode", "needsRequest", "claimBy", "sentDate", "log", "mod", "items",
+  "archived", "cancelled", "returnBy", "returnedDate", "tracking", "refundMode", "needsRequest", "claimBy", "sentDate", "log", "mod", "at", "items",
 ]);
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -120,6 +129,7 @@ export function normalizeClaim(raw: unknown, legacy: boolean, fallbackDate: stri
     sentDate: date(r.sentDate),
     log,
     mod: stamp(r.mod),
+    ...(!legacy && r.at ? { at: { ...times(r.at), seen: stamp(obj(r.at).seen) } } : {}),
     items: (Array.isArray(r.items) ? r.items : []).map((i) => normalizeItem(i, legacy)),
   };
 }
@@ -192,16 +202,13 @@ export function emptyDoc(): Doc {
   return { version: 3, claims: [], budgets: [], recurring: [], deleted: {} };
 }
 
-/** Same modification time: two devices created the same recurring expense; both keep the same one (the later journal, then the longer text). */
-function later(a: Claim, b: Claim): boolean {
-  const ta = a.log[a.log.length - 1]?.t ?? 0;
-  const tb = b.log[b.log.length - 1]?.t ?? 0;
-  return ta !== tb ? ta > tb : JSON.stringify(a) > JSON.stringify(b);
-}
+/** The most recent of two records; at the same instant, the same one on every device. */
+const newest = <T extends { mod: number }>(a: T, b: T): T => (a.mod !== b.mod ? (a.mod > b.mod ? a : b) : sameContent(a, b) ? a : firstByContent(a, b));
 
 /**
- * Lossless merge: for each claim the most recently modified version wins
- * (on a tie, `a` is kept); a deletion wins over any version older than it.
+ * A later copy of an expense replaces the earlier one, and two copies changed separately are combined part by part
+ * (see mergeClaims, and its limits); a deletion wins over any version older than it. The order of the two does not matter
+ * (except the order of the list), and what did not change keeps the very same objects as in `a`.
  */
 export function mergeDocs(a: Doc, b: Doc): Doc {
   const deleted: Record<string, number> = { ...a.deleted };
@@ -209,14 +216,13 @@ export function mergeDocs(a: Doc, b: Doc): Doc {
   const byId = new Map<string, Claim>();
   for (const c of [...a.claims, ...b.claims]) {
     const cur = byId.get(c.id);
-    // On a tie the copy that still has its campaign wins: an older version of the app rewrites records without that field, keeping `mod`.
-    if (!cur || c.mod > cur.mod || (c.mod === cur.mod && (!cur.project && c.project ? true : cur.project === c.project && c.id.startsWith("rec:") && later(c, cur)))) byId.set(c.id, c);
+    byId.set(c.id, cur ? mergeClaims(cur, c) : c);
   }
   const claims = [...byId.values()].filter((c) => !(deleted[c.id] && deleted[c.id]! > c.mod));
   const budgetById = new Map<string, Budget>();
   for (const x of [...(a.budgets ?? []), ...(b.budgets ?? [])]) {
     const cur = budgetById.get(x.id);
-    if (!cur || x.mod > cur.mod) budgetById.set(x.id, x);
+    budgetById.set(x.id, cur ? newest(cur, x) : x);
   }
   // One budget per family / campaign, even after merging two devices: the most recent wins (then the larger id, so every device agrees); the others are recorded as deleted.
   const byScope = new Map<string, Budget>();
@@ -230,20 +236,30 @@ export function mergeDocs(a: Doc, b: Doc): Doc {
   const recurringById = new Map<string, Recurring>();
   for (const x of [...(a.recurring ?? []), ...(b.recurring ?? [])]) {
     const cur = recurringById.get(x.id);
-    if (!cur || x.mod > cur.mod) recurringById.set(x.id, x);
+    recurringById.set(x.id, cur ? newest(cur, x) : x);
   }
   const recurring = [...recurringById.values()].filter((x) => !(deleted[x.id] && deleted[x.id]! > x.mod));
   return { version: 3, claims, budgets: [...byScope.values()], recurring, deleted };
+}
+
+const sameList = <T>(a: readonly T[] = [], b: readonly T[] = []) => a.length === b.length && a.every((x, k) => x === b[k]);
+
+/** True when `b` holds nothing that `a` does not already have: merging it changes nothing. */
+export function holdsAll(a: Doc, b: Doc): boolean {
+  const m = mergeDocs(a, b);
+  return sameList(a.claims, m.claims) && sameList(a.budgets, m.budgets) && sameList(a.recurring, m.recurring) && sameContent(a.deleted, m.deleted);
 }
 
 export interface ImportResult {
   doc: Doc;
   /** Expenses that did not exist here. */
   added: number;
-  /** Existing expenses replaced by a more recent version from the file. */
+  /** Existing expenses that take something from the file: a more recent version, or changes made separately. */
   updated: number;
   /** Existing expenses removed because the file records a later deletion. */
   removed: number;
+  /** Expenses where the same thing was changed on both sides: the latest change was kept, someone should look. */
+  toCheck: Claim[];
 }
 
 /** Merges a backup into the current data and counts what changed. */
@@ -258,5 +274,6 @@ export function importBackup(current: Doc, incoming: Doc): ImportResult {
     else if (prev !== c) updated++;
   }
   const removed = current.claims.filter((c) => !after.has(c.id)).length;
-  return { doc, added, updated, removed };
+  const toCheck = incoming.claims.filter((c) => after.has(c.id) && before.has(c.id) && needsCheck(before.get(c.id)!, c)).map((c) => doc.claims.find((x) => x.id === c.id)!);
+  return { doc, added, updated, removed, toCheck };
 }

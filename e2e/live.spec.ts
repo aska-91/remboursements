@@ -36,6 +36,10 @@ test.describe("live view and quick entry", () => {
     await saved(page);
     await page.reload();
     await tab(page, "Tracking");
+    // Visible at once in the view shown by default, without looking for it.
+    await expect(page.locator("button.chip", { hasText: "In progress" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("button.chip", { hasText: "In progress" }).locator(".c")).toHaveText("2");
+    await expect(page.locator("article", { hasText: "Food" })).toHaveCount(2);
     await allView(page);
     await expect(page.locator("article", { hasText: "Food" })).toHaveCount(2);
   });

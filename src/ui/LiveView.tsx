@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { formatMoney, parseAmount } from "../domain/money";
+import { formatMoney, parseTypedAmount } from "../domain/money";
 import { liveSummary, type LiveScope, type LiveSummary, type QuickInput } from "../domain/live";
 import { normKey, subcategoryChoices } from "../domain/report";
 import { compactMoney, niceMax } from "./chartScale";
@@ -7,6 +7,7 @@ import { GROUPS, type Budget, type Claim, type Group, type Ymd } from "../domain
 import { formatDate } from "../domain/dates";
 import { kindLabel } from "./labels";
 import { getLang, strings } from "./strings";
+import { AmountRead, ambiguity } from "./components/AmountRead";
 
 const monthName = (month: string) =>
   new Intl.DateTimeFormat(getLang(), { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-15T12:00:00Z`));
@@ -106,9 +107,9 @@ function QuickEntry({ group, claims, paid, onAdd }: QuickProps) {
   const chips = [...used, ...ready].filter((s) => { const k = normKey(s); if (seen.has(k)) return false; seen.add(k); return true; });
   const submit = (e: Event) => {
     e.preventDefault();
-    const cents = parseAmount(amount);
+    const cents = parseTypedAmount(amount);
     if (cents == null || cents <= 0) {
-      setError(V.quickInvalid);
+      setError(ambiguity(amount) || V.quickInvalid);
       amountRef.current?.focus();
       return;
     }
@@ -130,6 +131,7 @@ function QuickEntry({ group, claims, paid, onAdd }: QuickProps) {
           <input ref={amountRef} type="text" inputMode="decimal" required autoComplete="off" value={amount} aria-invalid={error ? true : undefined} aria-describedby={error ? "quick-error" : undefined}
             onInput={(e) => { setAmount((e.target as HTMLInputElement).value); setError(""); setAdded(""); }} />
         </label>
+        <AmountRead value={amount} />
         {chips.length > 0 && <div role="group" aria-label={V.quickSubs} class="chips">
           {chips.map((c) => (
             <button key={c} type="button" class="chip" aria-pressed={sub.toLowerCase() === c.toLowerCase()} onClick={() => setSub(sub.toLowerCase() === c.toLowerCase() ? "" : c)}>{c}</button>
@@ -185,7 +187,7 @@ export function LiveView({ claims, budgets, today, scope, onScope, onAdd, onSeeB
       )}
       <section class="tiles" aria-label={V.month(monthName(s.month))}>
         <div class="tile main"><span class="k">{V.paid}</span><span class="v">{formatMoney(s.paid)}</span><span class="n">{V.expenses(s.count)}</span></div>
-        <div class="tile"><span class="k">{V.outOfPocket}</span><span class="v">{formatMoney(s.outOfPocket)}</span></div>
+        <div class="tile"><span class="k">{V.outOfPocket}</span><span class="v">{formatMoney(s.outOfPocket)}</span>{s.upcoming > 0 && <span class="n">{strings.upcomingNotCounted(s.upcoming)}</span>}</div>
         <div class="tile"><span class="k">{V.lastSame}</span><span class="v">{formatMoney(s.previousToDate)}</span><span class="n">{s.changePercent == null ? V.noCompare : V.change(s.changePercent)}</span></div>
         <div class="tile"><span class="k">{V.lastTotal}</span><span class="v">{formatMoney(s.previousTotal)}</span></div>
       </section>
@@ -197,7 +199,7 @@ export function LiveView({ claims, budgets, today, scope, onScope, onAdd, onSeeB
               <span class="bar" aria-hidden="true"><i style={{ width: `${ratio}%` }} /></span>
               <p class="budget-fig"><strong>{V.budgetLine(s.budget.spent, s.budget.limit, pct)}</strong> <span class={`pill b-${s.budget.level}`}>{strings.budgets.level[s.budget.level]}</span></p>
             </div>
-            {s.paidAfterToday > 0 && <p class="hint">{V.afterToday(formatMoney(s.paidAfterToday))}</p>}
+            {s.upcoming > 0 && <p class="hint">{V.afterToday(formatMoney(s.upcoming))}</p>}
             <div class="row"><button type="button" class="btn small" onClick={onSeeBudgets}>{V.seeBudgets}</button></div>
           </>
         ) : (

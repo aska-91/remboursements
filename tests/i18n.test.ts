@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import * as A from "../src/domain/actions";
 import { setLang } from "../src/domain/locale";
-import { formatMoney } from "../src/domain/money";
+import { formatMoney, plainMoney } from "../src/domain/money";
 import { buildCsv } from "../src/export/csv";
 import { applyLang, strings } from "../src/ui/strings";
 import { en } from "../src/ui/strings.en";
@@ -13,7 +13,9 @@ afterEach(() => applyLang("en", false));
 describe("French", () => {
   it("formats amounts the French way", () => {
     setLang("fr");
-    expect(formatMoney(123456)).toBe("1 234,56 €");
+    // No-break spaces on screen (an amount never breaks over two lines), ordinary ones in stored text.
+    expect(formatMoney(123456)).toBe("1\u202f234,56\u00a0€");
+    expect(plainMoney(123456)).toBe("1 234,56 €");
   });
   it("writes new journal entries in French, like the prototype", () => {
     setLang("fr");
@@ -28,8 +30,8 @@ describe("French", () => {
     expect(A.recordReceipt(c, "a", 500, "2026-06-15", false, NOW).log.at(-1)!.text).toBe("Reçu 5,00 € d'Enseigne le 15/06/2026 : écart de 5,00 € à relancer");
     expect(A.recordReceipt(c, "b", 500, "2026-06-15", false, NOW).log.at(-1)!.text).toContain("€ de Mutuelle le");
     applyLang("fr", false);
-    expect(strings.alerts.itemGap(500, "Enseigne", "Veste")).toBe("Il manque 5,00 € d'Enseigne : Veste");
-    expect(strings.alerts.itemGap(500, "Sécurité sociale", "Veste")).toBe("Il manque 5,00 € de Sécurité sociale : Veste");
+    expect(strings.alerts.itemGap(500, "Enseigne", "Veste")).toBe("Il manque 5,00\u00a0€ d'Enseigne : Veste");
+    expect(strings.alerts.itemGap(500, "Sécurité sociale", "Veste")).toBe("Il manque 5,00\u00a0€ de Sécurité sociale : Veste");
   });
   it("finds the cancellation reason whatever the language it was written in", () => {
     setLang("fr");

@@ -16,7 +16,7 @@ export const en = {
   loading: "Loading…",
   startFailed: "The data on this device could not be opened. Close the other windows of this app and try again. Nothing has been erased.",
   startRetry: "Try again",
-  storageNotPersistent: "Storage is unavailable in this browser window: changes will be lost when it is closed.",
+  storageNotPersistent: "Storage is unavailable in this browser window: changes will be lost when it is closed, unless you export a backup or save to a file (Backup menu).",
   migrated: (n: number) => `${plural(n, "expense")} imported from the previous version.`,
   saveFailed: "Could not save on this device. Your last change may be lost if you close the app.",
 
@@ -58,8 +58,12 @@ export const en = {
     refused: "Refused",
     cancelled: "Cancelled",
     no_refund: "No refund expected",
+    to_fill: "Amount to fill in",
   } satisfies Record<ClaimStatus, string>,
   archivedPill: "Archived",
+  /** Out-of-pocket: what is dated after today, in a total that counts it, or next to one that does not. */
+  upcomingPart: (amount: number) => `of which ${m(amount)} upcoming`,
+  upcomingNotCounted: (amount: number) => `Not counted: ${m(amount)} upcoming`,
 
   /** "in 3 days" / "today" / "overdue by 2 days" */
   inDays: (d: number) => (d < 0 ? `overdue by ${days(-d)}` : d === 0 ? "today" : `in ${days(d)}`),
@@ -128,7 +132,7 @@ export const en = {
   },
   recurring: {
     title: "Recurring expenses",
-    intro: "An expense that comes back (health insurance, a subscription…) is recorded automatically on its dates. The expenses created are ordinary ones: you can edit, cancel or archive each of them.",
+    intro: "An expense that comes back (health insurance, a subscription…) is recorded automatically on its dates. The expenses created are ordinary ones: you can edit, delete, cancel or archive each of them.",
     add: "+ Add a recurring expense",
     empty: "No recurring expense yet.",
     edit: "Edit",
@@ -245,6 +249,7 @@ export const en = {
     due: (due: string, d: number) => `Due ${formatDate(due)} (in ${days(d)})`,
     noDue: "No expected date",
     noAmount: "Amount not set",
+    toFill: (due: string) => `Expected on ${formatDate(due)}: fill in the amount you expect`,
     chased: (date: string) => ` · chased on ${formatDate(date)}`,
   },
   shop: {
@@ -267,6 +272,7 @@ export const en = {
   },
   actions: {
     markReceived: "Mark received",
+    fillIn: "Fill in the amount",
     topUp: "Top-up received",
     chase: "Chase",
     refused: "Refused",
@@ -280,7 +286,7 @@ export const en = {
     duplicate: "Duplicate",
     archive: "Archive",
     unarchive: "Restore",
-    deleteForever: "Delete permanently",
+    delete: "Delete",
     reinstate: "Reinstate",
     cancelClaim: "Cancel expense",
   },
@@ -331,9 +337,10 @@ export const en = {
     returnedRefundDue: "Refund expected by",
     returnedOk: "Save return",
 
-    deleteTitle: "Delete permanently",
-    deleteMessage: (label: string) => `Delete “${label}” and its whole history? This cannot be undone.`,
-    deleteOk: "Delete",
+    deleteTitle: "Delete this expense?",
+    deleteMessage: (label: string) => `“${label}” and its whole history will be deleted for good. This cannot be undone. To stop following it but keep a trace, use “Cancel expense” instead.`,
+    deleteCancelledMessage: (label: string) => `“${label}” and its whole history will be deleted for good. This cannot be undone. Leave it as it is, or archive it, to keep a trace.`,
+    deleteOk: "Delete for good",
   },
 
   // ---------- overview ----------
@@ -352,6 +359,7 @@ export const en = {
   },
   alerts: {
     title: (n: number) => `To do (${n})`,
+    toFill: (n: number, first: string) => (n === 1 ? `1 refund has no expected amount yet: ${first}` : `${n} refunds have no expected amount yet, starting with: ${first}`),
     returnOverdue: (days: number, label: string) => `Return deadline passed by ${plural(days, "day")}: ${label}`,
     returnSoon: (inDays: string, label: string) => `To return ${inDays}: ${label}`,
     requestOverdue: (days: number, label: string) => `Claim deadline passed by ${plural(days, "day")}: ${label}`,
@@ -388,7 +396,7 @@ export const en = {
     realFileInDemo: "This file holds real data. The demo is not protected like your own data, so only a file exported from the demo can be imported here.",
     invalidFile: "This file is not a valid backup",
     confirmTitle: "Import a backup",
-    confirmMessage: (n: number) => `Merge the ${plural(n, "expense")} from this file with your data? Nothing is lost: for each expense, the most recent version is kept.`,
+    confirmMessage: (n: number) => `Merge the ${plural(n, "expense")} from this file with your data? What was changed on one side only is kept. Where the same thing was changed on both sides, the most recent change wins, the history keeps both, and you are told which expense to check.`,
     confirmOk: "Import",
     imported: (added: number, updated: number, removed: number) =>
       added + updated + removed === 0
@@ -398,6 +406,7 @@ export const en = {
             updated && `${updated} updated`,
             removed && `${removed} removed`,
           ].filter(Boolean).join(", ")}`,
+    toCheck: (n: number, labels: string) => `. ${n === 1 ? "1 expense was" : `${n} expenses were`} edited on both devices, please check: ${labels}`,
   },
   autosave: {
     title: "Automatic save to a file",
@@ -409,13 +418,15 @@ export const en = {
     unsupported: "Automatic saving to a file needs Chrome or Edge on a computer. Here, use “Export a full backup”.",
     help: "After every change, your data is also written to a file of your choice (for example in Documents or a OneDrive / Google Drive folder). It survives clearing the browser's data. Saving to a new file replaces a file of the same name. To keep a file that already holds a backup (after an erase, say), use “Use an existing file…”: its content is merged first. Use one file on one computer at a time.",
     active: (file: string, at?: number) => `Saving to “${file}”${at ? ` · last saved ${formatDateTime(at)}` : ""}`,
+    starting: (file: string) => `First save to “${file}” in progress…`,
     stop: "Stop automatic saving",
     paused: (file: string) => `Automatic saving to “${file}” is paused: the browser needs your permission again.`,
     resume: "Resume",
-    error: (file: string) => `Could not write to “${file}” (moved, deleted or disk full?). Choose the file again.`,
+    error: (file: string) => `Could not write to “${file}” (moved, deleted, disk full, or a drive that does not answer?). It is not up to date: choose the file again.`,
     chooseAgain: "Choose the file",
     started: (file: string) => `Automatic saving to “${file}” started`,
     stopped: "Automatic saving stopped",
+    stoppedEarly: "Automatic saving stopped, but the file could not be brought up to date: your last changes are not in it",
     suggestedName: "my-expenses-data.json",
     fileType: "My expenses data",
   },
@@ -498,7 +509,7 @@ export const en = {
     no: "no",
     cancelled: "Cancelled",
     itemStatus: {
-      received: "Received", gap: "Gap", written_off: "Out-of-pocket", refused: "Refused", pending: "Pending", late: "Late",
+      received: "Received", gap: "Gap", written_off: "Out-of-pocket", refused: "Refused", pending: "Pending", late: "Late", to_fill: "Amount to fill in",
     } satisfies Record<ItemState, string>,
   },
 
@@ -543,6 +554,9 @@ export const en = {
     label: "Description (who, what)",
     labelPlaceholder: "E.g. Dr Martin, consultation",
     amount: "Amount paid (€)",
+    amountInvalid: "Enter an amount, for example 12.50 or 1,500.50.",
+    amountAmbiguous: (thousands: string, decimals: string) => `This could be read in two ways: type ${thousands} or ${decimals}.`,
+    amountPositive: "Enter an amount above zero, for example 12.50.",
     ref: "Reference (care form, order number…)",
     returnBlock: "Return tracking",
     returnBy: "Return before",
@@ -662,15 +676,15 @@ export const en = {
     title: "How to use My expenses",
     intro: "Note each expense as soon as you make it, follow what you expect to be refunded, and watch your spending live. Everything stays on this device. Open a section, and use the buttons to go straight to the screen it describes.",
     demoNote: "You are in the demo: everything you see is invented, and nothing you do here is saved.",
-    tryDemo: "Try it with sample data",
+    tryDemo: "Try with sample data",
     leaveDemo: "Leave the demo",
     close: "Close",
     sections: [
-      { id: "start", title: "1. Add your first expense", go: "new", goLabel: "Add an expense", lead: "Press + New expense. Everything but the date, the amount and the family can wait.", points: [
+      { id: "start", title: "1. Add your first expense", go: "new", goLabel: "Add an expense", lead: "Press + New expense. Only the date, the family, a description and the amount are needed; the rest can wait.", points: [
         "Choose the family: Health, Shopping, Travel, Family, Groceries or Other. For Health, choose the type of care (doctor, pharmacy, dentist, tests…).",
         "Type the amount you paid. For care and returns, the refund lines (Sécurité sociale + Mutuelle, or the store) are filled in for you: set the amounts you expect and the dates.",
         "Everyday expenses (groceries, family…) need no refund line: they are simply tracked.",
-        "Typing the exact label of an earlier expense reuses its type, store, amount and lines (if nothing is typed yet). The Duplicate button on a card does the same.",
+        "Typing the exact description of an earlier expense reuses its type, store, amount and lines (if nothing else is entered yet). The Duplicate button on a card does the same.",
       ] },
       { id: "families", title: "2. The six families", lead: "The family sets what the form asks and what the statistics group by.", points: [
         "Health: type of care, optional practitioner, optional claim to send yourself with a deadline (proposed at two years).",
@@ -679,25 +693,25 @@ export const en = {
         "Family, Groceries, Other: a free sub-category (ready suggestions), and “For” to say who the expense is for.",
       ] },
       { id: "refunds", title: "3. Follow a refund", go: "tracking", goLabel: "Open the tracking", lead: "Each expense can have refund lines: who should pay back, how much, and when.", points: [
-        "Press Mark received on a line when money arrives. A smaller amount can be added to later: payments add up.",
-        "If less than expected arrives, choose between chasing the rest and accepting it as out of pocket.",
-        "Chase records that you reminded the payer; Refused records a refusal and its reason; a note can be added at any time.",
-        "A line is Late when its date has passed without payment. The expense card shows one status: pending, partial, late, gap to chase, received, refused…",
-        "Nothing is deleted: finished expenses are archived, mistaken ones are cancelled with a reason, and the history of actions stays on the card.",
+        "Press Mark received on a line when money arrives. If the rest comes later, press Top-up received: payments add up.",
+        "If less than expected arrives, choose between chasing the rest (Chase) and accepting it as Out-of-pocket.",
+        "Chase records that you reminded the payer; Refused records a refusal and its reason; Add note keeps anything else in the history. Undo and Reopen go back on an action.",
+        "A line is Late when its date has passed without payment; if no expected amount was entered, it only asks for that amount. The expense card shows one status: Pending, Partial, Late, Gap to chase, Received, Refused…",
+        "An expense entered by mistake: Delete on its card removes it for good, with its history, after a confirmation. To keep a trace, use Cancel expense and give a reason; put finished expenses away with Archive, and bring them back with Restore.",
       ] },
       { id: "returns", title: "4. Return an item", lead: "A purchase to return has steps: to return, returned, refunded.", points: [
-        "Enter the last day to return. You are warned a week before.",
+        "Enter the last day to return (“Return before”). You are warned a week before.",
         "Press Mark as returned with the date (and the tracking number if you have one): the expected refund date is set to 14 days later, and you can change it.",
         "The refund line stays pending, never late, until the item has been returned.",
       ] },
-      { id: "todo", title: "5. What to do now", go: "tracking", goLabel: "Open the tracking", lead: "The To do list at the top gathers what needs you.", points: [
+      { id: "todo", title: "5. What to do now", go: "tracking", goLabel: "Open the tracking", lead: "The To do list, in the Tracking tab, gathers what needs you.", points: [
         "Items to send back (alert one week before), claims to send (alert 30 days before), late refunds and gaps to chase.",
-        "Each line has its direct action. The summary shows what is left to receive, what has been received and what stays out of pocket.",
-        "The list below can be filtered (In progress, To chase, Finished, Refused or cancelled, Archives), searched (the history of actions too) and filtered by category.",
+        "Each line has its direct action. The overview shows what is left to receive, what has been received and what stays out of pocket, and Totals by year gives the same for each year.",
+        "The list below can be filtered (In progress, To chase, Done, Refused / cancelled, Archive, All), searched (the history of actions too) and filtered by category. An everyday expense stays in In progress for a week, then goes to Done.",
       ] },
       { id: "live", title: "6. Live view and quick entry", go: "live", goLabel: "Open the live view", lead: "For everyday expenses: what you spend this month, as it happens.", points: [
         "Choose a family (Groceries by default). You see what was paid this month, what stays out of pocket, the same days of last month with the change in percent, and last month as a whole.",
-        "Quick entry: type the amount, touch a sub-category, press Add. The field is ready for the next one. Description and “For” are optional.",
+        "Quick entry: type the amount, touch a sub-category, press Add expense. The field is ready for the next one. Description and “For” are optional.",
         "The monthly budget of the family is shown with its progress, and a chart compares the running total with last month.",
       ] },
       { id: "insights", title: "7. Insights: charts and statistics", go: "insights", goLabel: "Open the insights", lead: "Understand where the money goes and how refunds perform.", points: [
@@ -708,8 +722,8 @@ export const en = {
       ] },
       { id: "history", title: "8. History, print and export", go: "history", goLabel: "Open the history", lead: "Look back over any period.", points: [
         "Filter by family, type of care, practitioner, store, sub-category, person and dates; the totals and the month-by-month chart follow.",
-        "Print or save as PDF what is shown; export it to CSV.",
-        "The year balance gives, for each year, what was spent, advanced, received, still expected and out of pocket.",
+        "Print / Save as PDF prints what is shown; Export to CSV gives it as a spreadsheet file.",
+        "The balance of each year is in the Tracking tab, under Totals by year.",
       ] },
       { id: "budgets", title: "9. Budgets and alerts", go: "budgets", goLabel: "Open the budgets", lead: "Set a limit and be warned before you pass it.", points: [
         "A monthly budget per family (or for everything), or a budget for a trip or campaign (the field “Campaign or trip” on the expense).",
@@ -720,29 +734,29 @@ export const en = {
         "Pause a model, give it an end date, or delete it: the expenses already created are kept. The app only creates dates from now on after you change a model.",
       ] },
       { id: "reminders", title: "11. Reminders", lead: "In the Backup menu, under Reminders.", points: [
-        "Daily notification: when you open the app, if something is to do, once a day. It only says how many things, never what.",
-        "Calendar file: the last days to return, to send a claim and the refund dates, as events with an alert at 9:00 the day before, for the calendar app of your choice. By default the events carry no description, because calendars are usually synchronised to a server.",
+        "Notify me once a day when I open the app: a notification, only if something is to do. It only says how many things, never what.",
+        "Export dates to a calendar: the last days to return, to send a claim and the refund dates, as events with an alert at 9:00 the day before, for the calendar app of your choice. By default the events carry no description, because calendars are usually synchronised to a server.",
         "The app has no server, so it cannot notify you while it is closed: that is the price of privacy.",
       ] },
       { id: "backup", title: "12. Back up your data", lead: "Your data lives only on this device: a lost or reset phone means lost data without a backup.", points: [
-        "Backup menu > Export a full backup, from time to time (a banner reminds you). On a new device, Import a backup: nothing is lost, the most recent version of each item wins.",
-        "On a computer with Chrome or Edge, Save automatically to a file (for example in a cloud folder) keeps a copy up to date after every change.",
-        "Export to CSV (one line per refund) and the classified list (one dated line per expense) are for spreadsheets and other tools.",
+        "Backup menu > Export a full backup, from time to time (a banner reminds you). On a new device, Import a backup: what was changed on one device only is kept. Where the same thing was changed on both, the most recent change wins, the history keeps both, and you are told which expense to check.",
+        "On a computer with Chrome or Edge, Save automatically to a new file… (for example in a cloud folder) keeps a copy up to date after every change.",
+        "Export to CSV (one line per refund) and Export the classified list (one dated line per expense) are for spreadsheets and other tools.",
       ] },
       { id: "privacy", title: "13. Privacy and code lock", lead: "No account, no server, no tracking: the app makes no request outside itself, and works offline once installed.", points: [
-        "Code lock (Backup menu): a code of 4 to 64 characters asks to be typed when the app is opened, after a delay without use, or on demand. It keeps curious eyes out; it does not encrypt your data, so backups remain readable.",
-        "Erase all my data wipes everything on this device, after a confirmation. Forgot the code does the same.",
+        "Code lock (Backup menu, Set a code…): a code of 4 to 64 characters is asked for when the app is opened, after a delay without use, or when you press Lock now. It keeps curious eyes out; it does not encrypt your data, so backups remain readable.",
+        "Erase all my data… removes every expense, budget and recurring expense from this device, after a confirmation; the code and the language stay. Forgot your code? on the locked screen erases the same data and removes the code.",
         "Install it: on Android, menu > Install app; on a computer, the install icon of the address bar.",
       ] },
       { id: "demo", title: "14. Demo mode", lead: "A separate copy filled with invented expenses covering every status, alert and screen.", points: [
         "Open it from the Backup menu (Try with sample data), or add ?demo to the address. Nothing you do there is saved, and your own data is never touched.",
-        "Leave with the banner button: the demo data is erased and you are back to your data.",
+        "Leave with the banner button (Leave the demo): the demo data is erased and you are back to your data.",
       ] },
       { id: "tips", title: "15. Handy to know", lead: "Small things that save time.", points: [
         "The language (English or French) is chosen at the top; the app follows your device's light or dark theme.",
         "Everything works with the keyboard: Tab to move, Enter or Space to press, Escape to close a window or menu.",
         "On a phone the tabs wrap onto two lines when the screen is narrow; charts can be touched to see their figures.",
-        "Amounts accept “12,50”, “12.50” and “1 250”.",
+        "Amounts accept “12,50”, “12.50” and “1 250”. When thousands are read, the amount understood is shown under the field; “12.500”, which could be 12.50 or 12,500, is refused.",
       ] },
     ],
   },
@@ -795,6 +809,7 @@ export const en = {
     change: "Change the code…",
     remove: "Remove the code…",
     status: (minutes: number) => `Locked by a code${minutes > 0 ? `, and again after ${minutes} min without use` : ""}.`,
+    unsaved: "A form you have started without saving delays the automatic lock: by twice the time at most, and never by more than 30 minutes.",
     off: "No code: anyone using this device can open the app.",
     honest: "The code hides the app on this device, nothing more: it does not encrypt your data. Backups and the automatic file copy stay readable by anyone who opens them.",
     codeHint: "4 to 64 characters. If you forget it, the only way back in is to erase the data on this device.",
@@ -832,6 +847,7 @@ export const en = {
     writtenOff: "Gap accepted as out-of-pocket",
     archived: "Expense archived",
     deleted: "Expense deleted",
+    gone: "This was deleted in another window: the form was closed.",
     saved: "Saved",
   },
 };

@@ -37,7 +37,10 @@ function itemTexts(c: Claim, i: Item, today: Ymd): { num: string; when: string; 
     when = strings.item.refusedReason(i.refusedReason);
   } else {
     num = i.expected ? strings.item.expected(i.expected) : strings.item.noAmount;
-    if (isShop(c) && !c.returnedDate) when = strings.item.afterReturn;
+    if (s === "to_fill") {
+      when = strings.item.toFill(i.due);
+      tone = "gap";
+    } else if (isShop(c) && !c.returnedDate) when = strings.item.afterReturn;
     else if (i.due) {
       const d = daysBetween(today, i.due);
       if (d < 0) {
@@ -69,6 +72,12 @@ function ItemRow({ c, i, today, actions }: { c: Claim; i: Item; today: Ymd; acti
             <Btn label={a.chase} onClick={() => actions.chase(c, i)} />
             <Btn label={a.refused} onClick={() => actions.refuse(c, i)} />
           </>
+        ) : s === "to_fill" ? (
+          <>
+            {actions.edit && <Btn label={a.fillIn} onClick={() => actions.edit!(c)} />}
+            <Btn label={a.markReceived} onClick={() => actions.receive(c, i)} />
+            <Btn label={a.refused} onClick={() => actions.refuse(c, i)} />
+          </>
         ) : s === "gap" ? (
           <>
             <Btn label={a.topUp} onClick={() => actions.receive(c, i)} />
@@ -89,7 +98,7 @@ function ItemRow({ c, i, today, actions }: { c: Claim; i: Item; today: Ymd; acti
 
 function ShopSteps({ c, today, actions }: { c: Claim; today: Ymd; actions: ClaimActions }) {
   const d = c.returnBy ? daysBetween(today, c.returnBy) : null;
-  const closedAll = !!c.returnedDate && c.items.length > 0 && !c.items.some((i) => itemOpen(c, i, today));
+  const closedAll = !!c.returnedDate && !c.items.some((i) => itemOpen(c, i, today));
   const late = c.items.some((i) => itemState(c, i, today) === "late");
   const moot = returnMoot(c) && !c.returnedDate;
   const step1 = c.returnedDate || moot ? "done" : d !== null && d < 0 ? "bad" : "cur";
@@ -203,20 +212,18 @@ export function ClaimCard({ c, today, actions }: { c: Claim; today: Ymd; actions
         {actions.edit && <Btn label={a.edit} onClick={() => actions.edit!(c)} />}
         {actions.duplicate && <Btn label={a.duplicate} onClick={() => actions.duplicate!(c)} />}
         {c.archived ? (
-          <>
-            <Btn label={a.unarchive} onClick={() => actions.unarchive(c)} />
-            <Btn label={a.deleteForever} danger onClick={() => actions.deleteForever(c)} />
-          </>
+          <Btn label={a.unarchive} onClick={() => actions.unarchive(c)} />
         ) : (
           <>
             {isClosed(c, today) && <Btn label={a.archive} onClick={() => actions.archive(c)} />}
             {c.cancelled ? (
               <Btn label={a.reinstate} onClick={() => actions.restore(c)} />
             ) : (
-              <Btn label={a.cancelClaim} danger onClick={() => actions.cancel(c)} />
+              <Btn label={a.cancelClaim} onClick={() => actions.cancel(c)} />
             )}
           </>
         )}
+        <Btn label={a.delete} danger onClick={() => actions.delete(c)} />
       </div>
     </article>
   );

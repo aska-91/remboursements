@@ -27,6 +27,7 @@ export function useLock(opened: OpenedStorage): LockState {
   const lockNow = useCallback(async () => {
     if (locking.current) return;
     locking.current = true;
+    // Both give up after a few seconds: a drive that does not answer must not keep the data on screen.
     await flushSaves();
     try {
       await opened.mirror?.flush();
@@ -57,9 +58,9 @@ export function useLock(opened: OpenedStorage): LockState {
     let lastActivity = Date.now();
     let hiddenAt: number | null = document.hidden ? Date.now() : null;
     const check = () => {
-      // Never throw away a half-filled expense form: lock once it is closed.
-      if (document.querySelector("dialog.modal-wide[open]")) return;
-      if (shouldLock({ now: Date.now(), lastActivity, hiddenAt, autoLockMinutes: config.autoLockMinutes })) void lockNow();
+      // Only a window with something typed gets more time; any other one (the guide, a confirmation…) locks as usual.
+      const unsaved = !!document.querySelector("dialog[open][data-dirty]");
+      if (shouldLock({ now: Date.now(), lastActivity, hiddenAt, autoLockMinutes: config.autoLockMinutes, unsaved })) void lockNow();
     };
     const active = () => { lastActivity = Date.now(); };
     const visibility = () => {

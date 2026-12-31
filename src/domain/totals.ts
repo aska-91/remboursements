@@ -1,6 +1,6 @@
 import type { Claim, Source, Ymd } from "./types";
 import { SOURCES } from "./types";
-import { claimReceived, claimRemaining, itemRemaining, itemState } from "./status";
+import { claimReceived, claimRemaining, itemRemaining, itemState, outOfPocket, outOfPocketTotals } from "./status";
 
 export interface Summary {
   /** Still to receive (pending + late lines, plus missing part of gaps). */
@@ -11,8 +11,10 @@ export interface Summary {
   atRisk: number;
   received: number;
   advanced: number;
-  /** Expected out-of-pocket = advanced − received − remaining. */
+  /** Expected out-of-pocket (see `outOfPocket` in status.ts). */
   outOfPocket: number;
+  /** The part of it dated after today. */
+  upcoming: number;
 }
 
 /** Cancelled claims are excluded; archived ones are included (as in the prototype). */
@@ -32,7 +34,8 @@ export function summary(claims: Claim[], today: Ymd): Summary {
       }
     }
   }
-  return { remaining, remainingCount, atRisk, received, advanced, outOfPocket: advanced - received - remaining };
+  const cost = outOfPocketTotals(claims, today);
+  return { remaining, remainingCount, atRisk, received, advanced, outOfPocket: cost.total, upcoming: cost.upcoming };
 }
 
 export function remainingBySource(claims: Claim[], today: Ymd): Record<Source, number> {
@@ -64,9 +67,8 @@ export function yearlyTotals(claims: Claim[], today: Ymd): YearTotals[] {
     y.advanced += c.amount;
     y.received += claimReceived(c);
     y.remaining += claimRemaining(c, today);
+    y.outOfPocket += outOfPocket(c, today);
     years.set(year, y);
   }
-  return [...years.values()]
-    .map((y) => ({ ...y, outOfPocket: y.advanced - y.received - y.remaining }))
-    .sort((a, b) => b.year.localeCompare(a.year));
+  return [...years.values()].sort((a, b) => b.year.localeCompare(a.year));
 }

@@ -4,7 +4,7 @@ import { today } from "../domain/dates";
 import type { Storage } from "./Storage";
 import { getMeta, indexedDbStorage, openDatabase, seedOnce, setMeta, type Db } from "./indexedDb";
 import { memoryStorage } from "./memory";
-import { FileMirror, type FileHandleLike } from "./fileMirror";
+import { FileMirror, type FileHandleLike, type HandleStore } from "./fileMirror";
 import { buildBackup, isDemoBackup, parseBackup } from "../export/json";
 import { buildDemoDoc } from "../demo/demoData";
 import { DEMO_DB } from "../demo/mode";
@@ -20,7 +20,7 @@ export interface OpenedStorage {
   persistent: boolean;
   /** Number of expenses taken over from the prototype on this start (0 if none). */
   migrated: number;
-  /** Automatic copy to a file of the user's choice; absent when IndexedDB is unavailable. */
+  /** Automatic copy to a file of the user's choice; absent in the demo. When IndexedDB is unavailable, this copy is the only one that lasts. */
   mirror?: FileMirror;
   /** True in the demo: separate sample data, no automatic file copy. */
   demo?: boolean;
@@ -83,6 +83,11 @@ export async function absorbFile(storage: Storage, text: string): Promise<Doc> {
   return storage.save(parseBackup(text, today()));
 }
 
+/** The automatic copy. What the file already holds (written by another computer sharing it) is merged in before it is overwritten. */
+function mirrorOf(storage: Storage, link: HandleStore): FileMirror {
+  return new FileMirror(link, (d) => buildBackup(d, Date.now()), undefined, undefined, (text) => absorbFile(storage, text));
+}
+
 export async function openStorage(opts: { demo?: boolean } = {}): Promise<OpenedStorage> {
   if (opts.demo) return openDemo();
   let db: Db;
@@ -91,27 +96,25 @@ export async function openStorage(opts: { demo?: boolean } = {}): Promise<Opened
     db = await openDatabase(undefined, { onBlocking: (conn, upgradingTo) => { if (upgradingTo != null) { conn.close(); window.location.reload(); } } });
   } catch {
     const storage = memoryStorage();
-    return { storage, doc: await storage.load(), persistent: false, migrated: 0 };
+    const doc = await storage.load();
+    // The link cannot be remembered either: the file is chosen again at each visit, and its content merged.
+    let handle: FileHandleLike | undefined;
+    const mirror = mirrorOf(storage, { get: async () => handle, set: async (h) => { handle = h; } });
+    await mirror.init(doc);
+    return { storage, doc, persistent: false, migrated: 0, mirror };
   }
   const storage = indexedDbStorage(db);
   const migrated = await migratePrototype(db, storage, browserLocalStorage());
   // Ask the browser not to clear our data when space runs low (granted silently or not at all).
   void navigator.storage?.persist?.().catch(() => false);
   const doc = await storage.load();
-  const mirror = new FileMirror(
-    {
-      get: async () => (await getMeta(db, AUTOSAVE_HANDLE)) as FileHandleLike | undefined,
-      set: (h) => setMeta(db, AUTOSAVE_HANDLE, h),
-    },
-    (d) => buildBackup(d, Date.now()),
-    undefined,
-    undefined,
-    // What the file already holds (written by another computer sharing it) is merged in before it is overwritten.
-    (text) => absorbFile(storage, text),
-  );
+  const mirror = mirrorOf(storage, {
+    get: async () => (await getMeta(db, AUTOSAVE_HANDLE)) as FileHandleLike | undefined,
+    set: (h) => setMeta(db, AUTOSAVE_HANDLE, h),
+  });
   // A linked file is read and merged before the start (so the app shows it), but never for more than a few seconds:
   // an offline drive must not keep the app on "Loading". The merge then finishes in the background, writes held back until it is done.
   await Promise.race([mirror.init(doc).catch(() => undefined), new Promise<void>((r) => setTimeout(r, FILE_WAIT_MS))]);
-  const merged = mirror.status.state === "active" || mirror.status.state === "paused";
+  const merged = mirror.status.state !== "off" && mirror.status.state !== "error";
   return { storage, doc: merged ? await storage.load() : doc, persistent: true, migrated, mirror };
 }

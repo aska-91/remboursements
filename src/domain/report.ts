@@ -5,7 +5,7 @@
 import type { Category, Claim, Group, Ymd } from "./types";
 import { GROUPS, HEALTH_CATEGORIES, groupOf } from "./types";
 import { addMonths, addYears, endOfMonth, startOfMonth } from "./dates";
-import { claimReceived, claimRemaining, claimStatus } from "./status";
+import { claimReceived, claimRemaining, claimStatus, outOfPocketTotals } from "./status";
 import { normKey } from "./normKey";
 
 export { normKey };
@@ -16,8 +16,10 @@ export interface Totals {
   received: number;
   /** Still expected (pending, late, gaps). */
   remaining: number;
-  /** Real cost = advanced − received − remaining (as everywhere in the app). */
+  /** Real cost (see `outOfPocket` in status.ts, the same everywhere in the app). */
   outOfPocket: number;
+  /** The part of it dated after today. */
+  upcoming: number;
 }
 
 export function totalsOf(claims: Claim[], today: Ymd): Totals {
@@ -27,7 +29,8 @@ export function totalsOf(claims: Claim[], today: Ymd): Totals {
     received += claimReceived(c);
     remaining += claimRemaining(c, today);
   }
-  return { count: claims.length, advanced, received, remaining, outOfPocket: advanced - received - remaining };
+  const cost = outOfPocketTotals(claims, today);
+  return { count: claims.length, advanced, received, remaining, outOfPocket: cost.total, upcoming: cost.upcoming };
 }
 
 export interface ReportFilter {
@@ -211,7 +214,7 @@ export function buildReport(claims: Claim[], f: ReportFilter, today: Ymd, newest
   for (const c of list) {
     const month = c.date.slice(0, 7);
     let g = months.find((m) => m.month === month);
-    if (!g) { g = { month, claims: [], count: 0, advanced: 0, received: 0, remaining: 0, outOfPocket: 0 }; months.push(g); }
+    if (!g) { g = { month, claims: [], ...EMPTY }; months.push(g); }
     g.claims.push(c);
   }
   for (const g of months) Object.assign(g, totalsOf(g.claims, today));
@@ -252,7 +255,7 @@ export interface MonthlySeries {
   truncated: boolean;
 }
 
-const EMPTY: Totals = { count: 0, advanced: 0, received: 0, remaining: 0, outOfPocket: 0 };
+const EMPTY: Totals = { count: 0, advanced: 0, received: 0, remaining: 0, outOfPocket: 0, upcoming: 0 };
 
 /** Month-by-month totals for the chart. */
 export function monthlySeries(claims: Claim[], today: Ymd, maxMonths = 36): MonthlySeries {

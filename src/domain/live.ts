@@ -6,7 +6,8 @@
 import type { Budget, Cents, Claim, Group, Timestamp, Ymd } from "./types";
 import { groupOf } from "./types";
 import type { BudgetStatus } from "./budget";
-import { budgetStatus, costOf } from "./budget";
+import { budgetStatus } from "./budget";
+import { isUpcoming, outOfPocket as costOf } from "./status";
 import { addMonths, endOfMonth } from "./dates";
 import { createClaim } from "./actions";
 import { MAX_BUDGET } from "./money";
@@ -41,8 +42,8 @@ export interface LiveSummary {
   /** What stays at your expense (paid minus refunds received or expected). */
   outOfPocket: Cents;
   count: number;
-  /** Expenses dated later this month, which the budget counts and the figures above do not. */
-  paidAfterToday: Cents;
+  /** Out-of-pocket of the expenses dated later this month, which the budget and the totals of the other screens count and the figures above do not. */
+  upcoming: Cents;
   /** Paid in the previous month over the same days, and over the whole month. */
   previousToDate: Cents;
   previousTotal: Cents;
@@ -80,12 +81,12 @@ export function liveSummary(claims: Claim[], budgets: Budget[], scope: LiveScope
   const lines = new Map<string, BreakdownLine & { mod: number }>();
   const inMonth: Claim[] = [];
   let outOfPocket = 0;
-  let paidAfterToday = 0;
+  let upcoming = 0;
   for (const c of mine) {
     const m = c.date.slice(0, 7);
     if (m === previousMonth) prev[dayOf(c.date)]! += c.amount;
-    if (m === month && c.date > today) paidAfterToday += c.amount;
-    if (m !== month || c.date > today) continue;
+    if (m === month && isUpcoming(c, today)) upcoming += costOf(c, today);
+    if (m !== month || isUpcoming(c, today)) continue;
     cur[dayOf(c.date)]! += c.amount;
     inMonth.push(c);
     outOfPocket += costOf(c, today);
@@ -114,7 +115,7 @@ export function liveSummary(claims: Claim[], budgets: Budget[], scope: LiveScope
   const previousTotal = runPrev;
   const b = budgets.find((x) => x.kind === "monthly" && x.scope === scope);
   return {
-    scope, month, previousMonth, paid, outOfPocket, count: inMonth.length, paidAfterToday, previousToDate, previousTotal,
+    scope, month, previousMonth, paid, outOfPocket, count: inMonth.length, upcoming, previousToDate, previousTotal,
     changePercent: changeOf(paid, previousToDate),
     budget: b ? budgetStatus(b, claims, today) : null,
     breakdown: [...lines.values()].map(({ mod: _mod, ...l }) => l).sort((x, y) => y.amount - x.amount || x.label.localeCompare(y.label)),

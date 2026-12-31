@@ -8,7 +8,7 @@ export interface BackupReminder {
   lastBackupAt: number | null;
   /** A full backup was just exported. */
   backedUp: () => void;
-  /** A full backup file was imported: its export date is now covered by a copy the user holds. */
+  /** A full backup file holding everything this device had was imported: its export date is covered by a copy the user holds. */
   importedBackup: (exportedAt: number) => void;
   /** "Later". */
   snooze: () => void;

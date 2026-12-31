@@ -3,7 +3,7 @@ import { groupOf } from "../domain/types";
 import type { Report } from "../domain/report";
 import { statusOf } from "../domain/report";
 import { formatDate } from "../domain/dates";
-import { claimReceived, claimRemaining } from "../domain/status";
+import { claimReceived, claimRemaining, outOfPocket } from "../domain/status";
 import { strings } from "../ui/strings";
 import { typeOrStore } from "../ui/labels";
 
@@ -33,7 +33,7 @@ export function buildReportCsv(report: Report, today: Ymd): string {
       cell(c.beneficiary, true),
       cell(c.label, true),
       cell(c.ref, true),
-      num(advanced), num(received), num(remaining), num(advanced - received - remaining),
+      num(advanced), num(received), num(remaining), num(outOfPocket(c, today)),
       cell(strings.status[statusOf(c, today)]),
     ].join(";"));
   }

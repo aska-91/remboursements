@@ -181,12 +181,17 @@ export interface IdleInput {
   /** When the app went to the background, or null while it is in the foreground. */
   hiddenAt: number | null;
   autoLockMinutes: number;
+  /** An expense form holds something typed and not saved. */
+  unsaved?: boolean;
 }
 
-/** Locks after the chosen time of inactivity, or of being in the background (switching to another app). */
-export function shouldLock({ now, lastActivity, hiddenAt, autoLockMinutes }: IdleInput): boolean {
+/**
+ * Locks after the chosen time of inactivity, or of being in the background (switching to another app).
+ * A half-filled expense form is given more time (three times the delay, at most half an hour more), not forever.
+ */
+export function shouldLock({ now, lastActivity, hiddenAt, autoLockMinutes, unsaved }: IdleInput): boolean {
   if (autoLockMinutes <= 0) return false;
-  const limit = autoLockMinutes * 60_000;
+  const limit = (autoLockMinutes + (unsaved ? Math.min(2 * autoLockMinutes, 30) : 0)) * 60_000;
   if (hiddenAt != null && now - hiddenAt >= limit) return true;
   return now - lastActivity >= limit;
 }

@@ -64,13 +64,13 @@ describe("filters", () => {
 describe("totals", () => {
   it("advanced, received, to receive and real cost for a store over a period", () => {
     const r = buildReport(claims, f({ group: "shopping", store: "decathlon", from: "2026-01-01", to: "2026-12-31" }), TODAY);
-    expect(r.totals).toEqual({ count: 2, advanced: 10500, received: 10500, remaining: 0, outOfPocket: 0 });
+    expect(r.totals).toEqual({ count: 2, advanced: 10500, received: 10500, remaining: 0, outOfPocket: 0, upcoming: 0 });
     const z = buildReport(claims, f({ group: "shopping", store: "zara" }), TODAY);
-    expect(z.totals).toEqual({ count: 1, advanced: 4500, received: 0, remaining: 4500, outOfPocket: 0 });
+    expect(z.totals).toEqual({ count: 1, advanced: 4500, received: 0, remaining: 4500, outOfPocket: 0, upcoming: 0 });
   });
   it("health: a gap accepted as out-of-pocket is part of the real cost", () => {
     const r = buildReport(claims, f({ group: "health", category: "specialist" }), TODAY);
-    expect(r.totals).toEqual({ count: 2, advanced: 11000, received: 3500, remaining: 0, outOfPocket: 7500 });
+    expect(r.totals).toEqual({ count: 2, advanced: 11000, received: 3500, remaining: 0, outOfPocket: 7500, upcoming: 0 });
   });
 });
 

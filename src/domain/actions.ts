@@ -5,6 +5,7 @@
 import type { Category, Claim, Cents, Doc, Item, RefundMode, Source, Timestamp, Ymd } from "./types";
 import { CLAIM_DEADLINE_YEARS, DEFAULT_DELAY_DAYS, REFUND_DAYS_AFTER_RETURN, SHOP_CATEGORY, groupOf } from "./types";
 import { addDays, addYears } from "./dates";
+import { commit } from "./stamps";
 import { gap, isClosed, itemReceived } from "./status";
 import { CANCEL_PREFIXES, journal } from "./messages";
 
@@ -12,10 +13,7 @@ export function newId(): string {
   return crypto.randomUUID();
 }
 
-function logged(c: Claim, text: string, now: Timestamp): Claim {
-  return { ...c, log: [...c.log, { t: now, text }], mod: now };
-}
-
+/** Applies a change to one line. */
 function updateItem(c: Claim, itemId: string, f: (i: Item) => Item): Claim {
   if (!c.items.some((i) => i.id === itemId)) throw new Error(`Unknown item ${itemId}`);
   return { ...c, items: c.items.map((i) => (i.id === itemId ? f(i) : i)) };
@@ -155,7 +153,8 @@ export function createClaim(input: ClaimInput, now: Timestamp): Claim {
     needsRequest: false, claimBy: "", sentDate: "", log: [], mod: now, items: [],
   };
   const c = applyInput(empty, input);
-  return logged(c, journal.created(c.amount), now);
+  // Every copy starts from this one: nothing has changed yet.
+  return { ...c, log: [{ t: now, text: journal.created(c.amount) }], at: { seen: now } };
 }
 
 /** A line that received money or was refused is part of the history: it cannot be removed. */
@@ -168,7 +167,7 @@ export function editClaim(c: Claim, input: ClaimInput, now: Timestamp): Claim {
   const kept = new Set(input.items.map((i) => i.id));
   const removed = c.items.filter((i) => !kept.has(i.id));
   if (removed.some(isLocked)) throw new Error("A line with a receipt or a refusal cannot be removed");
-  return logged(applyInput(c, input), journal.edited(removed.map((i) => ({ source: i.source, expected: i.expected }))), now);
+  return commit(c, applyInput(c, input), journal.edited(removed.map((i) => ({ source: i.source, expected: i.expected }))), now);
 }
 
 // ---------- refund lines ----------
@@ -194,20 +193,20 @@ export function recordReceipt(c: Claim, itemId: string, amount: Cents, date: Ymd
   const g = i.expected - received;
   const writeOff = g > 0 && writeOffGap;
   const next = updateItem(c, itemId, (x) => ({ ...x, received, receivedDate: date, writeOff }));
-  return logged(next, journal.received(amount, i.source, date, g, writeOff), now);
+  return commit(c, next, journal.received(amount, i.source, date, g, writeOff), now);
 }
 
 export function undoReceipt(c: Claim, itemId: string, now: Timestamp): Claim {
   const i = findItem(c, itemId);
   const next = updateItem(c, itemId, (x) => ({ ...x, received: null, receivedDate: "", writeOff: false }));
-  return logged(next, journal.receiptUndone(i.source), now);
+  return commit(c, next, journal.receiptUndone(i.source), now);
 }
 
 export function recordChase(c: Claim, itemId: string, date: Ymd, text: string, newDue: Ymd, now: Timestamp): Claim {
   const i = findItem(c, itemId);
   const t = text.trim();
   const next = updateItem(c, itemId, (x) => ({ ...x, lastChase: date, due: newDue || x.due }));
-  return logged(next, journal.chased(i.source, date, t, newDue), now);
+  return commit(c, next, journal.chased(i.source, date, t, newDue), now);
 }
 
 export function refuseItem(c: Claim, itemId: string, reason: string, now: Timestamp): Claim {
@@ -215,54 +214,54 @@ export function refuseItem(c: Claim, itemId: string, reason: string, now: Timest
   if (!r) throw new Error("A reason is required");
   const i = findItem(c, itemId);
   const next = updateItem(c, itemId, (x) => ({ ...x, refused: true, refusedReason: r }));
-  return logged(next, journal.refused(i.source, r), now);
+  return commit(c, next, journal.refused(i.source, r), now);
 }
 
 export function undoRefusal(c: Claim, itemId: string, now: Timestamp): Claim {
   const i = findItem(c, itemId);
   const next = updateItem(c, itemId, (x) => ({ ...x, refused: false, refusedReason: "" }));
-  return logged(next, journal.refusalUndone(i.source), now);
+  return commit(c, next, journal.refusalUndone(i.source), now);
 }
 
 export function writeOffGap(c: Claim, itemId: string, now: Timestamp): Claim {
   const i = findItem(c, itemId);
   const next = updateItem(c, itemId, (x) => ({ ...x, writeOff: true }));
-  return logged(next, journal.writtenOff(gap(i), i.source), now);
+  return commit(c, next, journal.writtenOff(gap(i), i.source), now);
 }
 
 export function reopenGap(c: Claim, itemId: string, now: Timestamp): Claim {
   const i = findItem(c, itemId);
   const next = updateItem(c, itemId, (x) => ({ ...x, writeOff: false }));
-  return logged(next, journal.gapReopened(i.source), now);
+  return commit(c, next, journal.gapReopened(i.source), now);
 }
 
 // ---------- claim steps ----------
 
 export function markSent(c: Claim, date: Ymd, how: string, now: Timestamp): Claim {
-  return logged({ ...c, sentDate: date }, journal.sent(date, how.trim()), now);
+  return commit(c, { ...c, sentDate: date }, journal.sent(date, how.trim()), now);
 }
 
 /** Lines not yet received nor refused get `refundDue` as their expected date (if given). */
 export function markReturned(c: Claim, date: Ymd, tracking: string, refundDue: Ymd, now: Timestamp): Claim {
   const t = tracking.trim();
   const items = c.items.map((i) => (i.received == null && !i.refused && refundDue ? { ...i, due: refundDue } : i));
-  return logged({ ...c, returnedDate: date, tracking: t || c.tracking, items }, journal.returned(date, t, refundDue), now);
+  return commit(c, { ...c, returnedDate: date, tracking: t || c.tracking, items }, journal.returned(date, t, refundDue), now);
 }
 
 export function cancelClaim(c: Claim, reason: string, now: Timestamp): Claim {
   const r = reason.trim();
   if (!r) throw new Error("A reason is required");
-  return logged({ ...c, cancelled: true }, journal.cancelled(r), now);
+  return commit(c, { ...c, cancelled: true }, journal.cancelled(r), now);
 }
 
 export function restoreClaim(c: Claim, now: Timestamp): Claim {
-  return logged({ ...c, cancelled: false }, journal.restored(), now);
+  return commit(c, { ...c, cancelled: false }, journal.restored(), now);
 }
 
 export function addNote(c: Claim, date: Ymd, text: string, now: Timestamp): Claim {
   const t = text.trim();
   if (!t) throw new Error("Note is empty");
-  return logged(c, journal.note(date, t), now);
+  return commit(c, c, journal.note(date, t), now);
 }
 
 /** Text of the most recent cancellation (in any language), to show on a cancelled card. */
@@ -279,17 +278,18 @@ export function lastCancelReason(c: Claim): string {
 
 export function archiveClaim(c: Claim, today: Ymd, now: Timestamp): Claim {
   if (!isClosed(c, today)) throw new Error("Only finished, refused or cancelled expenses can be archived");
-  return logged({ ...c, archived: true }, journal.archived(), now);
+  return commit(c, { ...c, archived: true }, journal.archived(), now);
 }
 
 export function unarchiveClaim(c: Claim, now: Timestamp): Claim {
-  return logged({ ...c, archived: false }, journal.unarchived(), now);
+  return commit(c, { ...c, archived: false }, journal.unarchived(), now);
 }
 
-/** Permanent deletion, only from the archive. The id is remembered so a later merge does not restore it. */
+/**
+ * Permanent deletion of an expense entered by mistake, whatever its state. The id is remembered with the time
+ * of the deletion, so neither an older copy (import, auto-save file, other window) nor its recurring model brings it back.
+ */
 export function deleteClaim(doc: Doc, id: string, now: Timestamp): Doc {
-  const c = doc.claims.find((x) => x.id === id);
-  if (!c) throw new Error(`Unknown claim ${id}`);
-  if (!c.archived) throw new Error("Only archived expenses can be deleted");
+  if (!doc.claims.some((x) => x.id === id)) throw new Error(`Unknown claim ${id}`);
   return { ...doc, claims: doc.claims.filter((x) => x.id !== id), deleted: { ...doc.deleted, [id]: now } };
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "preact/hooks";
-import { fileSaveSupported, type FileHandleLike, type FileMirror, type MirrorStatus } from "../storage/fileMirror";
+import { fileSaveSupported, withTimeout, type FileHandleLike, type FileMirror, type MirrorStatus } from "../storage/fileMirror";
 import { importBackup } from "../domain/data";
-import type { Doc } from "../domain/types";
+import type { Claim, Doc } from "../domain/types";
 import { isDemoBackup, parseBackup } from "../export/json";
 import type { AppData } from "./useAppData";
 import { strings } from "./strings";
@@ -16,6 +16,13 @@ export interface AutoSave {
   choose(mode: "new" | "existing"): Promise<void>;
   resume(): Promise<void>;
   stop(): Promise<void>;
+}
+
+/** End of a message after a merge: the expenses changed on both sides, up to three names. */
+export function checkNote(toCheck: Claim[]): string {
+  if (!toCheck.length) return "";
+  const labels = toCheck.slice(0, 3).map((c) => c.label).join(", ") + (toCheck.length > 3 ? "…" : "");
+  return strings.backup.toCheck(toCheck.length, labels);
 }
 
 type SavePicker = (opts: object) => Promise<FileHandleLike>;
@@ -56,7 +63,7 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
       }
       let text: string;
       try {
-        text = await (await handle.getFile()).text();
+        text = await withTimeout(handle.getFile().then((f) => f.text()), 10_000);
       } catch {
         return void toast(strings.autosave.unreadable);
       }
@@ -76,8 +83,14 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
     }
     // The merge (or an unchanged save) goes through the normal save, which writes the file once the data is safely stored.
     const keep = incoming;
-    data.updateDoc((current) => (keep ? importBackup(current, keep).doc : { ...current }));
-    toast(strings.autosave.started(handle.name));
+    let toCheck: Claim[] = [];
+    data.updateDoc((current) => {
+      if (!keep) return { ...current };
+      const r = importBackup(current, keep);
+      toCheck = r.toCheck;
+      return r.doc;
+    });
+    toast(strings.autosave.started(handle.name) + checkNote(toCheck));
   };
 
   return {
@@ -85,16 +98,13 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
     status,
     ready: !mirror || mirror.initialized,
     choose,
-    resume: async () => {
-      const merged = await mirror?.resume();
-      // The file held expenses this computer did not have: they are now in the data.
-      if (merged) data.updateDoc(() => merged);
-    },
+    // What the file held and this computer did not have is shown by useAppData, as soon as it is read.
+    resume: async () => { await mirror?.resume(); },
     stop: async () => {
       // Write what is still waiting first, so that the file really keeps the latest data.
-      await mirror?.flush();
+      const done = await mirror?.flush(10_000);
       await mirror?.disable();
-      toast(strings.autosave.stopped);
+      toast(done === false ? strings.autosave.stoppedEarly : strings.autosave.stopped);
     },
   };
 }

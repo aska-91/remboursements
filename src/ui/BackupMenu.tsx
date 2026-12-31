@@ -6,10 +6,10 @@ import type { BackupReminder } from "./useBackupReminder";
 import type { Reminders } from "./useReminders";
 import { buildCalendar, datedReminders } from "../domain/reminders";
 import { formatDate, toYmd } from "../domain/dates";
-import { importBackup } from "../domain/data";
+import { holdsAll, importBackup, type ImportResult } from "../domain/data";
 import type { AppData } from "./useAppData";
 import type { ConfirmConfig } from "./dialogs/ConfirmDialog";
-import type { AutoSave } from "./useAutoSave";
+import { checkNote, type AutoSave } from "./useAutoSave";
 import { download } from "./download";
 import { startDemo, leaveDemo } from "../demo/mode";
 import type { LockState } from "./useLock";
@@ -115,15 +115,18 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
         message: strings.backup.confirmMessage(incoming.claims.length),
         okLabel: strings.backup.confirmOk,
         onOk: () => {
-          let result = { added: 0, updated: 0, removed: 0 };
+          let result: Pick<ImportResult, "added" | "updated" | "removed" | "toCheck"> = { added: 0, updated: 0, removed: 0, toCheck: [] };
+          let covered = false;
           data.updateDoc((current) => {
+            // Another device's file is not a copy of what was only entered here: it must not silence the backup reminder.
+            covered = holdsAll(incoming, current);
             const r = importBackup(current, incoming);
             result = r;
             return r.doc;
           });
-          toast(strings.backup.imported(result.added, result.updated, result.removed));
+          toast(strings.backup.imported(result.added, result.updated, result.removed) + checkNote(result.toCheck));
           const at = backupExportedAt(text);
-          if (at) backup.importedBackup(at);
+          if (at && covered) backup.importedBackup(at);
         },
       });
     } catch {
@@ -164,6 +167,8 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
               <p class={`hint${autosave.status.state === "active" ? " autosave-state" : ""}`} role="status">
                 {autosave.status.state === "active"
                   ? strings.autosave.active(autosave.status.fileName, autosave.status.lastSaved)
+                  : autosave.status.state === "starting"
+                    ? strings.autosave.starting(autosave.status.fileName)
                   : autosave.status.state === "paused"
                     ? strings.autosave.paused(autosave.status.fileName)
                     : strings.autosave.error(autosave.status.fileName)}
@@ -197,6 +202,7 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
         <div class="menu-section" role="group" aria-label={strings.lock.menu}>
           <strong>{strings.lock.menu}</strong>
           <p class="hint">{lock.config ? strings.lock.status(lock.config.autoLockMinutes) : strings.lock.off}</p>
+          {lock.config && lock.config.autoLockMinutes > 0 && <p class="hint">{strings.lock.unsaved}</p>}
           {lock.config ? (
             <>
               <button type="button" onClick={() => { close(); openLock("change"); }}>{strings.lock.change}</button>

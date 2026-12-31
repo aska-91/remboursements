@@ -41,13 +41,13 @@ export function itemState(c: Claim, i: Item, today: Ymd): ItemState {
     return "received";
   }
   if (awaitingReturn(c)) return "pending";
-  if (i.due && i.due < today) return "late";
+  if (i.due && i.due < today) return i.expected > 0 ? "late" : "to_fill";
   return "pending";
 }
 
 export function itemOpen(c: Claim, i: Item, today: Ymd): boolean {
   const s = itemState(c, i, today);
-  return s === "pending" || s === "late" || s === "gap";
+  return s === "pending" || s === "late" || s === "gap" || s === "to_fill";
 }
 
 /** What is still expected on this line. */
@@ -62,20 +62,46 @@ export function itemReceived(i: Item): number {
   return i.received ?? 0;
 }
 
-/** Order of checks matters: it mirrors the prototype exactly. */
+/**
+ * What an expense really costs: paid − received − still to receive. THE rule, for every screen, budget and export.
+ * Never below zero for one expense (a refund larger than the price does not pay for another expense), 0 when cancelled.
+ */
+export function outOfPocket(c: Claim, today: Ymd): number {
+  return c.cancelled ? 0 : Math.max(0, c.amount - claimReceived(c) - claimRemaining(c, today));
+}
+
+/** Dated after today. Counted in the totals (and shown apart as "upcoming"), but not in the views of what was spent so far. */
+export function isUpcoming(c: Claim, today: Ymd): boolean {
+  return c.date > today;
+}
+
+/** Out-of-pocket of several expenses, and the part of it dated after today. */
+export function outOfPocketTotals(claims: Claim[], today: Ymd): { total: number; upcoming: number } {
+  let total = 0, upcoming = 0;
+  for (const c of claims) {
+    const cost = outOfPocket(c, today);
+    total += cost;
+    if (isUpcoming(c, today)) upcoming += cost;
+  }
+  return { total, upcoming };
+}
+
+/** Order of checks matters: it mirrors the prototype, except where noted (see tests/prototype-parity.test.ts). */
 export function claimStatus(c: Claim, today: Ymd): ClaimStatus {
   if (c.cancelled) return "cancelled";
   // An item refused by the shop before it was sent back is over: nothing to return, nothing to wait for.
   if (awaitingReturn(c) && !returnMoot(c)) return c.returnBy && c.returnBy < today ? "late" : "to_return";
   if (requestPending(c) && c.claimBy && c.claimBy < today) return "late";
-  // Nothing expected back: the expense is only tracked (groceries, family, a trip without a grant…).
-  if (!c.items.length && !c.needsRequest && !isShop(c)) return "no_refund";
+  // Nothing expected back: the expense is only tracked (groceries, family, a trip without a grant…). The same goes for
+  // an item returned or a claim sent whose refund lines were all removed: nothing would ever end the wait.
+  if (!c.items.length && !requestPending(c)) return "no_refund";
   const states = c.items.map((i) => itemState(c, i, today));
   const open = c.items.some((i) => itemOpen(c, i, today));
   if (!open && c.items.length) return states.includes("refused") ? "refused" : "received";
   if (states.includes("late")) return "late";
   if (states.includes("gap")) return "gap";
   if (requestPending(c)) return "to_send";
+  if (states.includes("to_fill")) return "to_fill";
   return c.items.some((i) => i.received != null) ? "partial" : "pending";
 }
 

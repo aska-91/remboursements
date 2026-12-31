@@ -68,7 +68,7 @@ h1 { font-family: var(--font-display); font-size: 28px; line-height: 1.1; margin
 /* ---------- cards ---------- */
 .list { display: flex; flex-direction: column; gap: 12px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
-.card.s-pending, .card.s-to_send, .card.s-to_return { border-left-color: var(--wait); }
+.card.s-pending, .card.s-to_fill, .card.s-to_send, .card.s-to_return { border-left-color: var(--wait); }
 .card.s-partial { border-left-color: var(--part); }
 .card.s-received { border-left-color: var(--ok); }
 .card.s-late, .card.s-refused { border-left-color: var(--late); }
@@ -82,7 +82,7 @@ h1 { font-family: var(--font-display); font-size: 28px; line-height: 1.1; margin
 .meta { color: var(--muted); font-size: 13px; }
 .pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .pill { display: inline-block; border-radius: 999px; padding: 3px 10px; font-size: 12px; font-weight: 600; white-space: nowrap; }
-.p-pending, .p-to_send, .p-to_return { background: var(--wait-bg); color: var(--wait); }
+.p-pending, .p-to_fill, .p-to_send, .p-to_return { background: var(--wait-bg); color: var(--wait); }
 .p-partial { background: var(--part-bg); color: var(--part); }
 .p-received { background: var(--ok-bg); color: var(--ok); }
 .p-late, .p-refused { background: var(--late-bg); color: var(--late); }
@@ -134,9 +134,12 @@ label.f input, label.f select, label.f textarea { border: 1px solid var(--line);
 label.chk { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; }
 label.chk input { margin-top: 3px; width: 18px; height: 18px; }
 .hint { font-size: 12px; color: var(--muted); }
+/* Always in the page (a live region); takes no room while it is empty. */
+.amount-read:empty { height: 0; margin-top: -4px; }
 .hint.warn { color: var(--gap); font-weight: 600; }
 
 .toast { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 14px; z-index: 20; max-width: 90vw; }
+.toast:empty { padding: 0; background: none; } /* not hidden: it must stay known to screen readers */
 @media (prefers-reduced-motion: no-preference) { .card { transition: border-color 0.2s; } }
 
 /* ---------- expense form ---------- */
@@ -200,7 +203,6 @@ tbody th { font-weight: 600; }
 .menu summary { list-style: none; display: inline-flex; align-items: center; }
 .menu summary::-webkit-details-marker { display: none; }
 .menu-pop { position: absolute; right: 0; top: calc(100% + 6px); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 2px; width: min(290px, calc(100vw - 32px)); z-index: 5; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
-@media (max-width: 520px) { .menu-pop { position: fixed; left: 16px; right: 16px; top: auto; width: auto; } }
 .menu-pop label.chk { padding: 10px; min-height: 40px; align-items: center; }
 .menu-pop button { text-align: left; border: 0; background: none; padding: 10px; border-radius: 8px; cursor: pointer; min-height: 40px; }
 .menu-pop button:hover, .menu-pop button:focus-visible { background: var(--accent-soft); }
@@ -243,7 +245,13 @@ tbody th { font-weight: 600; }
 .banner.warn { background: var(--wait-bg); color: var(--wait); font-weight: 500; }
 .menu-section { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; display: flex; flex-direction: column; gap: 2px; }
 .menu-section strong { font-size: 13px; padding: 0 10px; }
-.menu-pop { max-height: calc(100dvh - 120px); overflow-y: auto; }
+.menu-pop { max-height: calc(100dvh - 120px); overflow-y: auto; overscroll-behavior: contain; }
+/* A small screen (a phone, or a page zoomed to 400%): a sheet at the bottom, always whole on the screen, so that its last
+   button can be reached. The strip left above it is there to close it with a tap. */
+@media (max-width: 520px), (max-height: 560px) {
+  .menu-pop { position: fixed; top: auto; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 72px); z-index: 15; }
+}
+@media (max-width: 520px) { .menu-pop { left: 8px; width: auto; } }
 .autosave-state { color: var(--ok); }
 .menu-section .hint { border-top: 0; margin-top: 0; padding-top: 2px; }
 

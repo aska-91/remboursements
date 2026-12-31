@@ -146,3 +146,40 @@ test("an existing file that cannot be merged is left untouched and not linked", 
     await page.keyboard.press("Escape");
   }
 });
+
+test("what another computer adds to the linked file appears here without doing anything else", async ({ page }) => {
+  await fakePicker(page);
+  await start(page, { demo: true });
+  await writeFile(page, "");
+  await openMenu(page);
+  await page.getByRole("button", { name: "Save automatically to a new file…" }).click();
+  await expect.poll(async () => JSON.parse((await readFile(page)) || "{}").claims?.length).toBe(8);
+  // Another computer writes the shared file; it is read before the next change made here is written.
+  const file = JSON.parse(await readFile(page));
+  const theirs = { ...file.claims[0], id: "from-b", label: "Added on the other computer", items: [], log: [], needsRequest: false };
+  await writeFile(page, JSON.stringify({ ...file, claims: [...file.claims, theirs] }));
+  await page.getByRole("button", { name: /^All/ }).click();
+  const card = page.locator("article", { hasText: "Dr Martin" });
+  await card.getByRole("button", { name: "Add note" }).click();
+  await page.getByRole("dialog").getByLabel("Note").fill("A change here");
+  await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+  await expect(page.locator("article", { hasText: "Added on the other computer" })).toHaveCount(1);
+  await expect.poll(() => readFile(page)).toContain("A change here");
+  expect(await readFile(page)).toContain("Added on the other computer");
+});
+
+test("choosing an existing file says which expense was changed on both sides", async ({ page }) => {
+  await fakePicker(page);
+  const day = "2026-01-05";
+  await start(page, { data: { v: 2, deleted: {}, claims: [{ id: "a", date: day, label: "Dr Martin", cat: "Pharmacie", amount: 10, log: [], mod: 1, items: [] }] } });
+  await writeFile(page, JSON.stringify({ version: 3, deleted: {}, claims: [{ id: "a", date: day, label: "Dr Martin", category: "pharmacy", amount: 1200, items: [], mod: 5000, log: [{ t: 5000, text: "Expense edited" }] }] }));
+  await page.getByRole("button", { name: /^All/ }).click();
+  await page.locator("article").getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("dialog").getByLabel("Amount paid (€)").fill("15");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await openMenu(page);
+  await page.getByRole("button", { name: "Use an existing file…" }).click();
+  await expect(page.locator(".toast")).toHaveText("Automatic saving to “autosave.json” started. 1 expense was edited on both devices, please check: Dr Martin");
+  await expect(page.locator("article")).toContainText("Paid €15.00");
+  await expect.poll(async () => JSON.parse(await readFile(page)).claims[0].amount).toBe(1500);
+});

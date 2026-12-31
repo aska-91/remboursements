@@ -27,8 +27,8 @@ export function MonthlyChart({ series }: { series: MonthlySeries }) {
   const C = strings.history.chart;
   const months = series.months;
   const positive = (n: number) => Math.max(0, n);
-  // The scale fits the tallest stack. A stack is normally what was paid; it is taller when more was
-  // expected or received than paid (the out-of-pocket part is then negative, shown in the tooltip).
+  // The scale fits the tallest stack. A stack is normally what was paid; it is taller when an expense had more
+  // expected or received than paid (said in the tooltip).
   const stackOf = (m: MonthlySeries["months"][number]) => positive(m.outOfPocket) + positive(m.remaining) + positive(m.received);
   const max = niceMax(Math.max(...months.map(stackOf), 0));
   // The bars use the room there is: wide on a computer, narrow (and scrollable) with many months.
@@ -101,7 +101,7 @@ export function MonthlyChart({ series }: { series: MonthlySeries }) {
             const showYear = k === 0 || m.month.endsWith("-01");
             return (
               <g key={m.month}>
-                <title>{`${monthName(m.month, "long")}: ${C.paid} ${formatMoney(m.advanced)} · ${C.cost} ${formatMoney(m.outOfPocket)} · ${C.pending} ${formatMoney(m.remaining)} · ${C.refunded} ${formatMoney(m.received)}${m.outOfPocket < 0 ? ` (${C.overpaid})` : ""}`}</title>
+                <title>{`${monthName(m.month, "long")}: ${C.paid} ${formatMoney(m.advanced)} · ${C.cost} ${formatMoney(m.outOfPocket)} · ${C.pending} ${formatMoney(m.remaining)} · ${C.refunded} ${formatMoney(m.received)}${stackOf(m) > m.advanced ? ` (${C.overpaid})` : ""}`}</title>
                 {parts.map((p) => (
                   <rect key={p.kind} class={`bar-${p.kind}`} x={x} width={BAR} y={p.y} height={p.h} rx={2} />
                 ))}

@@ -103,7 +103,7 @@ describe("edge cases found in review", () => {
   it("tells how much dated later this month the budget counts but the figures do not", () => {
     const s = liveSummary([g("2026-06-02", 8500), g("2026-06-28", 4000)], [budget("groceries", 10000)], "groceries", TODAY);
     expect(s.paid).toBe(8500);
-    expect(s.paidAfterToday).toBe(4000);
+    expect(s.upcoming).toBe(4000);
     expect(s.budget).toMatchObject({ spent: 12500, level: "over" });
   });
   it("keeps the percentage honest: never 0 when amounts differ, never -100 when something was paid, capped", () => {

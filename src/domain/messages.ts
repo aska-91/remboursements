@@ -2,9 +2,9 @@
  * Journal entries are stored as text when the action happens, in the language
  * active at that moment. Their wording lives here, not in the UI strings.
  */
-import type { Source } from "./types";
+import type { InfoPart, LinePart, Source } from "./types";
 import { formatDate } from "./dates";
-import { formatMoney as m } from "./money";
+import { parseAmount, plainMoney as m } from "./money";
 import { getLang, type Lang } from "./locale";
 
 const SOURCES_BY_LANG: Record<Lang, Record<Source, string>> = {
@@ -97,3 +97,64 @@ export const journal = {
 
 /** Prefixes of a cancellation entry in every language, to find the reason again. */
 export const CANCEL_PREFIXES = [en.cancelled(""), fr.cancelled("")];
+
+/** What a journal entry says was changed. */
+export interface Touched {
+  info: readonly InfoPart[] | "all";
+  lines: readonly LinePart[] | "all";
+  /** The refund line the entry is about is of this source. Absent: every line. */
+  source?: Source;
+  /** The entry gave the line something still visible on it (a payment, a refusal, a reminder), as opposed to an undo. */
+  leaves?: "money" | "refusal" | "chase";
+  /** The entry undid it. */
+  clears?: "money" | "refusal";
+}
+const FORM: readonly InfoPart[] = ["amount", "date", "label", "kind", "project", "beneficiary", "ref", "notes", "refundMode", "returnBy", "returned", "request", "sent"];
+const ENTRIES: [RegExp, Touched][] = [
+  [/^\d\d\/\d\d\/\d{4} ?:/, { info: [], lines: [] }], // a note
+  [/^(Expense edited|Dépense modifiée)/, { info: FORM, lines: ["plan"] }],
+  [/^(Expense created|Dépense créée|Created automatically|Créée automatiquement)/, { info: FORM, lines: ["plan"] }],
+  [/^(Received|Reçu|Receipt cancelled|Réception annulée|Missing|Manque de|Gap reopened|Écart rouvert) /, { info: [], lines: ["money"] }],
+  [/^(Chased|Relance) /, { info: [], lines: ["chase", "plan"] }],
+  [/^(Refused by|Refus|Refusal cancelled|Refus annulé) /, { info: [], lines: ["refusal"] }],
+  [/^(Request sent|Demande envoyée) /, { info: ["sent"], lines: [] }],
+  [/^(Item returned|Article retourné) /, { info: ["returned"], lines: ["plan"] }],
+  [/^(Expense cancelled:|Dépense annulée :|Expense restored|Dépense rétablie)/, { info: ["cancelled"], lines: [] }],
+  [/^(Archived|Archivée|Restored from archive|Restaurée depuis les archives)$/, { info: ["archived"], lines: [] }],
+];
+
+/** Entries written by some versions have the no-break spaces of French amounts. */
+const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+
+/** What an entry was about, for records without their own times (see stamps.ts). An entry not recognised may have changed anything. */
+export function entryTouches(stored: string): Touched {
+  const text = plain(stored);
+  const found = ENTRIES.find(([r]) => r.test(text))?.[1];
+  if (!found) return { info: "all", lines: "all" };
+  const name = SOURCE_NAMED.exec(found.info.length || !found.lines.length ? "" : text)?.[1];
+  if (!name) return found;
+  const leaves = LEAVES.find(([r]) => r.test(text))?.[1];
+  return { ...found, source: SOURCE_OF.get(name)!, ...(leaves ? { leaves } : {}), ...(undoesPayment(text) ? { clears: "money" } : /^(Refusal cancelled|Refus annulé) /.test(text) ? { clears: "refusal" } : {}) };
+}
+
+/** Name of a source, in either language, to its code. */
+const SOURCE_OF = new Map(Object.values(SOURCES_BY_LANG).flatMap((names) => Object.entries(names).map(([code, name]) => [name, code as Source] as const)));
+/** The source an entry about one line names: always before anything typed by hand (a reason, a comment). */
+const SOURCE_NAMED = new RegExp(String.raw`(?:from |de |d'|by |Chased |Relance |Refus |\()(${[...SOURCE_OF.keys()].join("|")})(?: on | le | ?:|\))`);
+const LEAVES: [RegExp, NonNullable<Touched["leaves"]>][] = [
+  [/^(Received|Reçu) /, "money"],
+  [/^(Refused by|Refus) /, "refusal"],
+  [/^(Chased|Relance) /, "chase"],
+];
+
+/** The payment an entry records, in either language. */
+export function readPayment(stored: string): { amount: number; source: Source; date: string } | undefined {
+  const text = plain(stored);
+  const x = /^Received (\S+) from (.+?) on (\d\d\/\d\d\/\d{4})/.exec(text) ?? /^Reçu ([\d ,]+ €) (?:de |d')(.+?) le (\d\d\/\d\d\/\d{4})/.exec(text);
+  const amount = x && parseAmount(x[1]!);
+  const source = x && SOURCE_OF.get(x[2]!);
+  return x && amount && source ? { amount, source, date: x[3]! } : undefined;
+}
+
+/** An entry after which the total of a line is no longer the sum of its payments. */
+export const undoesPayment = (text: string) => /^(Receipt cancelled|Réception annulée) /.test(text);

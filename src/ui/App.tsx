@@ -18,7 +18,7 @@ import { deleteRecurring, dueOccurrences, generateDue, saveRecurring, setRecurri
 import type { Recurring } from "../domain/types";
 import { deleteBudget, saveBudget, type BudgetInput } from "../domain/budget";
 import { projectChoices } from "../domain/report";
-import type { Budget } from "../domain/types";
+import type { Budget, Doc } from "../domain/types";
 import { Sources, Tiles, ToDo, YearTotals } from "./Overview";
 import { ActionDialog } from "./dialogs/ActionDialog";
 import { ClaimForm } from "./dialogs/ClaimForm";
@@ -60,6 +60,20 @@ export function App() {
   return <Main opened={opened} />;
 }
 
+/** False when the expense, line, budget or model a dialog is about no longer exists. */
+function stillThere(d: DialogSpec, doc: Doc): boolean {
+  const claim = (id?: string) => (id ? doc.claims.find((c) => c.id === id) : undefined);
+  switch (d.kind) {
+    case "action": return !!claim(d.claimId);
+    case "confirm": return !d.claimId || !!claim(d.claimId);
+    case "receipt": return !!claim(d.claimId)?.items.some((i) => i.id === d.itemId);
+    case "form": return (!d.claimId || !!claim(d.claimId)) && (!d.copyOfId || !!claim(d.copyOfId));
+    case "budget": return !d.budgetId || !!doc.budgets?.some((b) => b.id === d.budgetId);
+    case "recurring": return !d.recurringId || !!doc.recurring?.some((r) => r.id === d.recurringId);
+    default: return true;
+  }
+}
+
 function Main({ opened }: { opened: OpenedStorage }) {
   const data = useAppData(opened);
   const [lang, setLangState] = useState<Lang>(getLang());
@@ -81,6 +95,13 @@ function Main({ opened }: { opened: OpenedStorage }) {
   const lock = useLock(opened);
   const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data]);
   const close = () => setDialog(null);
+  // What the open dialog is about was deleted in another window: say why the form goes away.
+  const gone = !!dialog && !stillThere(dialog, data.doc);
+  useEffect(() => {
+    if (!gone) return;
+    setDialog(null);
+    toast(strings.toast.gone);
+  }, [gone]);
   const [liveScope, setLiveScope] = useState<LiveScope>("groceries");
   const [insightScope, setInsightScope] = useState<InsightScope>("all");
   const [insightMonths, setInsightMonths] = useState(12);
