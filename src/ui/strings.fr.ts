@@ -565,6 +565,14 @@ export const fr: Strings = {
   },
   newExpense: "+ Nouvelle dépense",
   addFirst: "Ajouter ma première dépense",
+  crash: {
+    title: "Un problème est survenu",
+    text: "L'application n'a pas pu afficher vos données. Rien n'a été supprimé. Copiez d'abord vos données, puis rechargez\u00a0; si cela se reproduit, envoyez la copie à la personne qui maintient l'application.",
+    reload: "Recharger",
+    export: "Copier mes données dans un fichier",
+    exported: "Fichier enregistré. Il contient vos données telles qu'elles sont stockées.",
+    exportFailed: "Les données n'ont pas pu être lues dans ce navigateur.",
+  },
   demo: {
     banner: "Mode démonstration : ce sont des données d'exemple. Vos propres données ne sont pas touchées, et rien de ce que vous faites ici n'y est enregistré.",
     leave: "Quitter la démonstration",

@@ -62,7 +62,7 @@ function randomRawClaim(k: number) {
   const items = Array.from({ length: Math.floor(rnd() * 4) }, (_, j) => {
     const expected = euros();
     // Rounded to the cent like the prototype stores them (inputs step 0.01, receipts round2).
-    const received = rnd() < 0.5 ? null : round2(pick([expected, expected - 0.01, expected / 2, expected + 1, 0]));
+    const received = rnd() < 0.5 ? null : Math.max(0, round2(pick([expected, expected - 0.01, expected / 2, expected + 1, 0])));
     return {
       id: `i${k}-${j}`, source: pick(["Sécurité sociale", "Mutuelle", "Enseigne", "Autre"]), expected, due: maybe(pick(DATES), 0.8),
       received, receivedDate: received == null ? "" : pick(DATES), writeOff: rnd() < 0.3, refused: rnd() < 0.15,

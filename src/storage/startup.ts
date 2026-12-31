@@ -5,7 +5,7 @@ import type { Storage } from "./Storage";
 import { getMeta, indexedDbStorage, openDatabase, seedOnce, setMeta, type Db } from "./indexedDb";
 import { memoryStorage } from "./memory";
 import { FileMirror, type FileHandleLike } from "./fileMirror";
-import { buildBackup } from "../export/json";
+import { buildBackup, isDemoBackup, parseBackup } from "../export/json";
 import { buildDemoDoc } from "../demo/demoData";
 import { DEMO_DB } from "../demo/mode";
 
@@ -74,11 +74,21 @@ async function openDemo(): Promise<OpenedStorage> {
   }
 }
 
+/** How long the start waits for the linked file to be read. */
+const FILE_WAIT_MS = 3000;
+
+/** Merges the text of a linked file into the stored data; refuses what is not a backup of this app's own data. */
+export async function absorbFile(storage: Storage, text: string): Promise<Doc> {
+  if (isDemoBackup(text)) throw new Error("demo file");
+  return storage.save(parseBackup(text, today()));
+}
+
 export async function openStorage(opts: { demo?: boolean } = {}): Promise<OpenedStorage> {
   if (opts.demo) return openDemo();
   let db: Db;
   try {
-    db = await openDatabase();
+    // A newer version of the app opened in another window wants to upgrade the database: step aside and reload (a deletion is left to run its course).
+    db = await openDatabase(undefined, { onBlocking: (conn, upgradingTo) => { if (upgradingTo != null) { conn.close(); window.location.reload(); } } });
   } catch {
     const storage = memoryStorage();
     return { storage, doc: await storage.load(), persistent: false, migrated: 0 };
@@ -94,8 +104,14 @@ export async function openStorage(opts: { demo?: boolean } = {}): Promise<Opened
       set: (h) => setMeta(db, AUTOSAVE_HANDLE, h),
     },
     (d) => buildBackup(d, Date.now()),
+    undefined,
+    undefined,
+    // What the file already holds (written by another computer sharing it) is merged in before it is overwritten.
+    (text) => absorbFile(storage, text),
   );
-  // Not awaited: the app shows at once, the file catches up in the background.
-  void mirror.init(doc);
-  return { storage, doc, persistent: true, migrated, mirror };
+  // A linked file is read and merged before the start (so the app shows it), but never for more than a few seconds:
+  // an offline drive must not keep the app on "Loading". The merge then finishes in the background, writes held back until it is done.
+  await Promise.race([mirror.init(doc).catch(() => undefined), new Promise<void>((r) => setTimeout(r, FILE_WAIT_MS))]);
+  const merged = mirror.status.state === "active" || mirror.status.state === "paused";
+  return { storage, doc: merged ? await storage.load() : doc, persistent: true, migrated, mirror };
 }

@@ -575,6 +575,14 @@ export const en = {
   } satisfies Record<RefundMode, string>,
   newExpense: "+ New expense",
   addFirst: "Add my first expense",
+  crash: {
+    title: "Something went wrong",
+    text: "The app could not display your data. Nothing has been deleted. Copy your data first, then reload; if it happens again, send the copy to whoever maintains the app.",
+    reload: "Reload",
+    export: "Copy my data to a file",
+    exported: "File saved. It holds your data exactly as it is stored.",
+    exportFailed: "The data could not be read from this browser.",
+  },
   demo: {
     banner: "Demo mode: these are sample data. Your own data is untouched, and nothing you do here is saved to it.",
     leave: "Leave the demo",
