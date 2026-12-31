@@ -31,10 +31,19 @@ Relecteur indépendant (lecture seule, scripts jetables) + vérifications propre
 | Une note ou un envoi plus récent annulait une correction de montant, une annulation ou un retour | dates par partie (`stamps.ts`), reprises du journal pour les anciennes données | `merge.test.ts` |
 | Réception corrigée à la baisse, réception annulée, ligne supprimée : l'ancienne valeur revenait | la dernière action sur la ligne gagne ; versements distincts additionnés ; dépense à vérifier nommée à l'import | `merge.test.ts`, `e2e/two-devices.spec.ts` |
 | « 12€50 » et « 12 50 » lus 1 250 € | 12,50 € pour le premier, refus du second | `budget.test.ts`, `e2e/amounts.spec.ts` |
-| Un disque muet bloquait la copie, même après changement de fichier | 3 s par étape, fichier précédent abandonné, « actif » seulement après écriture | `integrity.test.ts` |
+| Un disque muet bloquait la copie, même après changement de fichier | erreur signalée après 3 s, fichier précédent abandonné, « actif » seulement après écriture | `integrity.test.ts` |
 | Focus perdu après suppression, tri lent, formulaire fermé sans explication, montants à renseigner oubliés | `focusNext.ts`, `list.ts`, `App.tsx`, `Overview.tsx` | `e2e/two-devices.spec.ts`, `e2e/rules.spec.ts` (tri : mesuré, sans test) |
 
-**Limites connues de la fusion** : la même partie modifiée sur deux appareils ne garde qu'une valeur (l'historique garde les deux actions ; la dépense est signalée à l'import, mais pas lors de la fusion silencieuse du fichier automatique). Avec trois appareils, le résultat intermédiaire peut dépendre de l'ordre des échanges ; tous se rejoignent une fois que chacun a reçu le résultat des autres.
+### Après la deuxième relecture
+| Constat | Correction | Tests |
+|---|---|---|
+| Données sans dates : une réception ou un refus marquait toutes les lignes, celui de l'autre appareil était perdu | seule la ligne de la source nommée dans le journal est datée | `merge.test.ts` (nouvelles données, anciennes, mélange, 1 500 tirages au total exact) |
+| Le même versement saisi à deux dates était compté deux fois | addition seulement si montants différents et total dans l'attendu ; sinon le plus récent, « à vérifier » | `merge.test.ts` |
+| Un disque lent relançait la lecture ou l'écriture sans fin | rien n'est relancé : l'étape lente continue, l'état redevient « actif » à la fin | `integrity.test.ts` (lecture, ouverture, écriture, fermeture) |
+| « 12,500 » lu 12 500 € sans rien dire | refusé en français (« 12.500 » en anglais) ; montant compris affiché sous le champ | `budget.test.ts`, `e2e/amounts.spec.ts` |
+| Champs d'une version plus récente perdus à la fusion ; même fichier rechoisi pendant une fermeture | champs et dates inconnus gardés ; contenu plus récent réécrit | `merge.test.ts`, `integrity.test.ts` |
+
+**Limites connues de la fusion** : deux versements réellement distincts mais de même montant, saisis chacun sur un appareil, n'en font qu'un (dépense signalée) ; la même partie modifiée sur deux appareils ne garde qu'une valeur (l'historique garde les deux actions ; la dépense est signalée à l'import, mais pas lors de la fusion silencieuse du fichier automatique). Avec trois appareils, le résultat intermédiaire peut dépendre de l'ordre des échanges ; tous se rejoignent une fois que chacun a reçu le résultat des autres.
 
 **Reste à faire** : D5 (montée de version de la base, avant les pièces jointes), D6, D8, D9, D13 (l'effacement laisse le code et la langue ; le Guide le dit maintenant), D14, D15, P1 (liste 50 par 50), U5, S3, S4, S5, C2, C3.
 **À vérifier par l'utilisateur** : les montants déjà enregistrés avec U1 ne peuvent pas être corrigés automatiquement ; relire les dépenses anormalement élevées (×100).
