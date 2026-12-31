@@ -120,11 +120,36 @@ Relecteur indépendant (lecture seule, scripts jetables) + vérifications propre
 | Fusion : une ligne gardée sans dates (anciennes données) perdait son versement à la fusion suivante, sans le dire | dates reprises du journal ; dépense signalée | `mergePayments.test.ts` |
 | Bandeau « nouvelle version » jamais vu | voir ci-dessous | `e2e/new-build.spec.ts` (deux vraies constructions) |
 
-**Simulation de la fusion** : trois appareils, français et anglais, données nouvelles et anciennes, imports dans un sens ou dans les deux, 1 500 tirages. Montants tous différents : total exact sur chaque appareil à chaque étape. Quatre montants qui se répètent : rien de perdu et tous d'accord à la fin, mais un montant annulé est recompté dans quelques tirages (5 au plus acceptés sur 1 500).
+**Relecture de la PR 23** :
 
-**Limites de la fusion** : le journal ne nomme pas le versement annulé ; si un versement annulé et un autre, non annulé, ont le même montant (ou des sommes égales), le mauvais peut être retenu et le total être trop grand. Deux versements distincts de même montant saisis chacun sur un appareil comptent toujours pour un. Dans les deux cas la dépense est signalée à l'import.
+| Constat | Correction | Tests |
+|---|---|---|
+| **M1** 12, 12 et 5 d'un côté, 5 de l'autre, annulé là-bas : 17 au lieu de 29 | laisser de côté le double d'un versement connu des deux explique mieux que laisser son propre second versement | `mergePayments.test.ts`, dans les trois ordres de saisie |
+| **M2** 95 saisi par erreur ne laissait pas de place à 8 (100 attendus) ; 95 annulé, 8 restait perdu | un versement écarté par le plafond revient quand l'annulation lui rend la place | `mergePayments.test.ts` (8, puis 17 avec un versement de plus) |
+| **M3** limite écrite inexacte | simulation refaite (ci-dessous), limite réécrite | `mergePayments.test.ts` |
+| **Durée** : 100 lignes de 12 versements de chaque côté bloquaient l'écran 10 à 44 s | seules les explications les moins coûteuses de chaque reste sont comparées | `mergePayments.test.ts` (« time taken ») : de 15 ms à 1,1 s selon le cas |
+| **Recherche de mise à jour** sans réponse du serveur : « Recherche… » sans fin | « Vérification impossible » après 10 s, le bouton remarche, rien n'est relancé tout seul | `e2e/new-build.spec.ts` |
 
-**Bandeau de nouvelle version** : vérifié avec la version d'avant la PR 19. Elle ne contient pas le bandeau, et la nouvelle version attend que toutes les fenêtres soient fermées ; recharger la page ne suffit pas. Il faut donc, une seule fois, fermer toutes les fenêtres de l'application puis la rouvrir. Ensuite, la recherche se fait à l'ouverture, toutes les heures et au retour dans l'application, et la version installée se lit en bas du menu Sauvegarde. Non testé : une application réellement installée sur un téléphone, où le système peut geler les fenêtres en arrière-plan, et GitHub Pages lui-même.
+**Simulation de la fusion** : deux, trois et quatre appareils, français et anglais, données nouvelles et anciennes, imports dans un sens ou dans les deux, attendu inconnu ou plafond. Deux versements égaux saisis sur le même appareil, ou l'un en voyant l'autre, doivent compter deux fois ; ceux saisis sans se voir, au moins une fois. Tous les appareils sont d'accord à la fin, dans tous les tirages. Totaux faux sur 1 500 tirages (trop petits / trop grands) :
+
+| | 2 appareils | 3 | 4 |
+|---|---|---|---|
+| Rien d'annulé, montants répétés, avec ou sans plafond | 0 / 0 | 0 / 0 | 0 / 0 |
+| Annulations, montants tous différents, sans plafond | 0 / 0 | 0 / 0 | 0 / 0 |
+| Annulations, montants tous différents, plafond | 0 / 0 | 4 / 0 | 9 / 0 |
+| Annulations, montants répétés, sans plafond | 0 / 3 | 3 / 2 | 3 / 8 |
+| Annulations, montants répétés, plafond | 1 / 2 | 3 / 2 | 0 / 8 |
+
+Ce sont des tirages au hasard, chargés exprès en cas difficiles : ils mesurent, ils ne prouvent pas. Quand la somme dépasse le plafond, seul est vérifié que le total est compris entre le plus grand versement et la somme.
+
+**Limites de la fusion** : le journal ne nomme pas le versement annulé.
+- Quand une réception est annulée **et** que des montants se répètent (ou que la somme dépasse l'attendu), le total peut être faux : trop grand, ou trop petit, jusqu'à la disparition d'un versement.
+- L'appareil dont l'import crée l'erreur nomme toujours la dépense « à vérifier ». **Celui qui importe ensuite ce résultat reçoit le mauvais total sans avertissement**, car son journal est contenu dans l'autre. Avant sa correction, l'exemple M1 donnait ainsi 17 au lieu de 29 sur le second appareil, sans rien dire.
+- Le journal reste complet dans tous les cas : chaque versement et chaque annulation s'y lisent, ce qui permet de corriger le total à la main.
+- Deux versements distincts de même montant, saisis chacun sur un appareil sans se voir, comptent pour un ; la dépense est signalée.
+- Au-dessus de l'attendu, le plus grand des deux totaux reste : il dépend de l'ordre des imports et peut baisser à celui d'un autre appareil, même sans annulation.
+
+**Bandeau de nouvelle version** : vérifié avec la version d'avant la PR 19. Elle ne contient pas le bandeau, et la nouvelle version attend que toutes les fenêtres soient fermées ; recharger la page ne suffit pas. Il faut donc, une seule fois, fermer toutes les fenêtres de l'application puis la rouvrir. Ensuite, la recherche se fait à l'ouverture, toutes les heures et au retour dans l'application, et la version installée se lit en bas du menu Sauvegarde. Chaque publication affiche le bandeau, même si seule la documentation a changé : le jour et le commit font partie de l'application (le jour sert à reconnaître une horloge fausse). Non testé : une application réellement installée sur un téléphone, où le système peut geler les fenêtres en arrière-plan, et GitHub Pages lui-même.
 
 **Limite de l'horloge** : si un enregistrement échoue (appareil plein) pendant que l'horloge est fausse, puis que l'horloge est corrigée, des entrées de journal peuvent encore être doublées.
 
