@@ -1,5 +1,5 @@
 import type { Cents } from "./types";
-import { getLang } from "./locale";
+import { getLang, type Lang } from "./locale";
 
 const formats = {
   en: new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" }),
@@ -38,24 +38,49 @@ const AMOUNT = new RegExp(String.raw`^${WHOLE}(?:([.,])(\d{1,2}))?$`);
 /** The euro sign as the decimal mark: "12€50". */
 const EURO_MARK = new RegExp(String.raw`^${WHOLE}(€)(\d{1,2})$`);
 
-/**
- * Reads an amount typed by a person: "1500", "1 500,50", "1,500.50", "€12,5", "12€50".
- * One or two digits after a point or a comma are cents. Three digits after a separator are always thousands, so
- * "1.250" and "12,505" are 1,250 and 12,505 euros: an amount has no thousandths. A space only separates thousands.
- * Returns null when the text is not an amount, or could be read in two ways ("12 50", "12,5055", "0,125", "1,500,50").
- */
-export function parseAmount(text: string): Cents | null {
-  let s = text.replace(/[\s\u00a0\u202f]+/g, " ").trim().replace(/ ?€ ?/g, "€");
-  let m = EURO_MARK.exec(s);
-  if (!m) {
-    if (s.startsWith("€")) s = s.slice(1);
-    else if (s.endsWith("€")) s = s.slice(0, -1);
-    m = AMOUNT.exec(s.replace(/^([.,])(?=\d{1,2}$)/, "0$1").replace(/(\d)[.,]$/, "$1"));
-  }
+/** One group of three after what is the decimal mark of the language: "12,500" in French, "12.500" in English. */
+const LONE_GROUP: Record<Lang, RegExp> = { en: /^([1-9]\d{0,2})\.(\d{3})$/, fr: /^([1-9]\d{0,2}),(\d{3})$/ };
+
+/** Without the spaces around it nor a euro sign at one end. */
+function bare(text: string): string {
+  const s = text.replace(/[\s\u00a0\u202f]+/g, " ").trim().replace(/ ?€ ?/g, "€");
+  return s.startsWith("€") ? s.slice(1) : s.endsWith("€") ? s.slice(0, -1) : s;
+}
+
+function read(text: string, lang: Lang): { cents: Cents; grouped: boolean } | null {
+  const s = bare(text);
+  if (LONE_GROUP[lang].test(s)) return null;
+  const euroFirst = /^[\s\u00a0\u202f]*€/.test(text);
+  const m = (euroFirst ? null : EURO_MARK.exec(s)) ?? AMOUNT.exec(s.replace(/^([.,])(?=\d{1,2}$)/, "0$1").replace(/(\d)[.,]$/, "$1"));
   // The same separator cannot be both ("1,500,50").
   if (!m || (m[2] && m[2] === m[3])) return null;
   const cents = Number(m[1]!.replace(/[ .,]/g, "")) * 100 + (m[4] ? Number(m[4].padEnd(2, "0")) : 0);
-  return Number.isSafeInteger(cents) ? cents : null;
+  return Number.isSafeInteger(cents) ? { cents, grouped: !!m[2] } : null;
+}
+
+/**
+ * Reads an amount typed by a person: "1500", "1 500,50", "1,500.50", "€12,5", "12€50".
+ * One or two digits after a point or a comma are cents. Groups of three are thousands, except a single one after the
+ * decimal mark of the language ("12,500" in French, "12.500" in English), which may be a slip for 12.50: refused.
+ * A space only separates thousands. Returns null when the text is not an amount, or could be read in two ways
+ * ("12 50", "12,5055", "0,125", "1,500,50"). Fields show what was understood when thousands were read (`understood`).
+ */
+export function parseAmount(text: string, lang: Lang = getLang()): Cents | null {
+  return read(text, lang)?.cents ?? null;
+}
+
+/** The amount read, when a thousands separator was: worth showing, one digit too many would make it a thousand times larger. */
+export function understood(text: string): Cents | null {
+  const x = read(text, getLang());
+  return x?.grouped && x.cents <= MAX_TYPED ? x.cents : null;
+}
+
+/** "12,500" in French, "12.500" in English: the two ways it could have been meant, to say what to type. */
+export function ambiguousAmount(text: string): { thousands: string; decimals: string } | null {
+  const lang = getLang();
+  const m = LONE_GROUP[lang].exec(bare(text));
+  if (!m) return null;
+  return lang === "fr" ? { thousands: `${m[1]}\u00a0${m[2]}`, decimals: `${m[1]},${m[2]!.slice(0, 2)}` } : { thousands: `${m[1]},${m[2]}`, decimals: `${m[1]}.${m[2]!.slice(0, 2)}` };
 }
 
 /** Reads an amount field: nothing typed is 0, and null is something that is not an amount (or an absurdly large one). */

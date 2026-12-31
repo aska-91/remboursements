@@ -5,6 +5,7 @@ import { SHOP_CATEGORY, FREQUENCIES, GROUPS, categoriesOf, groupOf, type Frequen
 import { isValidYmd } from "../../domain/dates";
 import { Dialog } from "../components/Dialog";
 import { strings } from "../strings";
+import { AmountRead, ambiguity } from "../components/AmountRead";
 
 interface Props {
   /** The recurring expense being edited; none for a new one. */
@@ -58,7 +59,7 @@ export function RecurringDialog({ recurring, today, onSave, preview, onClose }: 
   const submit = (e: Event) => {
     e.preventDefault();
     if (!label.trim()) return fail("label", R.invalidLabel);
-    if (cents == null || cents <= 0 || cents > MAX_BUDGET) return fail("amount", R.invalidAmount);
+    if (cents == null || cents <= 0 || cents > MAX_BUDGET) return fail("amount", ambiguity(amount) || R.invalidAmount);
     if (!draft) return fail("dates", R.invalidDates);
     if (willCreate > MANY && !confirmed) return fail("dates", R.preview(willCreate));
     try {
@@ -94,6 +95,7 @@ export function RecurringDialog({ recurring, today, onSave, preview, onClose }: 
           {R.amount}
           <input type="text" inputMode="decimal" required value={amount} aria-invalid={errorField === "amount" ? true : undefined} aria-describedby={errorField === "amount" ? "rec-error" : undefined} onInput={val(setAmount)} />
         </label>
+        <AmountRead value={amount} />
         <label class="f">
           {R.frequencyLabel}
           <select value={frequency} onChange={(e) => setFrequency((e.target as HTMLSelectElement).value as Frequency)}>

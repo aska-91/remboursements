@@ -7,6 +7,7 @@ import { GROUPS, type Budget, type Claim, type Group, type Ymd } from "../domain
 import { formatDate } from "../domain/dates";
 import { kindLabel } from "./labels";
 import { getLang, strings } from "./strings";
+import { AmountRead, ambiguity } from "./components/AmountRead";
 
 const monthName = (month: string) =>
   new Intl.DateTimeFormat(getLang(), { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${month}-15T12:00:00Z`));
@@ -108,7 +109,7 @@ function QuickEntry({ group, claims, paid, onAdd }: QuickProps) {
     e.preventDefault();
     const cents = parseTypedAmount(amount);
     if (cents == null || cents <= 0) {
-      setError(V.quickInvalid);
+      setError(ambiguity(amount) || V.quickInvalid);
       amountRef.current?.focus();
       return;
     }
@@ -130,6 +131,7 @@ function QuickEntry({ group, claims, paid, onAdd }: QuickProps) {
           <input ref={amountRef} type="text" inputMode="decimal" required autoComplete="off" value={amount} aria-invalid={error ? true : undefined} aria-describedby={error ? "quick-error" : undefined}
             onInput={(e) => { setAmount((e.target as HTMLInputElement).value); setError(""); setAdded(""); }} />
         </label>
+        <AmountRead value={amount} />
         {chips.length > 0 && <div role="group" aria-label={V.quickSubs} class="chips">
           {chips.map((c) => (
             <button key={c} type="button" class="chip" aria-pressed={sub.toLowerCase() === c.toLowerCase()} onClick={() => setSub(sub.toLowerCase() === c.toLowerCase() ? "" : c)}>{c}</button>

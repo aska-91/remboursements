@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { budgetAlerts, budgetStatus, budgetStatuses, deleteBudget, saveBudget } from "../src/domain/budget";
 import { mergeDocs, normalizeBudgets } from "../src/domain/data";
-import { parseAmount, parseTypedAmount } from "../src/domain/money";
+import { setLang } from "../src/domain/locale";
+import { ambiguousAmount, understood, parseAmount, parseTypedAmount } from "../src/domain/money";
 import { matchesSearch } from "../src/domain/list";
 import { backupReminder } from "../src/domain/reminder";
 import type { Budget, Doc } from "../src/domain/types";
@@ -165,7 +166,7 @@ describe("amounts typed by a person", () => {
   it.each(["0,125", "0.500"])("refuses a fraction of a cent, %s, instead of reading it as hundreds of euros", (text) => expect(parseAmount(text)).toBeNull());
   it.each([[",50", 50], [".5", 50], ["12,", 1200], ["12.", 1200]])("is lenient about a separator at an end: %s", (text, cents) => expect(parseAmount(text as string)).toBe(cents));
   it.each([
-    ["1500", 150000], ["1 500", 150000], ["1\u00a0500,50", 150050], ["1,500.50", 150050], ["1.500", 150000], ["1,500", 150000],
+    ["1500", 150000], ["1 500", 150000], ["1\u00a0500,50", 150050], ["1,500.50", 150050], ["1.250,50", 125050], ["1 250,50", 125050], ["1,500", 150000],
     ["12,5", 1250], ["12.50", 1250], ["€12", 1200], ["0,5", 50], ["1500,5", 150050], [" 40 ", 4000],
   ])("reads %s", (text, cents) => expect(parseAmount(text)).toBe(cents));
   it("reads an amount field: nothing is 0, what is not an amount is null", () => {
@@ -177,8 +178,31 @@ describe("amounts typed by a person", () => {
   });
   it.each(["", "abc", "12 50", "12 5", "1 2500", "12.505,5055", "12,5055", "1,500,50", "1.500.50", "1 500.000,50", "1,500500", "0 500", "12€505", "€12€50", "12,50€50"])("refuses %j rather than guess", (text) => expect(parseAmount(text)).toBeNull());
   it.each([["12€50", 1250], ["12 € 50", 1250], ["1 500€5", 150050], ["12,50 €", 1250], ["12€", 1200]])("the euro sign as a decimal mark, or at an end: %s", (text, cents) => expect(parseAmount(text)).toBe(cents));
-  // Euros have no thousandths: three digits after a separator are thousands.
-  it.each([["12.505", 1250500], ["12,505", 1250500], ["1.250", 125000], ["1.234.567,89", 123456789], ["12 505", 1250500]])("a group of three is thousands: %s", (text, cents) => expect(parseAmount(text)).toBe(cents));
+  // One digit too many after the decimal mark of the language would make the amount a thousand times larger.
+  it.each([["fr", "12,500", "12\u00a0500", "12,50"], ["fr", "1,859 €", "1\u00a0859", "1,85"], ["en", "12.500", "12,500", "12.50"], ["en", "€1.859", "1,859", "1.85"]] as const)("in %s, %s is refused, with what to type instead", (lang, text, thousands, decimals) => {
+    setLang(lang);
+    try {
+      expect(parseAmount(text)).toBeNull();
+      expect(parseTypedAmount(text)).toBeNull();
+      expect(ambiguousAmount(text)).toEqual({ thousands, decimals });
+      expect(parseAmount(thousands)).toBeGreaterThan(100000);
+      expect(parseAmount(decimals)).toBeLessThan(2000);
+    } finally { setLang("en"); }
+  });
+  it.each([["fr", "12.500", 1250000], ["fr", "1.250", 125000], ["en", "12,505", 1250500], ["en", "1,250", 125000]] as const)("in %s, the other mark separates thousands: %s, and the field shows it", (lang, text, cents) => {
+    setLang(lang);
+    try {
+      expect(parseAmount(text)).toBe(cents);
+      expect(understood(text)).toBe(cents);
+    } finally { setLang("en"); }
+  });
+  it.each(["en", "fr"] as const)("in %s, a full group structure is read whatever the marks", (lang) => {
+    setLang(lang);
+    try {
+      expect(["1 250,50", "1,250.50", "1.250,50", "1.234.567,89", "1,234,567.89", "12 505"].map((t) => parseAmount(t))).toEqual([125050, 125050, 125050, 123456789, 123456789, 1250500]);
+      expect(["12,50", "1250", "1250,5", "abc", "12 50"].map(understood)).toEqual([null, null, null, null, null]); // nothing to confirm
+    } finally { setLang("en"); }
+  });
   it.each(["", "abc", "1,5,5", "-5", "1e3", "99999999999999999999"])("refuses %j", (text) => expect(parseAmount(text)).toBeNull());
 });
 

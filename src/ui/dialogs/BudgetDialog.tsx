@@ -5,6 +5,7 @@ import { MAX_BUDGET } from "../../domain/money";
 import { GROUPS, type Budget } from "../../domain/types";
 import { Dialog } from "../components/Dialog";
 import { strings } from "../strings";
+import { AmountRead, ambiguity } from "../components/AmountRead";
 
 interface Props {
   /** The budget being edited; none for a new one. */
@@ -30,7 +31,7 @@ export function BudgetDialog({ budget, projects, onSave, onClose }: Props) {
     const amount = parseAmount(limit);
     const scope = kind === "monthly" ? family : project.trim();
     if (!scope) return setError(B.invalidProject);
-    if (amount == null || amount <= 0 || amount > MAX_BUDGET) return setError(B.invalidLimit);
+    if (amount == null || amount <= 0 || amount > MAX_BUDGET) return setError(ambiguity(limit) || B.invalidLimit);
     try {
       onSave({ id: budget?.id, kind, scope, amount });
     } catch {
@@ -68,6 +69,7 @@ export function BudgetDialog({ budget, projects, onSave, onClose }: Props) {
           {B.limit}
           <input type="text" inputMode="decimal" required value={limit} data-autofocus={budget ? "" : undefined} aria-invalid={error ? true : undefined} onInput={val(setLimit)} />
         </label>
+        <AmountRead value={limit} />
         <p class="hint">{B.limitHint}</p>
         {error && <p class="form-error" role="alert">{error}</p>}
         <div class="row end">

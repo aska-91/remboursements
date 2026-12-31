@@ -2,6 +2,7 @@ import type { Ref } from "preact";
 import { useId, useState } from "preact/hooks";
 import { parseTypedAmount } from "../../domain/money";
 import { strings } from "../strings";
+import { AmountRead, ambiguity } from "./AmountRead";
 
 interface Props {
   label: string;
@@ -21,6 +22,8 @@ interface Props {
 /** The reason an amount typed cannot be saved, or "" when it can. */
 export function amountError(value: string, opts: { required?: boolean; positive?: boolean } = {}): string {
   const cents = parseTypedAmount(value);
+  const unclear = ambiguity(value);
+  if (unclear) return unclear;
   if (opts.positive) return cents == null || cents <= 0 ? strings.form.amountPositive : "";
   return cents == null || (opts.required && !value.trim()) ? strings.form.amountInvalid : "";
 }
@@ -47,6 +50,7 @@ export function AmountField({ label, value, onInput, required, positive, showErr
           }}
           onInput={(e) => { setLeft(false); onInput((e.target as HTMLInputElement).value); }} />
       </label>
+      <AmountRead value={value} />
       {error && <p id={id} class="form-error" role="alert">{error}</p>}
     </div>
   );

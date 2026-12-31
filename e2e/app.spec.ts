@@ -11,9 +11,9 @@ test("shows every expense, overview and to-do, without horizontal scroll", async
   expect(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false);
 });
 
-test("makes no request outside the app", async ({ page }) => {
+test("makes no request outside the app", async ({ page, baseURL }) => {
   const outside: string[] = [];
-  page.on("request", (r) => { if (!r.url().startsWith("http://localhost:4175")) outside.push(r.url()); });
+  page.on("request", (r) => { if (new URL(r.url()).origin !== new URL(baseURL!).origin) outside.push(r.url()); });
   await start(page, { demo: true });
   expect(outside).toEqual([]);
 });
