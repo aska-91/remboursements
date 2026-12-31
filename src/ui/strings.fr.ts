@@ -417,6 +417,7 @@ export const fr: Strings = {
     chooseAgain: "Choisir le fichier",
     started: (file) => `Enregistrement automatique dans « ${file} » activé`,
     stopped: "Enregistrement automatique arrêté",
+    stoppedEarly: "Enregistrement automatique arrêté, mais le fichier n'a pas pu être mis à jour\u00a0: vos dernières modifications n'y sont pas",
     suggestedName: "mes-depenses-donnees.json",
     fileType: "Données Mes dépenses",
   },

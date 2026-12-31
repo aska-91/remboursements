@@ -426,6 +426,7 @@ export const en = {
     chooseAgain: "Choose the file",
     started: (file: string) => `Automatic saving to “${file}” started`,
     stopped: "Automatic saving stopped",
+    stoppedEarly: "Automatic saving stopped, but the file could not be brought up to date: your last changes are not in it",
     suggestedName: "my-expenses-data.json",
     fileType: "My expenses data",
   },

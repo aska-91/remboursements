@@ -349,6 +349,36 @@ describe("a slow disk (second review of PR 18)", () => {
     expect(file.did.close).toBe(2);
     expect(m.status.state).toBe("active");
   });
+  it("stopping during a slow write also writes what changed meanwhile; what could not be written is said", async () => {
+    const file = slowFile("", ["close"], 60);
+    const m = mirror(file);
+    await m.init(mine);
+    change(m, docOf(claim({ id: "b" })));
+    change(m, docOf(claim({ id: "c" })));
+    expect(await m.flush(2000)).toBe(true);
+    await m.disable();
+    expect(ids(file).sort()).toEqual(["b", "c", "mine"]);
+    const stuck = slowFile("", ["close"], 5000);
+    const n = mirror(stuck);
+    await n.init(mine);
+    change(n, docOf(claim({ id: "b" })));
+    expect(await n.flush(50)).toBe(false);
+    await n.disable();
+    // Several changes in a row, on a disk that answers in time.
+    const quick = slowFile("", ["write"], 10);
+    const q = mirror(quick);
+    await q.init(mine);
+    for (const id of ["d", "e", "f"]) { change(q, docOf(claim({ id }))); await wait(4); }
+    expect(await q.flush(2000)).toBe(true);
+    expect(ids(quick).sort()).toEqual(["d", "e", "f", "mine"]);
+    // A file that refuses to be written.
+    const gone = slowFile("", [], 0);
+    const g = mirror(gone);
+    await g.init(mine);
+    gone.createWritable = async () => { throw new DOMException("gone", "NotFoundError"); };
+    change(g, docOf(claim({ id: "b" })));
+    expect(await g.flush(2000)).toBe(false);
+  });
   it("a late failure stays an error, without trying again", async () => {
     const file = slowFile("", [], 0);
     let opened = 0;

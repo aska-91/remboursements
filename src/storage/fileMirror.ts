@@ -299,16 +299,23 @@ export class FileMirror {
 
   /**
    * Writes now (also used in tests and before closing), without waiting more than `maxMs`: a cloud drive that
-   * does not answer must not keep the app from locking or stopping. Returns false when it was not finished.
+   * does not answer must not keep the app from locking or stopping. What changed during a write is written as well.
+   * Returns false when the file does not hold the latest data in the end (not finished, in error or paused).
    */
   async flush(maxMs = FLUSH_MS): Promise<boolean> {
-    clearTimeout(this.timer);
-    if (this.pending && this.writable) void this.writeNow(this.pending);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const late = new Promise<boolean>((r) => { timer = setTimeout(() => r(false), maxMs); });
-    const done = await Promise.race([this.writing.then(() => true), late]);
-    clearTimeout(timer);
-    return done;
+    try {
+      for (;;) {
+        clearTimeout(this.timer);
+        if (this.pending && this.writable) void this.writeNow(this.pending);
+        if (!(await Promise.race([this.writing.then(() => true), late]))) return false;
+        if (!this.pending || !this.handle) return true;
+        if (!this.writable) return false;
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private writeNow(doc: Doc, reconciled = false): Promise<void> {
