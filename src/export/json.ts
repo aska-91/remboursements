@@ -1,5 +1,5 @@
 import type { Doc } from "../domain/types";
-import { readDoc } from "../domain/data";
+import { oddDates, readDoc } from "../domain/data";
 
 /** Full backup: everything needed to restore, including deletion records. */
 export function buildBackup(doc: Doc, now: number, demo = false): string {
@@ -28,6 +28,15 @@ export function isDemoBackup(text: string): boolean {
     return !!raw && typeof raw === "object" && raw.demo === true;
   } catch {
     return false;
+  }
+}
+
+/** The expenses of a backup with an impossible date (see oddDates). */
+export function backupOddDates(text: string): string[] {
+  try {
+    return oddDates(JSON.parse(text.replace(/^\uFEFF/, "")));
+  } catch {
+    return [];
   }
 }
 

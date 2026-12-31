@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { expect, saved, start, test } from "./fixtures";
+import { expect, saved, start, test, showWholeList } from "./fixtures";
 import { historyData } from "./historyData";
 
 const mine = {
@@ -9,7 +9,7 @@ const mine = {
   claims: [{ ...historyData.claims.find((c) => c.id === "s3")!, id: "mine", label: "My own expense" }],
 };
 const openMenu = (page: Page) => page.locator("summary", { hasText: /Backup|Sauvegarde/ }).click();
-const allView = (page: Page) => page.locator("button.chip", { hasText: /^(All|Toutes)/ }).click();
+const allView = async (page: Page) => { await page.locator("button.chip", { hasText: /^(All|Toutes)/ }).click(); await showWholeList(page); };
 
 test.describe("demo mode", () => {
   test("from the empty screen: sample data covering every case, then back to a blank app", async ({ page }) => {

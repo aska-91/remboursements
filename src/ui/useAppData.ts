@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { Claim, Doc, Timestamp, Ymd } from "../domain/types";
 import { holdsAll, mergeDocs } from "../domain/data";
 import { today as computeToday } from "../domain/dates";
+import { clockProblem, type ClockProblem } from "../domain/clock";
 import type { Storage } from "../storage/Storage";
 import type { OpenedStorage } from "../storage/startup";
 
@@ -11,12 +12,19 @@ export interface AppData {
   persistent: boolean;
   migrated: number;
   saveError: boolean;
-  /** Applies an action to one expense. `now` is always later than the expense's last change. */
-  updateClaim: (id: string, action: (c: Claim, now: Timestamp) => Claim) => void;
-  /** Deletes every expense on this device, then reloads the app. */
-  erase: () => Promise<void>;
-  /** Applies a change to the whole data set (add, delete, import). */
-  updateDoc: (change: (d: Doc, now: Timestamp) => Doc) => void;
+  /** The clock of this device is clearly wrong: nothing is recorded until it is put right. */
+  clock: ClockProblem | null;
+  /** The same, checked again this very moment. */
+  clockWrong: () => boolean;
+  /**
+   * Applies an action to one expense. `now` is always later than the expense's last change. False when nothing was
+   * recorded because of the clock (already said on screen).
+   */
+  updateClaim: (id: string, action: (c: Claim, now: Timestamp) => Claim) => boolean;
+  /** Deletes every expense on this device, then reloads the app. `last` is called in between, only if everything was deleted. */
+  erase: (last: () => void) => Promise<void>;
+  /** Applies a change to the whole data set (add, delete, import). False as for `updateClaim`. */
+  updateDoc: (change: (d: Doc, now: Timestamp) => Doc) => boolean;
 }
 
 /**
@@ -41,11 +49,11 @@ export async function flushSaves(maxMs = 3000): Promise<void> {
   while (savesInProgress > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 40));
 }
 
-/** Keeps the date current: re-checked every minute and when the app comes back to the foreground. */
-function useToday(): Ymd {
+/** Keeps the date current, and an eye on the clock: re-checked every minute and when the app comes back to the foreground. */
+function useToday(checkClock: () => void): Ymd {
   const [t, setT] = useState(computeToday());
   useEffect(() => {
-    const check = () => setT(computeToday());
+    const check = () => { setT(computeToday()); checkClock(); };
     const timer = setInterval(check, 60_000);
     document.addEventListener("visibilitychange", check);
     return () => {
@@ -56,13 +64,24 @@ function useToday(): Ymd {
   return t;
 }
 
-export function useAppData(opened: OpenedStorage): AppData {
+/** `onRefused`: something could not be recorded because the clock is wrong. */
+export function useAppData(opened: OpenedStorage, onRefused: () => void): AppData {
   const storage: Storage = opened.storage;
   const [doc, setDoc] = useState<Doc>(opened.doc);
   const [saveError, setSaveError] = useState(false);
   const docRef = useRef(doc);
   docRef.current = doc;
-  const today = useToday();
+  const lastKnown = () => docRef.current.claims.reduce((t, c) => Math.max(t, c.mod), 0);
+  const [clock, setClock] = useState<ClockProblem | null>(() => clockProblem(Date.now(), lastKnown()));
+  const clockWrong = useCallback(() => {
+    const problem = clockProblem(Date.now(), lastKnown());
+    setClock(problem);
+    return !!problem;
+  }, []);
+  const today = useToday(clockWrong);
+  const refused = useRef(onRefused);
+  refused.current = onRefused;
+  const refuse = () => { refused.current(); return false; };
 
   const persist = useCallback(
     (next: Doc) => {
@@ -90,21 +109,24 @@ export function useAppData(opened: OpenedStorage): AppData {
 
   const updateClaim = useCallback<AppData["updateClaim"]>(
     (id, action) => {
+      if (clockWrong()) return refuse();
       const cur = docRef.current;
       const c = cur.claims.find((x) => x.id === id);
-      if (!c) return;
+      if (!c) return true;
       const now = Math.max(Date.now(), c.mod + 1);
       const changed = action(c, now);
       persist({ ...cur, claims: cur.claims.map((x) => (x.id === id ? changed : x)) });
+      return true;
     },
     [persist],
   );
 
   const updateDoc = useCallback<AppData["updateDoc"]>(
     (change) => {
-      const cur = docRef.current;
-      const latest = cur.claims.reduce((t, c) => Math.max(t, c.mod), 0);
-      persist(change(cur, Math.max(Date.now(), latest + 1)));
+      if (clockWrong()) return refuse();
+      // The time of now, not one after the latest change of all: a single expense dated in the future would send every later one there.
+      persist(change(docRef.current, Date.now()));
+      return true;
     },
     [persist],
   );
@@ -136,10 +158,11 @@ export function useAppData(opened: OpenedStorage): AppData {
     [opened.mirror],
   );
 
-  const erase = useCallback(async () => {
+  const erase = useCallback(async (last: () => void) => {
     await storage.erase();
+    last();
     window.location.reload();
   }, [storage]);
 
-  return { doc, today, erase, persistent: opened.persistent, migrated: opened.migrated, saveError, updateClaim, updateDoc };
+  return { doc, today, clock, clockWrong, erase, persistent: opened.persistent, migrated: opened.migrated, saveError, updateClaim, updateDoc };
 }

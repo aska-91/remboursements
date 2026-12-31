@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import { buildCsv } from "../export/csv";
-import { backupExportedAt, isDemoBackup, parseBackup } from "../export/json";
+import { backupExportedAt, backupOddDates, isDemoBackup, parseBackup } from "../export/json";
 import { exportFullBackup } from "./exportBackup";
 import type { BackupReminder } from "./useBackupReminder";
 import type { Reminders } from "./useReminders";
@@ -9,19 +9,22 @@ import { formatDate, toYmd } from "../domain/dates";
 import { holdsAll, importBackup, type ImportResult } from "../domain/data";
 import type { AppData } from "./useAppData";
 import type { ConfirmConfig } from "./dialogs/ConfirmDialog";
-import { checkNote, type AutoSave } from "./useAutoSave";
+import { checkNote, refusal, type AutoSave } from "./useAutoSave";
 import { download } from "./download";
 import { startDemo, leaveDemo } from "../demo/mode";
 import type { LockState } from "./useLock";
 import { ALL_FILTER, buildReport } from "../domain/report";
 import { buildReportCsv } from "../export/reportCsv";
-import { strings } from "./strings";
+import { removeLock } from "../lock/lock";
+import { leaveNotice } from "./notice";
+import { forgetLang, strings } from "./strings";
 
 
 interface Props {
   data: AppData;
   toast: (msg: string) => void;
-  confirm: (cfg: ConfirmConfig) => void;
+  /** `anyClock`: see DialogSpec. */
+  confirm: (cfg: ConfirmConfig, anyClock?: boolean) => void;
   autosave: AutoSave;
   backup: BackupReminder;
   reminders: Reminders;
@@ -30,8 +33,18 @@ interface Props {
   openLock: (mode: "set" | "change" | "remove") => void;
 }
 
+async function storageKept(): Promise<boolean | undefined> {
+  try {
+    return await navigator.storage?.persisted?.();
+  } catch {
+    return undefined;
+  }
+}
+
 export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, demo, lock, openLock }: Props) {
   const [withLabels, setWithLabels] = useState(false);
+  /** Did the browser promise to keep the data (asked at start-up, see openStorage)? undefined: it does not say. */
+  const [kept, setKept] = useState<boolean | undefined>();
   const menu = useRef<HTMLDetailsElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const close = () => { if (menu.current) menu.current.open = false; };
@@ -56,16 +69,26 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
     const file = autosave.status.state === "off" ? "" : autosave.status.fileName;
     confirm({
       title: strings.erase.title,
-      message: (n ? strings.erase.message(n) + (k || r ? strings.erase.extrasNote(k, r) : "") : strings.erase.onlyExtras(k, r)) + (file ? (autosave.status.state === "active" ? strings.erase.messageAutosave(file) : strings.erase.messageAutosaveStale(file)) : ""),
+      message: (n ? strings.erase.message(n) + (k || r ? strings.erase.extrasNote(k, r) : "") : strings.erase.onlyExtras(k, r)) + strings.erase.settingsNote(!!lock.config) + (file ? (autosave.status.state === "active" ? strings.erase.messageAutosave(file) : strings.erase.messageAutosaveStale(file)) : ""),
       okLabel: strings.erase.ok,
       danger: true,
-      onOk: () => {
-        // Stop the automatic copy first, so that the file keeps the last data instead of being emptied too.
-        backup.forget();
-        reminders.forget();
-        void (file ? autosave.stop() : Promise.resolve()).then(() => data.erase());
+      onOk: async () => {
+        // Stop the automatic copy first, so that the file keeps the last data instead of being emptied too. A file that
+        // cannot be stopped does not prevent the erasure (which also forgets the file): it is said after the reload.
+        const stopped = file ? await autosave.stop().catch(() => false) : true;
+        try {
+          await data.erase(() => {
+            backup.forget();
+            reminders.forget();
+            removeLock();
+            forgetLang();
+            if (!stopped) leaveNotice("eraseFile");
+          });
+        } catch {
+          toast(strings.erase.failed);
+        }
       },
-    });
+    }, true);
   };
 
   const exportCalendar = () => {
@@ -115,29 +138,30 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
         message: strings.backup.confirmMessage(incoming.claims.length),
         okLabel: strings.backup.confirmOk,
         onOk: () => {
-          let result: Pick<ImportResult, "added" | "updated" | "removed" | "toCheck"> = { added: 0, updated: 0, removed: 0, toCheck: [] };
+          let result: Pick<ImportResult, "added" | "updated" | "removed" | "extras" | "toCheck"> = { added: 0, updated: 0, removed: 0, extras: 0, toCheck: [] };
           let covered = false;
-          data.updateDoc((current) => {
+          const done = data.updateDoc((current) => {
             // Another device's file is not a copy of what was only entered here: it must not silence the backup reminder.
             covered = holdsAll(incoming, current);
             const r = importBackup(current, incoming);
             result = r;
             return r.doc;
           });
-          toast(strings.backup.imported(result.added, result.updated, result.removed) + checkNote(result.toCheck));
+          if (!done) return;
+          toast(strings.backup.imported(result.added, result.updated, result.removed, result.extras) + checkNote(result.toCheck, backupOddDates(text)));
           const at = backupExportedAt(text);
           if (at && covered) backup.importedBackup(at);
         },
       });
-    } catch {
-      toast(strings.backup.invalidFile);
+    } catch (e) {
+      toast(refusal(e));
     } finally {
       file.current!.value = "";
     }
   };
 
   return (
-    <details class="menu" ref={menu} onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) reminders.refresh(); }}>
+    <details class="menu" ref={menu} onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) { reminders.refresh(); void storageKept().then(setKept); } }}>
       <summary class="btn">{strings.backup.menu}</summary>
       <div class="menu-pop" role="group" aria-label={strings.backup.menu}>
         <button type="button" onClick={exportCsv}>{strings.backup.exportCsv}</button>
@@ -145,6 +169,7 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
         <button type="button" onClick={exportJson}>{strings.backup.exportJson}</button>
         <button type="button" onClick={() => { close(); file.current?.click(); }}>{strings.backup.importJson}</button>
         <p class="hint">{strings.backup.hint}</p>
+        {!demo && kept !== undefined && <p class="hint" id="kept">{kept ? strings.backup.kept : strings.backup.notKept}</p>}
         {!demo && <p class="hint" id="last-backup">{strings.reminder.lastBackup(backup.lastBackupAt ? formatDate(toYmd(backup.lastBackupAt)) : null)}</p>}
         {demo ? (
           <div class="menu-section">
@@ -171,7 +196,7 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
                     ? strings.autosave.starting(autosave.status.fileName)
                   : autosave.status.state === "paused"
                     ? strings.autosave.paused(autosave.status.fileName)
-                    : strings.autosave.error(autosave.status.fileName)}
+                    : autosave.status.newer ? strings.autosave.newer(autosave.status.fileName) : strings.autosave.error(autosave.status.fileName)}
               </p>
               <button type="button" onClick={() => { close(); void autosave.choose("existing"); }}>{strings.autosave.chooseAgain}</button>
               <button type="button" onClick={() => { close(); void autosave.choose("new"); }}>{strings.autosave.choose}</button>

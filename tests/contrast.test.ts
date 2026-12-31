@@ -1,0 +1,45 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+
+const css = readFileSync("src/ui/styles.css", "utf8");
+type Rgb = [number, number, number];
+/** The colour variables of a block, from its first line. */
+function vars(selector: string): Record<string, Rgb> {
+  const start = css.indexOf(selector);
+  const block = css.slice(start, css.indexOf("}", start));
+  return Object.fromEntries([...block.matchAll(/--([\w-]+): #([0-9a-f]{6})/g)].map((m) => [m[1]!, [0, 2, 4].map((i) => parseInt(m[2]!.slice(i, i + 2), 16)) as Rgb]));
+}
+const luminance = (c: Rgb) => {
+  const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }) as Rgb;
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: Rgb, b: Rgb) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+};
+/** A colour drawn with an opacity over another. */
+const over = (c: Rgb, bg: Rgb, alpha: number) => c.map((v, i) => v * alpha + bg[i]! * (1 - alpha)) as Rgb;
+
+const light = vars(":root {");
+const themes = { light, "dark (device)": { ...light, ...vars(':root:not([data-theme="light"])') }, "dark (chosen)": { ...light, ...vars(':root[data-theme="dark"]') } };
+
+describe.each(Object.entries(themes))("colours, %s", (_, v) => {
+  it("edges of the fields: 3:1 against the field and what is around it (WCAG 1.4.11)", () => {
+    for (const bg of ["bg", "surface"]) expect(contrast(v.field!, v[bg]!), bg).toBeGreaterThanOrEqual(3);
+  });
+  it("bars and swatches of each family: 3:1 on a panel, even at the lighter setting of the monthly bars", () => {
+    const opacity = Number(/\.ins-bar rect:not\(\.hit\) \{[^}]*opacity: ([\d.]+)/.exec(css)![1]);
+    for (const f of ["health", "shopping", "travel", "family", "groceries", "other"]) {
+      expect(contrast(over(v[`fam-${f}`]!, v.surface!, opacity), v.surface!), f).toBeGreaterThanOrEqual(3);
+    }
+  });
+  it("texts: 4.5:1", () => {
+    const pairs = [["ink", "bg"], ["ink", "surface"], ["muted", "bg"], ["muted", "surface"], ["accent-ink", "accent"], ["wait", "wait-bg"], ["ok", "ok-bg"], ["late", "late-bg"], ["part", "part-bg"], ["gap", "gap-bg"], ["off", "off-bg"]] as const;
+    for (const [a, b] of pairs) expect(contrast(v[a]!, v[b]!), `${a} on ${b}`).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+it("both dark themes are the same, and every typed field uses the visible edge", () => {
+  expect(vars(':root[data-theme="dark"]')).toEqual(vars(':root:not([data-theme="light"])'));
+  for (const rule of css.match(/[^{}]*\b(?:input|select|textarea)\b[^{}]*\{[^}]*border: 1px solid[^}]*\}/g)!) expect(rule).toContain("var(--field)");
+});

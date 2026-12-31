@@ -70,7 +70,8 @@ test.describe("reminders", () => {
     // Already told today: opening again does not repeat it.
     await page.reload();
     await page.locator(".chip").first().waitFor();
-    await page.waitForTimeout(800);
+    // The app decides at once, holding this lock until the notification is shown: taking it waits for a decision in progress.
+    await page.evaluate(() => navigator.locks.request("mes-depenses-notify", () => undefined));
     expect(await notes(page)).toHaveLength(0);
     await openMenu(page);
     await expect(section(page).getByLabel("Notify me once a day when I open the app")).toBeChecked();

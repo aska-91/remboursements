@@ -220,6 +220,25 @@ test.describe("code lock", () => {
     await expect(page.getByText("Le code ne peut pas être retrouvé")).toBeVisible();
   });
 
+  test("a code set with an older version opens the app, and its hash is made stronger on the way", async ({ page }) => {
+    await start(page, { data: demoData() });
+    await page.evaluate(async () => {
+      const salt = crypto.getRandomValues(new Uint8Array(16));
+      const key = await crypto.subtle.importKey("raw", new TextEncoder().encode("1234"), "PBKDF2", false, ["deriveBits"]);
+      const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 200_000, hash: "SHA-256" }, key, 256));
+      const b64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+      localStorage.setItem("refund-tracker-lock", JSON.stringify({ v: 1, salt: b64(salt), hash: b64(bits), iterations: 200_000, autoLockMinutes: 15 }));
+    });
+    const kept = () => page.evaluate(() => { const l = JSON.parse(localStorage.getItem("refund-tracker-lock")!); return [l.iterations, l.autoLockMinutes]; });
+    for (let i = 0; i < 2; i++) { // with the old hash, then with the new one
+      await page.reload();
+      await page.getByLabel("Code").fill("1234");
+      await page.getByRole("button", { name: "Unlock" }).click();
+      await expect(page.locator(".card").first()).toBeVisible();
+      await expect.poll(kept).toEqual([600_000, 15]);
+    }
+  });
+
   for (const scheme of ["light", "dark"] as const) {
     test(`no accessibility violations on the lock screen and the code dialog (${scheme})`, async ({ page }) => {
       const { default: AxeBuilder } = await import("@axe-core/playwright");

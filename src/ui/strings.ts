@@ -42,4 +42,13 @@ export function applyLang(lang: Lang, remember = true): void {
   }
 }
 
+/** Everything was erased: back to the language of the device at the next start. */
+export function forgetLang(): void {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    // nothing to forget
+  }
+}
+
 export { getLang, LANGS, type Lang };

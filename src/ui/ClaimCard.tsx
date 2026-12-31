@@ -5,6 +5,7 @@ import { formatMoney } from "../domain/money";
 import { lastCancelReason } from "../domain/actions";
 import type { ClaimActions } from "./claimActions";
 import { kindLabel } from "./labels";
+import { memo } from "./memo";
 import { strings } from "./strings";
 
 
@@ -162,7 +163,8 @@ function History({ c }: { c: Claim }) {
   );
 }
 
-export function ClaimCard({ c, today, actions }: { c: Claim; today: Ymd; actions: ClaimActions }) {
+/** Drawn again only when its expense changes: a list holds many. */
+export const ClaimCard = memo(function ClaimCard({ c, today, actions }: { c: Claim; today: Ymd; actions: ClaimActions }) {
   const st = claimStatus(c, today);
   const remaining = claimRemaining(c, today);
   const reason = c.cancelled ? lastCancelReason(c) : "";
@@ -227,4 +229,4 @@ export function ClaimCard({ c, today, actions }: { c: Claim; today: Ymd; actions
       </div>
     </article>
   );
-}
+});

@@ -29,7 +29,8 @@ export type MirrorStatus =
   | { state: "active"; fileName: string; lastSaved: number }
   /** The browser needs the user's permission again (usually after a restart). */
   | { state: "paused"; fileName: string }
-  | { state: "error"; fileName: string };
+  /** `newer`: the file was written by a newer version of the app, which this one must not overwrite. */
+  | { state: "error"; fileName: string; newer?: boolean };
 
 const RW = { mode: "readwrite" } as const;
 
@@ -192,8 +193,9 @@ export class FileMirror {
       if (this.absorbListeners.size) for (const cb of this.absorbListeners) cb(merged);
       else this.absorbed = merged;
       return this.link === link ? merged : undefined;
-    } catch {
-      if (this.link === link) this.set({ state: "error", fileName: h.name });
+    } catch (e) {
+      const newer = (e as Error | null)?.name === "NewerFileError";
+      if (this.link === link) this.set({ state: "error", fileName: h.name, ...(newer ? { newer } : {}) });
       return undefined;
     }
   }

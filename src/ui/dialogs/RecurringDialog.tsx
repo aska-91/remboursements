@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import { parseAmount, toEuros, MAX_BUDGET } from "../../domain/money";
 import type { RecurringInput } from "../../domain/recurring";
 import { SHOP_CATEGORY, FREQUENCIES, GROUPS, categoriesOf, groupOf, type Frequency, type Group, type Recurring, type Ymd } from "../../domain/types";
-import { isValidYmd } from "../../domain/dates";
+import { isValidYmd, MAX_DATE, MIN_DATE } from "../../domain/dates";
 import { Dialog } from "../components/Dialog";
 import { strings } from "../strings";
 import { AmountRead, ambiguity } from "../components/AmountRead";
@@ -103,10 +103,11 @@ export function RecurringDialog({ recurring, today, onSave, preview, onClose }: 
           </select>
         </label>
         <div class="grid2">
-          <label class="f">{R.start}<input type="date" required min="1950-01-01" max="2149-12-31" value={start} aria-invalid={errorField === "dates" ? true : undefined} aria-describedby={errorField === "dates" ? "rec-error" : undefined} onInput={val(setStart)} /></label>
-          <label class="f">{R.end}<input type="date" min="1950-01-01" max="2149-12-31" value={end} onInput={val(setEnd)} /></label>
+          <label class="f">{R.start}<input type="date" required min={MIN_DATE} max={MAX_DATE} value={start} aria-invalid={errorField === "dates" ? true : undefined} aria-describedby={errorField === "dates" ? "rec-error" : undefined} onInput={val(setStart)} /></label>
+          <label class="f">{R.end}<input type="date" min={MIN_DATE} max={MAX_DATE} value={end} onInput={val(setEnd)} /></label>
         </div>
         <p class="hint">{R.startHint}</p>
+        {recurring?.end && recurring.end < today && (!end || end > recurring.end) && <p class="hint" role="status">{R.goesOnHint}</p>}
         {willCreate > 0 && <p class={willCreate > MANY ? "form-error" : "hint"} role="status">{R.preview(willCreate)}</p>}
         {willCreate > MANY && (
           <label class="chk">

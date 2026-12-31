@@ -5,6 +5,7 @@ import { gap } from "../../domain/status";
 import { parseTypedAmount, toEuros } from "../../domain/money";
 import { AmountField, amountError } from "../components/AmountField";
 import { Dialog } from "../components/Dialog";
+import { MAX_DATE, MIN_DATE } from "../../domain/dates";
 import { strings } from "../strings";
 
 interface Props {
@@ -51,7 +52,7 @@ export function ReceiptDialog({ claim, item, today, onOk, onClose }: Props) {
           <AmountField label={d.amountReceived} required positive autofocus selectOnFocus inputRef={amountInput} value={amount} onInput={setAmount} showError={refused} />
           <label class="f">
             {d.receivedDate}
-            <input type="date" required value={date} onInput={(e) => setDate((e.target as HTMLInputElement).value)} />
+            <input type="date" required min={MIN_DATE} max={MAX_DATE} value={date} onInput={(e) => setDate((e.target as HTMLInputElement).value)} />
           </label>
         </div>
         {missing > 0 && (

@@ -1,5 +1,6 @@
 import { useState } from "preact/hooks";
 import { Dialog } from "../components/Dialog";
+import { MAX_DATE, MIN_DATE } from "../../domain/dates";
 import { strings } from "../strings";
 
 export interface ActionValues {
@@ -45,7 +46,7 @@ export function ActionDialog({ cfg, onClose }: { cfg: ActionConfig; onClose: () 
         {cfg.date && (
           <label class="f">
             {cfg.date.label}
-            <input type="date" required value={v.date} onInput={set("date")} />
+            <input type="date" required min={MIN_DATE} max={MAX_DATE} value={v.date} onInput={set("date")} />
           </label>
         )}
         {cfg.text && (
@@ -57,7 +58,7 @@ export function ActionDialog({ cfg, onClose }: { cfg: ActionConfig; onClose: () 
         {cfg.date2 && (
           <label class="f">
             {cfg.date2.label}
-            <input type="date" value={v.date2} onInput={set("date2")} />
+            <input type="date" min={MIN_DATE} max={MAX_DATE} value={v.date2} onInput={set("date2")} />
           </label>
         )}
         <div class="row end">

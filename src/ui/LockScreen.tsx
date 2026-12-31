@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { readAttempts, readLock, recordFailure, recordSuccess, removeLock, secondsToWait, verifyCode, type LockConfig } from "../lock/lock";
+import { readAttempts, readLock, recordFailure, recordSuccess, removeLock, secondsToWait, strengthenLock, verifyCode, type LockConfig } from "../lock/lock";
 import { indexedDbStorage, openDatabase } from "../storage/indexedDb";
 import { clearBackupState } from "../storage/backupState";
 import { clearReminderSettings } from "../storage/reminderState";
 import { Dialog } from "./components/Dialog";
-import { strings } from "./strings";
+import { forgetLang, strings } from "./strings";
 
 /** Last resort when the code is forgotten: erase everything on this device, then the app starts empty and unlocked. */
 async function eraseEverything(): Promise<boolean> {
@@ -16,6 +16,7 @@ async function eraseEverything(): Promise<boolean> {
   clearBackupState();
   clearReminderSettings();
   removeLock();
+  forgetLang();
   return true;
 }
 
@@ -49,6 +50,7 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
     if (ok) {
       recordSuccess();
       onUnlock();
+      void strengthenLock(config, code);
       return;
     }
     setWrong(true);

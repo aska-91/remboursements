@@ -9,7 +9,8 @@ import { strings } from "./strings";
 
 export type DialogSpec =
   | { kind: "action"; cfg: ActionConfig; claimId: string }
-  | { kind: "confirm"; cfg: ConfirmConfig; claimId?: string }
+  /** `anyClock`: records nothing, so it is offered even while the clock is wrong. */
+  | { kind: "confirm"; cfg: ConfirmConfig; claimId?: string; anyClock?: boolean }
   | { kind: "receipt"; claimId: string; itemId: string }
   | { kind: "form"; claimId?: string; copyOfId?: string }
   | { kind: "lock"; mode: "set" | "change" | "remove" }
@@ -75,8 +76,7 @@ export function makeClaimActions(
         },
       }),
     writeOff: (c, i) => {
-      upd(c.id, (x, now) => A.writeOffGap(x, i.id, now));
-      toast(strings.toast.writtenOff);
+      if (upd(c.id, (x, now) => A.writeOffGap(x, i.id, now))) toast(strings.toast.writtenOff);
     },
     undoReceipt: (c, i) => upd(c.id, (x, now) => A.undoReceipt(x, i.id, now)),
     reopenGap: (c, i) => upd(c.id, (x, now) => A.reopenGap(x, i.id, now)),
@@ -136,8 +136,7 @@ export function makeClaimActions(
       }),
     restore: (c) => upd(c.id, (x, now) => A.restoreClaim(x, now)),
     archive: (c) => {
-      upd(c.id, (x, now) => A.archiveClaim(x, data.today, now));
-      toast(strings.toast.archived);
+      if (upd(c.id, (x, now) => A.archiveClaim(x, data.today, now))) toast(strings.toast.archived);
     },
     unarchive: (c) => upd(c.id, (x, now) => A.unarchiveClaim(x, now)),
     delete: (c) =>
@@ -151,8 +150,7 @@ export function makeClaimActions(
           danger: true,
           onOk: () => {
             rememberNeighbour(c.id);
-            data.updateDoc((doc, now) => A.deleteClaim(doc, c.id, now));
-            toast(strings.toast.deleted);
+            if (data.updateDoc((doc, now) => A.deleteClaim(doc, c.id, now))) toast(strings.toast.deleted);
           },
         },
       }),

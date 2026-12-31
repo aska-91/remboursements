@@ -7,12 +7,13 @@ import {
   type Breakdown as BreakdownDef, type BreakdownRow, type PeriodPreset, type Report, type ReportFilter, type Totals,
 } from "../domain/report";
 import { claimReceived, claimRemaining, outOfPocket } from "../domain/status";
-import { formatDate } from "../domain/dates";
+import { formatDate, MAX_DATE, MIN_DATE } from "../domain/dates";
 import { formatMoney } from "../domain/money";
 import { buildReportCsv } from "../export/reportCsv";
 import { download } from "./download";
 import { MonthlyChart } from "./MonthlyChart";
 import { kindLabel } from "./labels";
+import { memo } from "./memo";
 import { getLang, strings } from "./strings";
 
 type Preset = PeriodPreset | "custom";
@@ -52,7 +53,7 @@ interface Props {
   toast: (msg: string) => void;
 }
 
-export function HistoryView({ lang, claims, today, toast }: Props) {
+export const HistoryView = memo(function HistoryView({ lang, claims, today, toast }: Props) {
   const H = strings.history;
   const [group, setGroup] = useSessionState<Group | "all">("history.group", "all");
   const [category, setCategory] = useSessionState<Category | "all">("history.category", "all");
@@ -209,8 +210,8 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
           </label>
           {preset === "custom" && (
             <>
-              <label class="f">{H.from}<input type="date" value={custom.from} max={custom.to || undefined} onInput={(e) => setCustom({ ...custom, from: (e.target as HTMLInputElement).value })} /></label>
-              <label class="f">{H.to}<input type="date" value={custom.to} min={custom.from || undefined} onInput={(e) => setCustom({ ...custom, to: (e.target as HTMLInputElement).value })} /></label>
+              <label class="f">{H.from}<input type="date" value={custom.from} min={MIN_DATE} max={custom.to || MAX_DATE} onInput={(e) => setCustom({ ...custom, from: (e.target as HTMLInputElement).value })} /></label>
+              <label class="f">{H.to}<input type="date" value={custom.to} min={custom.from || MIN_DATE} max={MAX_DATE} onInput={(e) => setCustom({ ...custom, to: (e.target as HTMLInputElement).value })} /></label>
             </>
           )}
           <label class="f">
@@ -256,7 +257,7 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
                   <p class="meta">{H.monthTotal(m.count, m.advanced, m.outOfPocket)}</p>
                 </header>
                 <ol class="timeline">
-                  {m.claims.map((c) => <TimelineItem key={c.id} c={c} today={today} />)}
+                  {m.claims.map((c) => <TimelineItem key={c.id} c={c} today={today} lang={lang} />)}
                 </ol>
               </section>
             ))}
@@ -265,7 +266,7 @@ export function HistoryView({ lang, claims, today, toast }: Props) {
       )}
     </section>
   );
-}
+});
 
 function Breakdown({ breakdown, totals, spellings }: { breakdown: BreakdownDef; totals: Totals; spellings: { store: Map<string, string>; practitioner: Map<string, string>; beneficiary: Map<string, string> } }) {
   const H = strings.history;
@@ -308,7 +309,7 @@ function Breakdown({ breakdown, totals, spellings }: { breakdown: BreakdownDef; 
   );
 }
 
-function TimelineItem({ c, today }: { c: Claim; today: Ymd }) {
+const TimelineItem = memo(function TimelineItem({ c, today }: { c: Claim; today: Ymd; lang: string }) {
   const H = strings.history;
   const st = statusOf(c, today);
   const received = claimReceived(c);
@@ -332,4 +333,4 @@ function TimelineItem({ c, today }: { c: Claim; today: Ymd }) {
       </div>
     </li>
   );
-}
+});

@@ -1,5 +1,5 @@
 /**
- * Sample data for the demo mode: about a hundred invented expenses covering every status, alert and family
+ * Sample data for the demo mode: about 275 invented expenses covering every status, alert and family
  * (each status, each alert, all six families, several stores and practitioners, trips, recurring models, a year and a half of history
  * so that the statistics have something to show).
  * Built with the real actions, so the journals read exactly like real ones.

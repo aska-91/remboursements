@@ -6,6 +6,7 @@ import { remainingBySource, summary, yearlyTotals } from "../domain/totals";
 import { outOfPocketTotals } from "../domain/status";
 import { formatMoney } from "../domain/money";
 import type { ClaimActions } from "./claimActions";
+import { memo } from "./memo";
 import { strings } from "./strings";
 
 const ALERTS_SHOWN = 6;
@@ -20,7 +21,8 @@ function Tile({ k, v, n, tone = "" }: { k: string; v: string; n: string; tone?: 
   );
 }
 
-export function Tiles({ claims, today }: { claims: Claim[]; today: Ymd }) {
+/** `lang`: the texts follow the language (see memo). */
+export const Tiles = memo(function Tiles({ claims, today }: { claims: Claim[]; today: Ymd; lang: string }) {
   const s = summary(claims, today);
   const todo = buildAlerts(claims, today).length;
   const o = strings.overview;
@@ -32,7 +34,7 @@ export function Tiles({ claims, today }: { claims: Claim[]; today: Ymd }) {
       <Tile k={o.outOfPocket} v={formatMoney(s.outOfPocket)} n={s.upcoming ? strings.upcomingPart(s.upcoming) : o.outOfPocketSub} />
     </section>
   );
-}
+});
 
 /** Text and buttons of one to-do entry. */
 function alertView(a: Alert, c: Claim, actions: ClaimActions): { text: string; buttons: [string, () => void][] } {
@@ -64,7 +66,7 @@ function alertView(a: Alert, c: Claim, actions: ClaimActions): { text: string; b
   }
 }
 
-export function ToDo({ claims, today, actions }: { claims: Claim[]; today: Ymd; actions: ClaimActions }) {
+export const ToDo = memo(function ToDo({ claims, today, actions }: { claims: Claim[]; today: Ymd; actions: ClaimActions }) {
   const [showAll, setShowAll] = useState(false);
   const alerts = buildAlerts(claims, today);
   const toFill = linesToFill(claims, today);
@@ -104,9 +106,9 @@ export function ToDo({ claims, today, actions }: { claims: Claim[]; today: Ymd; 
       {fill}
     </section>
   );
-}
+});
 
-export function Sources({ claims, today }: { claims: Claim[]; today: Ymd }) {
+export const Sources = memo(function Sources({ claims, today }: { claims: Claim[]; today: Ymd; lang: string }) {
   const totals = remainingBySource(claims, today);
   const max = Math.max(...SOURCES.map((s) => totals[s]));
   const rows = SOURCES.filter((s) => totals[s] > 0);
@@ -128,9 +130,9 @@ export function Sources({ claims, today }: { claims: Claim[]; today: Ymd }) {
       )}
     </section>
   );
-}
+});
 
-export function YearTotals({ claims, today }: { claims: Claim[]; today: Ymd }) {
+export const YearTotals = memo(function YearTotals({ claims, today }: { claims: Claim[]; today: Ymd; lang: string }) {
   const years = yearlyTotals(claims, today);
   const { upcoming } = outOfPocketTotals(claims, today);
   const y = strings.yearly;
@@ -164,4 +166,4 @@ export function YearTotals({ claims, today }: { claims: Claim[]; today: Ymd }) {
       )}
     </details>
   );
-}
+});

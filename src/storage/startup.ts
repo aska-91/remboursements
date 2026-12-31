@@ -2,7 +2,7 @@ import type { Doc } from "../domain/types";
 import { readDoc } from "../domain/data";
 import { today } from "../domain/dates";
 import type { Storage } from "./Storage";
-import { getMeta, indexedDbStorage, openDatabase, seedOnce, setMeta, type Db } from "./indexedDb";
+import { getMeta, indexedDbStorage, NewerDatabaseError, openDatabase, seedOnce, setMeta, type Db } from "./indexedDb";
 import { memoryStorage } from "./memory";
 import { FileMirror, type FileHandleLike, type HandleStore } from "./fileMirror";
 import { buildBackup, isDemoBackup, parseBackup } from "../export/json";
@@ -88,13 +88,28 @@ function mirrorOf(storage: Storage, link: HandleStore): FileMirror {
   return new FileMirror(link, (d) => buildBackup(d, Date.now()), undefined, undefined, (text) => absorbFile(storage, text));
 }
 
-export async function openStorage(opts: { demo?: boolean } = {}): Promise<OpenedStorage> {
+export interface StartOptions {
+  demo?: boolean;
+  /** This window waits for another one, open on an older version of the app, to let go of the database. */
+  onBlocked?: () => void;
+  /**
+   * A newer version of the app, open in another window, waits for this one: call `letGo` to close the database (nothing
+   * can be saved any more after that). A deletion of the database is not announced: it is left to run its course.
+   */
+  onSuperseded?: (letGo: () => void) => void;
+}
+
+export async function openStorage(opts: StartOptions = {}): Promise<OpenedStorage> {
   if (opts.demo) return openDemo();
   let db: Db;
   try {
-    // A newer version of the app opened in another window wants to upgrade the database: step aside and reload (a deletion is left to run its course).
-    db = await openDatabase(undefined, { onBlocking: (conn, upgradingTo) => { if (upgradingTo != null) { conn.close(); window.location.reload(); } } });
-  } catch {
+    db = await openDatabase(undefined, {
+      onBlocked: opts.onBlocked,
+      onBlocking: (conn, upgradingTo) => { if (upgradingTo != null) opts.onSuperseded?.(() => conn.close()); },
+    });
+  } catch (e) {
+    // The data is there, written by a newer version: starting empty beside it would only confuse. The app says to reload.
+    if (e instanceof NewerDatabaseError) throw e;
     const storage = memoryStorage();
     const doc = await storage.load();
     // The link cannot be remembered either: the file is chosen again at each visit, and its content merged.

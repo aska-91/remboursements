@@ -4,9 +4,11 @@
  */
 import type { Budget, Category, Claim, Doc, Frequency, Item, JournalEntry, Recurring, RefundMode, Source } from "./types";
 import { CATEGORIES, FREQUENCIES, GROUPS, REFUND_MODES, SHOP_CATEGORY, SOURCES } from "./types";
-import { isSupportedDate, isValidYmd, today } from "./dates";
+import { cleanDate, isSupportedDate, isValidYmd, MAX_DATE, MIN_DATE, today } from "./dates";
+import { settleClaimTimes, settleTime } from "./clock";
 import { toCents } from "./money";
 import { newId } from "./actions";
+import { recurringIdOf } from "./recurring";
 import { firstByContent, mergeClaims, needsCheck, sameContent } from "./mergeClaims";
 import { normKey } from "./normKey";
 import { MAX_BUDGET, MAX_TYPED } from "./money";
@@ -31,11 +33,15 @@ const LEGACY_REFUND_MODES: Record<string, RefundMode> = {
 type Raw = Record<string, unknown>;
 const obj = (v: unknown): Raw => (v && typeof v === "object" ? (v as Raw) : {});
 const str = (v: unknown): string => (v == null ? "" : String(v));
-const date = (v: unknown): string => (isValidYmd(v) ? v : "");
+const date = cleanDate;
+/** The date of an expense is needed: one beyond the limits becomes the nearest limit, and stays in sight. */
+const claimDate = (v: unknown): string => cleanDate(v) || (isValidYmd(v) ? (v < MIN_DATE ? MIN_DATE : MAX_DATE) : "");
 const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
 /** A timestamp a date can show (year 1 to 9999); anything else (a file made by hand or damaged) becomes 0. */
 const MAX_TIME = 253_402_300_799_999;
 const stamp = (v: unknown): number => { const n = num(v); return n >= 0 && n <= MAX_TIME ? n : 0; };
+/** The same for what has a single time (a budget, a recurring expense, a deletion), brought back when it cannot be true. */
+const lastChange = (v: unknown): number => settleTime(stamp(v), Date.now());
 /** Amounts in cents: never negative, and never beyond what the form accepts, or the expense could no longer be edited. */
 const money = (n: number): number => Math.max(0, Math.min(MAX_TYPED, n));
 function pick<T extends string>(v: unknown, allowed: readonly T[], legacy: Record<string, T>, fallback: T): T {
@@ -104,10 +110,10 @@ function unknownFields(r: Raw): Raw {
 export function normalizeClaim(raw: unknown, legacy: boolean, fallbackDate: string): Claim {
   const r = obj(raw);
   const log: JournalEntry[] = (Array.isArray(r.log) ? r.log : []).map((l) => ({ t: stamp(obj(l).t), text: str(obj(l).text) }));
-  return {
+  const c: Claim = {
     ...(legacy ? {} : unknownFields(r)),
     id: str(r.id) || newId(),
-    date: date(r.date) || fallbackDate,
+    date: claimDate(r.date) || fallbackDate,
     label: str(r.label),
     category: pick(legacy ? r.cat : r.category, CATEGORIES, LEGACY_CATEGORIES, "other"),
     store: str(r.store).trim(),
@@ -132,6 +138,7 @@ export function normalizeClaim(raw: unknown, legacy: boolean, fallbackDate: stri
     ...(!legacy && r.at ? { at: { ...times(r.at), seen: stamp(obj(r.at).seen) } } : {}),
     items: (Array.isArray(r.items) ? r.items : []).map((i) => normalizeItem(i, legacy)),
   };
+  return settleClaimTimes(c, Date.now());
 }
 
 /**
@@ -143,18 +150,38 @@ export function upgradeClaim(raw: unknown): Claim {
   return normalizeClaim(raw, false, today());
 }
 
+/** The file was written by a newer version of the app: this one cannot read it without losing something. */
+export class NewerFileError extends Error {
+  override name = "NewerFileError";
+}
+
+/** The deletions recorded in a file or on the device. */
+export function normalizeDeleted(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, v] of Object.entries(obj(raw))) if (!UNSAFE_KEYS.has(k) && stamp(v)) out[k] = lastChange(v);
+  return out;
+}
+
+/** The expenses of a file with a date that is impossible (year 0026, 2206…): it is corrected or left out when read, someone should look. */
+export function oddDates(raw: unknown): string[] {
+  const odd = (v: unknown) => !!v && cleanDate(v) !== v;
+  const claims = obj(raw).claims;
+  return (Array.isArray(claims) ? claims : []).map(obj).filter((c) =>
+    [c.date, c.returnBy, c.returnedDate, c.claimBy, c.sentDate].some(odd) ||
+    (Array.isArray(c.items) ? c.items : []).map(obj).some((i) => [i.due, i.receivedDate, i.lastChase].some(odd)),
+  ).map((c) => str(c.label));
+}
+
 /** Accepts the current format (version 3) and the prototype's (v1/v2). Throws if it is not a backup. */
 export function readDoc(raw: unknown, fallbackDate: string): Doc {
   const r = obj(raw);
   if (!Array.isArray(r.claims)) throw new Error("Not a backup file: no expense list found");
-  if (typeof r.version === "number" && r.version > 3) throw new Error("This file comes from a newer version of the app");
+  if (typeof r.version === "number" && r.version > 3) throw new NewerFileError("This file comes from a newer version of the app");
   const legacy = r.version !== 3;
-  const deleted: Record<string, number> = {};
-  for (const [k, v] of Object.entries(obj(r.deleted))) if (num(v) > 0) deleted[k] = num(v);
   // Entries that are not expenses with an id are skipped: without an id they could not be
   // matched on a later import and would come back as duplicates.
   const valid = r.claims.filter((c) => c && typeof c === "object" && str((c as Raw).id).trim());
-  return { version: 3, claims: valid.map((c) => normalizeClaim(c, legacy, fallbackDate)), budgets: normalizeBudgets(r.budgets), recurring: normalizeRecurring(r.recurring), deleted };
+  return { version: 3, claims: valid.map((c) => normalizeClaim(c, legacy, fallbackDate)), budgets: normalizeBudgets(r.budgets), recurring: normalizeRecurring(r.recurring), deleted: normalizeDeleted(r.deleted) };
 }
 
 /** Budgets read from a file or from storage: anything that is not a valid limit is skipped. */
@@ -169,7 +196,7 @@ export function normalizeBudgets(raw: unknown): Budget[] {
     const cents = Math.round(num(r.amount));
     if (!kind || !id || !scope || !(cents > 0) || cents > MAX_BUDGET) continue;
     if (kind === "monthly" && scope !== "all" && !(GROUPS as readonly string[]).includes(scope)) continue;
-    out.push({ id, kind, scope, amount: cents, mod: num(r.mod) });
+    out.push({ id, kind, scope, amount: cents, mod: lastChange(r.mod) });
   }
   return out;
 }
@@ -192,7 +219,7 @@ export function normalizeRecurring(raw: unknown): Recurring[] {
       id, label, category, frequency, amount, start, end: isSupportedDate(end) && end >= start ? end : "",
       from: isSupportedDate(str(r.from)) && str(r.from) > start ? str(r.from) : start,
       subcategory: str(r.subcategory).trim(), beneficiary: str(r.beneficiary).trim(), project: str(r.project).trim(),
-      paused: r.paused === true, mod: num(r.mod),
+      paused: r.paused === true, mod: lastChange(r.mod),
     });
   }
   return out;
@@ -204,6 +231,21 @@ export function emptyDoc(): Doc {
 
 /** The most recent of two records; at the same instant, the same one on every device. */
 const newest = <T extends { mod: number }>(a: T, b: T): T => (a.mod !== b.mod ? (a.mod > b.mod ? a : b) : sameContent(a, b) ? a : firstByContent(a, b));
+
+/**
+ * Deletions are kept for good: they are all that prevents an old backup from bringing back an expense that was deleted,
+ * and the age of a deletion says nothing about the age of the backups lying around. They are small (about 60 bytes), so
+ * only their number is limited. Beyond it the oldest go first, except those of a recurring expense that still exists: the
+ * app would create these expenses again by itself, without any old backup.
+ */
+export const MAX_DELETIONS = 20_000;
+export function capDeletions(deleted: Record<string, number>, recurring: Recurring[], max = MAX_DELETIONS): Record<string, number> {
+  const all = Object.entries(deleted);
+  if (all.length <= max) return deleted;
+  const live = new Set(recurring.map((r) => r.id));
+  const needed = (id: string) => live.has(recurringIdOf(id));
+  return Object.fromEntries([...all.filter(([id]) => needed(id)), ...all.filter(([id]) => !needed(id)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))].slice(0, max));
+}
 
 /**
  * A later copy of an expense replaces the earlier one, and two copies changed separately are combined part by part
@@ -239,7 +281,7 @@ export function mergeDocs(a: Doc, b: Doc): Doc {
     recurringById.set(x.id, cur ? newest(cur, x) : x);
   }
   const recurring = [...recurringById.values()].filter((x) => !(deleted[x.id] && deleted[x.id]! > x.mod));
-  return { version: 3, claims, budgets: [...byScope.values()], recurring, deleted };
+  return { version: 3, claims, budgets: [...byScope.values()], recurring, deleted: capDeletions(deleted, recurring) };
 }
 
 const sameList = <T>(a: readonly T[] = [], b: readonly T[] = []) => a.length === b.length && a.every((x, k) => x === b[k]);
@@ -258,8 +300,17 @@ export interface ImportResult {
   updated: number;
   /** Existing expenses removed because the file records a later deletion. */
   removed: number;
+  /** Budgets and recurring expenses added, changed or removed. */
+  extras: number;
   /** Expenses where the same thing was changed on both sides: the latest change was kept, someone should look. */
   toCheck: Claim[];
+}
+
+/** How many records of a list were added, replaced or removed by a merge (which keeps the very same object when nothing changed). */
+function changes<T extends { id: string }>(before: T[] = [], after: T[] = []): number {
+  const old = new Map(before.map((x) => [x.id, x]));
+  const kept = new Set(after.map((x) => x.id));
+  return after.filter((x) => old.get(x.id) !== x).length + before.filter((x) => !kept.has(x.id)).length;
 }
 
 /** Merges a backup into the current data and counts what changed. */
@@ -275,5 +326,6 @@ export function importBackup(current: Doc, incoming: Doc): ImportResult {
   }
   const removed = current.claims.filter((c) => !after.has(c.id)).length;
   const toCheck = incoming.claims.filter((c) => after.has(c.id) && before.has(c.id) && needsCheck(before.get(c.id)!, c)).map((c) => doc.claims.find((x) => x.id === c.id)!);
-  return { doc, added, updated, removed, toCheck };
+  const extras = changes(current.budgets, doc.budgets) + changes(current.recurring, doc.recurring);
+  return { doc, added, updated, removed, extras, toCheck };
 }

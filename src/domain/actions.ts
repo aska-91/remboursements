@@ -4,7 +4,7 @@
  */
 import type { Category, Claim, Cents, Doc, Item, RefundMode, Source, Timestamp, Ymd } from "./types";
 import { CLAIM_DEADLINE_YEARS, DEFAULT_DELAY_DAYS, REFUND_DAYS_AFTER_RETURN, SHOP_CATEGORY, groupOf } from "./types";
-import { addDays, addYears } from "./dates";
+import { addDays, addYears, isSupportedDate } from "./dates";
 import { commit } from "./stamps";
 import { gap, isClosed, itemReceived } from "./status";
 import { CANCEL_PREFIXES, journal } from "./messages";
@@ -141,7 +141,7 @@ function applyInput(base: Claim, input: ClaimInput): Claim {
 /** A shopping expense needs a store, otherwise the history by store would be incomplete. */
 function check(input: ClaimInput): void {
   if (!input.label.trim()) throw new Error("Label is required");
-  if (!/^(19[5-9]\d|20\d\d|21[0-4]\d)-\d\d-\d\d$/.test(input.date)) throw new Error("Date is out of range");
+  if (!isSupportedDate(input.date)) throw new Error("Date is out of range");
   if (input.category === SHOP_CATEGORY && !input.store.trim()) throw new Error("Store is required");
 }
 
@@ -290,6 +290,8 @@ export function unarchiveClaim(c: Claim, now: Timestamp): Claim {
  * of the deletion, so neither an older copy (import, auto-save file, other window) nor its recurring model brings it back.
  */
 export function deleteClaim(doc: Doc, id: string, now: Timestamp): Doc {
-  if (!doc.claims.some((x) => x.id === id)) throw new Error(`Unknown claim ${id}`);
-  return { ...doc, claims: doc.claims.filter((x) => x.id !== id), deleted: { ...doc.deleted, [id]: now } };
+  const c = doc.claims.find((x) => x.id === id);
+  if (!c) throw new Error(`Unknown claim ${id}`);
+  // Always after the last change of the expense, or a merge would bring it back.
+  return { ...doc, claims: doc.claims.filter((x) => x.id !== id), deleted: { ...doc.deleted, [id]: Math.max(now, c.mod + 1) } };
 }
