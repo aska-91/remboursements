@@ -8,16 +8,17 @@
  *
  * Known limits:
  * - The same part changed on both sides keeps one value. The journal keeps both actions and `needsCheck` says so.
- * - Two payments on the same line add up only when the journals show two different amounts whose total is not more than
- *   what is expected; otherwise (the same payment entered on both devices, perhaps on another day) the latest one stays.
- *   Either way `needsCheck` says so.
+ * - Payments on the same line add up when the journals prove them. The same amount on both sides counts once (entered
+ *   twice, perhaps on another day), and a sum above what is expected is not made: the larger total stays. Once a payment
+ *   was undone on one side while the other side changed the same money, the latest action wins. `needsCheck` says so.
+ * - Two lines of the same source cannot be told apart in the journal: there the latest change of the money wins.
  * - A field this version does not know is kept from whichever copy has it, the later copy's when both do.
  * - Merging is commutative and idempotent but not associative: with three devices that all changed the same part, the
  *   value kept can depend on who met whom first. The devices agree again once each has received the others' result.
  */
 import type { Claim, Item, JournalEntry, Timestamp } from "./types";
 import { SHOP_CATEGORY, groupOf } from "./types";
-import { readPayment, undoesPayment } from "./messages";
+import { entryTouches, readPayment, undoesPayment } from "./messages";
 import { isClosed } from "./status";
 import { INFO_PARTS, LINE_PARTS, infoParts, lineParts, lineStamps, sameFields, stampsOf, type Stamps } from "./stamps";
 
@@ -78,34 +79,84 @@ function choose(w: Side, tw: Timestamp, l: Side, tl: Timestamp): { from: "w" | "
 
 const copyFields = <T extends object>(to: T, from: T, fields: readonly (keyof T)[]) => { for (const f of fields) to[f] = from[f]; };
 
-/** Amounts received on a line according to the entries only this side has. */
-const paymentsOn = (side: Side, i: Item): number[] => side.only.flatMap((l) => { const p = readPayment(l.text); return p?.source === i.source ? [p.amount] : []; });
+/** True when the source tells the lines of this claim apart: the journal names the source of a line, not the line. */
+const alone = (c: Claim, i: Item) => c.items.filter((x) => x.source === i.source).length === 1;
 
-/** Payments recorded on one line by one side only, and the total before them; undefined when its journal does not tell. */
-function separatePayments(side: Side, i: Item): { before: number; paid: number[] } | undefined {
-  // The journal names the source, not the line: two lines of the same source cannot be told apart.
-  if (i.received == null || side.claim.items.filter((x) => x.source === i.source).length !== 1) return undefined;
-  if (side.only.some((l) => undoesPayment(l.text))) return undefined;
-  const paid = paymentsOn(side, i);
-  const before = i.received - paid.reduce((s, p) => s + p, 0);
-  return paid.length && before >= 0 ? { before, paid } : undefined;
+/** What only this side's journal says about the money of a line: payments, undone payments, gaps accepted or reopened. */
+function moneyEntries(side: Side, i: Item): JournalEntry[] {
+  return side.only.filter((l) => { const t = entryTouches(l.text); return t.source === i.source && t.lines.includes("money"); });
+}
+const payments = (log: JournalEntry[], i: Item): number[] => log.flatMap((l) => { const p = readPayment(l.text); return p?.source === i.source ? [p.amount] : []; });
+const sum = (n: number[]) => n.reduce((s, x) => s + x, 0);
+
+/** `from` without the amounts of `taken`, each used once. */
+function without(from: number[], taken: number[]): number[] {
+  const left = [...taken];
+  return from.filter((x) => { const k = left.indexOf(x); if (k >= 0) left.splice(k, 1); return k < 0; });
 }
 
-/** The total when each side recorded different payments on top of the same earlier total, and both fit in what is expected. */
-function addedPayments(w: Side, a: Item, l: Side, b: Item, expected: number): number | undefined {
-  const x = separatePayments(w, a), y = separatePayments(l, b);
-  if (!x || !y || x.before !== y.before) return undefined;
-  // The same amount on both sides is one payment entered twice, even on two dates (the form suggests the day it is entered).
-  if (x.paid.some((p) => y.paid.includes(p))) return undefined;
-  const total = a.received! + b.received! - x.before;
-  return total <= expected ? total : undefined;
+/**
+ * What a line has received once the payments only one side knows are added to the total both knew. A copy that already
+ * went through a merge is no special case: its journal says which payments of its total the other side has not seen.
+ * The same amount on both sides is one payment entered twice, even on two dates (the form suggests the day it is
+ * entered). When the journals do not add up, or give more than expected, the larger total: money received is not lost.
+ */
+function addedUp(w: Side, a: Item, l: Side, b: Item, expected: number): number {
+  const ta = a.received ?? 0, tb = b.received ?? 0;
+  const larger = Math.max(ta, tb);
+  let pa = payments(w.only, a), pb = payments(l.only, b);
+  const known = payments(w.claim.log.filter((e) => !w.only.includes(e)), a);
+  const before = Math.max(ta - sum(pa), tb - sum(pb));
+  // An earlier merge counted one payment entered twice only once: its journal has one more than its total.
+  const counted = (total: number, paid: number[]) => {
+    const twins = [...known];
+    for (const p of paid) {
+      const k = twins.indexOf(p);
+      if (total - sum(paid) >= before || k < 0) continue;
+      twins.splice(k, 1);
+      paid = without(paid, [p]);
+    }
+    return total - sum(paid) === before ? paid : undefined;
+  };
+  const xa = counted(ta, pa), xb = counted(tb, pb);
+  if (before < 0 || !xa || !xb) return larger;
+  pa = xa; pb = xb;
+  const total = before + sum(pa) + sum(without(pb, pa));
+  return expected > 0 && total > expected ? larger : total; // nothing expected = not known yet
+}
+
+/**
+ * The money of a line that a side changed: undefined when none did, or when the journals cannot tell the lines apart (the
+ * times decide then). `both`: each side changed it. Payments add up; an undone payment makes the latest action win; a gap is accepted or
+ * open as the latest action left it.
+ */
+function mergeMoney(w: Side, a: Item, l: Side, b: Item, expected: number): (Pick<Item, "received" | "receivedDate" | "writeOff"> & { both: boolean }) | undefined {
+  if (a.source !== b.source || !alone(w.claim, a) || !alone(l.claim, b)) return undefined;
+  const ea = moneyEntries(w, a), eb = moneyEntries(l, b);
+  if (!ea.length && !eb.length) return undefined;
+  // Only one side did something the other has not seen: its total is the later one, whatever the times say.
+  if (!ea.length || !eb.length) { const { received, receivedDate, writeOff } = ea.length ? a : b; return { received, receivedDate, writeOff, both: false }; }
+  const last = (e: JournalEntry[]) => Math.max(...e.map((x) => x.t));
+  const [x, y] = [last(ea), last(eb)];
+  const latest = x === y ? ((b.received ?? -1) > (a.received ?? -1) ? b : a) : x > y ? a : b;
+  const { receivedDate, writeOff } = latest;
+  if ([...ea, ...eb].some((e) => undoesPayment(e.text))) return { received: latest.received, receivedDate, writeOff, both: true };
+  if (a.received == null && b.received == null) return { received: null, receivedDate, writeOff, both: true };
+  const received = addedUp(w, a, l, b, expected);
+  return {
+    received,
+    receivedDate: a.receivedDate > b.receivedDate ? a.receivedDate : b.receivedDate,
+    writeOff: writeOff && received < expected, // nothing is missing any more
+    both: true,
+  };
 }
 
 function mergeLine(w: Side, a: Item, l: Side, b: Item): { line: Item; check: boolean } {
-  // The same payment entered on both devices, or two payments that happen to be equal: one is kept, someone should look.
-  const twice = paymentsOn(w, a).length > 0 && paymentsOn(l, b).length > 0;
-  if (sameContent(a, b)) return { line: a, check: twice };
   const ta = lineStamps(a, w.stamps), tb = lineStamps(b, l.stamps);
+  // The same payment entered on both devices, or two payments that happen to be equal: one is kept, someone should look.
+  const twice = payments(w.only, a).length > 0 && payments(l.only, b).length > 0 &&
+    ((alone(w.claim, a) && alone(l.claim, b)) || choose(w, ta.money, l, tb.money).both);
+  if (sameContent(a, b)) return { line: a, check: twice };
   const line: Item = withUnknown({ ...a }, b);
   const at: Item["at"] = { ...b.at, ...a.at };
   let check = twice;
@@ -118,14 +169,13 @@ function mergeLine(w: Side, a: Item, l: Side, b: Item): { line: Item; check: boo
     if (other) copyFields(line, b, fields);
     const t = other ? tb[p] : ta[p];
     if (t) at[p] = t;
-    if (!both || !differ) continue;
-    check = true;
-    if (p !== "money") continue;
-    const total = addedPayments(w, a, l, b, line.expected);
-    if (total === undefined) continue;
-    line.received = total;
-    if (total === line.expected) line.writeOff = false; // nothing is missing any more
-    line.receivedDate = a.receivedDate > b.receivedDate ? a.receivedDate : b.receivedDate;
+    if (both && differ) check = true;
+    const found = p === "money" && mergeMoney(w, a, l, b, line.expected);
+    if (!found) continue;
+    const { both: bothPaid, ...money } = found;
+    if (bothPaid && differ) check = true;
+    Object.assign(line, money);
+    at.money = Math.max(ta.money, tb.money);
   }
   // A payment on one side, a refusal on the other: the money is a fact.
   if (line.refused && line.received != null && !(a.refused && a.received != null) && !(b.refused && b.received != null)) {
@@ -142,7 +192,7 @@ function mergeLines(w: Side, l: Side): { items: Item[]; check: boolean } {
   const inL = new Map(l.claim.items.map((i) => [i.id, i]));
   const inW = new Set(w.claim.items.map((i) => i.id));
   /** A line only one side has: added or changed there since (kept), or removed by the other (it stays removed). */
-  const alone = (side: Side, i: Item): Item[] => {
+  const only = (side: Side, i: Item): Item[] => {
     const parts = Object.values(lineStamps(i, side.stamps));
     if (!side.times.has(i.mod ?? 0) && !parts.some((t) => side.times.has(t))) return [];
     if (Object.values(i.at ?? {}).some((t) => side.times.has(t))) check = true; // removed there, but changed here
@@ -150,12 +200,12 @@ function mergeLines(w: Side, l: Side): { items: Item[]; check: boolean } {
   };
   const items = w.claim.items.flatMap((i) => {
     const o = inL.get(i.id);
-    if (!o) return alone(w, i);
+    if (!o) return only(w, i);
     const m = mergeLine(w, i, l, o);
     check ||= m.check;
     return [m.line];
   });
-  for (const o of l.claim.items) if (!inW.has(o.id)) items.push(...alone(l, o));
+  for (const o of l.claim.items) if (!inW.has(o.id)) items.push(...only(l, o));
   return { items, check };
 }
 

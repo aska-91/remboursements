@@ -45,14 +45,14 @@ export interface Stamps {
 
 /**
  * The lines an entry is about: the journal names the source, not the line. When several lines share it, the ones that
- * still show what the entry did (paid, refused, chased), else all of them. When none has it any more (the line was
+ * still show what the entry did (paid, refused, chased, no longer paid or refused), else all of them. When none has it any more (the line was
  * removed, or its source changed), only a line that shows it.
  */
 function linesOf(items: Item[], t: Touched): Item[] {
   if (!t.source) return items;
   const same = items.filter((i) => i.source === t.source);
   if (same.length === 1) return same;
-  const shows = (i: Item) => (t.leaves === "money" ? i.received != null : t.leaves === "refusal" ? i.refused : t.leaves === "chase" && !!i.lastChase);
+  const shows = (i: Item) => t.clears ? same.length > 0 && (t.clears === "money" ? i.received == null : !i.refused) : (t.leaves === "money" ? i.received != null : t.leaves === "refusal" ? i.refused : t.leaves === "chase" && !!i.lastChase);
   const showing = (same.length ? same : items).filter(shows);
   return showing.length ? showing : same;
 }

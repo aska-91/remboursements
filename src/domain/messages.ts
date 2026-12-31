@@ -106,6 +106,8 @@ export interface Touched {
   source?: Source;
   /** The entry gave the line something still visible on it (a payment, a refusal, a reminder), as opposed to an undo. */
   leaves?: "money" | "refusal" | "chase";
+  /** The entry undid it. */
+  clears?: "money" | "refusal";
 }
 const FORM: readonly InfoPart[] = ["amount", "date", "label", "kind", "project", "beneficiary", "ref", "notes", "refundMode", "returnBy", "returned", "request", "sent"];
 const ENTRIES: [RegExp, Touched][] = [
@@ -121,14 +123,18 @@ const ENTRIES: [RegExp, Touched][] = [
   [/^(Archived|Archivée|Restored from archive|Restaurée depuis les archives)$/, { info: ["archived"], lines: [] }],
 ];
 
+/** Entries written by some versions have the no-break spaces of French amounts. */
+const plain = (text: string) => text.replace(/[\u00a0\u202f]/g, " ");
+
 /** What an entry was about, for records without their own times (see stamps.ts). An entry not recognised may have changed anything. */
-export function entryTouches(text: string): Touched {
+export function entryTouches(stored: string): Touched {
+  const text = plain(stored);
   const found = ENTRIES.find(([r]) => r.test(text))?.[1];
   if (!found) return { info: "all", lines: "all" };
   const name = SOURCE_NAMED.exec(found.info.length || !found.lines.length ? "" : text)?.[1];
   if (!name) return found;
   const leaves = LEAVES.find(([r]) => r.test(text))?.[1];
-  return { ...found, source: SOURCE_OF.get(name)!, ...(leaves ? { leaves } : {}) };
+  return { ...found, source: SOURCE_OF.get(name)!, ...(leaves ? { leaves } : {}), ...(undoesPayment(text) ? { clears: "money" } : /^(Refusal cancelled|Refus annulé) /.test(text) ? { clears: "refusal" } : {}) };
 }
 
 /** Name of a source, in either language, to its code. */
@@ -142,7 +148,8 @@ const LEAVES: [RegExp, NonNullable<Touched["leaves"]>][] = [
 ];
 
 /** The payment an entry records, in either language. */
-export function readPayment(text: string): { amount: number; source: Source; date: string } | undefined {
+export function readPayment(stored: string): { amount: number; source: Source; date: string } | undefined {
+  const text = plain(stored);
   const x = /^Received (\S+) from (.+?) on (\d\d\/\d\d\/\d{4})/.exec(text) ?? /^Reçu ([\d ,]+ €) (?:de |d')(.+?) le (\d\d\/\d\d\/\d{4})/.exec(text);
   const amount = x && parseAmount(x[1]!);
   const source = x && SOURCE_OF.get(x[2]!);

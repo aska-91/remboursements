@@ -160,10 +160,120 @@ describe.each([...VERSIONS, ["one updated", (c: Claim) => c, undefined] as const
       expect(m.items[0]!).toMatchObject({ received: 2000, receivedDate: "2026-06-12" });
       expect(outOfPocket(m, TODAY)).toBe(100);
     }
-    for (const m of cases(a, A.recordReceipt(s, "ss", 1950, "2026-06-12", false, NOW + 20))) expect(m.items[0]!.received).toBe(1950); // one of the two was mistyped
+    for (const m of cases(a, A.recordReceipt(s, "ss", 1950, "2026-06-12", false, NOW + 20))) expect(m.items[0]!.received).toBe(2000); // one of the two was mistyped: nothing received is lost, and it is flagged
     for (const m of cases(A.recordReceipt(s, "ss", 500, "2026-06-10", false, NOW + 10), A.recordReceipt(s, "ss", 500, "2026-06-12", false, NOW + 20))) expect(m.items[0]!.received).toBe(500);
     // Exactly what is expected: nothing is missing any more.
     for (const m of cases(A.recordReceipt(s, "ss", 1200, "2026-06-10", false, NOW + 10), A.recordReceipt(s, "ss", 800, "2026-06-12", true, NOW + 20))) expect(m.items[0]!).toMatchObject({ received: 2000, writeOff: false });
+  });
+});
+
+describe.each([...VERSIONS, ["one updated", undefined, undefined] as const])("importing again after a first merge (%s)", (name, before, after) => {
+  const E = "2026-06-10", F = "2026-06-12";
+  const pay = (c: Claim, euros: number, t: number, date = E) => A.recordReceipt(c, "ss", euros * 100, date, false, NOW + t);
+  // The phone keeps the version without times when only one device is updated.
+  const pc = (c: Claim) => (after ? after(c) : c);
+  const phone = (c: Claim) => (after ? after(c) : old(c));
+  const start = (expected = 2000) => {
+    const s = A.addNote(claim({ id: "c", amount: 3000, items: [item({ id: "ss", expected }), item({ id: "mu", source: "mutuelle", expected: 900 })] }), TODAY, "start", NOW);
+    return before ? before(s) : s;
+  };
+  /** The computer enters 5, the phone 7; the computer imports the phone's file. The phone never sees the result. */
+  const first = (expected = 2000) => {
+    const s = start(expected);
+    const b = phone(pay(s, 7, 20));
+    const m = one(pc(pay(s, 5, 10)), b);
+    expect(m.items[0]!.received).toBe(1200);
+    return { s, b, m: pc(m) };
+  };
+  const rows: [string, (b: Claim) => Claim, number, boolean][] = [
+    ["adds 3", (b) => pay(b, 3, 30, F), 1500, false],
+    ["accepts the gap as out-of-pocket", (b) => A.writeOffGap(b, "ss", NOW + 30), 1200, true],
+    ["accepts the gap, then reopens it", (b) => A.reopenGap(A.writeOffGap(b, "ss", NOW + 30), "ss", NOW + 31), 1200, false],
+    ["accepts the gap, then adds 3", (b) => pay(A.writeOffGap(b, "ss", NOW + 30), 3, 31), 1500, false],
+    ["is refused the rest", (b) => A.refuseItem(b, "mu", "no", NOW + 30), 1200, false],
+    ["adds a note", (b) => A.addNote(b, TODAY, "x", NOW + 30), 1200, false],
+  ];
+  it.each(rows)("the phone %s: nothing already received is lost", (what, act, received, writeOff) => {
+    for (const expected of [2000, 0]) {
+      if (!expected && what.includes("gap")) continue; // there is no gap to accept
+      const { b, m } = first(expected);
+      const b2 = phone(act(b));
+      const again = one(m, b2);
+      expect(again.items[0]!).toMatchObject({ received, writeOff });
+      expect(again.items[1]!.received).toBeNull();
+      if (what.startsWith("a") && what !== "adds a note") expect(importBackup(doc([m]), doc([b2])).toCheck).toHaveLength(1);
+      expect(one(again, b2)).toEqual(again); // and a third time changes nothing
+      expect(importBackup(doc([again]), doc([b2]))).toMatchObject({ updated: 0, toCheck: [] });
+    }
+  });
+  it("the computer too goes on before importing again", () => {
+    const { b, m } = first();
+    expect(one(pc(pay(m, 2, 25)), phone(pay(b, 3, 30))).items[0]!.received).toBe(1700);
+    expect(one(pc(A.writeOffGap(m, "ss", NOW + 25)), phone(pay(b, 3, 30))).items[0]!).toMatchObject({ received: 1500 });
+  });
+  it("three devices: (A+B)+(B+C) holds the three payments", () => {
+    const s = start();
+    const [a, b, c] = [pc(pay(s, 5, 10)), phone(pay(s, 7, 20)), pc(pay(s, 3, 30))];
+    for (const [x, y] of [[one(a, b), one(b, c)], [one(a, b), one(a, c)], [one(a, b), c], [a, one(b, c)]] as const) expect(one(pc(x), pc(y)).items[0]!.received).toBe(1500);
+  });
+  it("the same payment entered on both devices still counts once at the next import", () => {
+    const s = start();
+    const b = phone(pay(s, 7, 20, F));
+    const m = pc(one(pc(pay(s, 7, 10)), b));
+    expect(m.items[0]!.received).toBe(700);
+    expect(one(m, phone(pay(b, 3, 30))).items[0]!.received).toBe(1000);
+    expect(one(m, phone(A.writeOffGap(b, "ss", NOW + 30))).items[0]!).toMatchObject({ received: 700, writeOff: true });
+    expect(one(m, one(b, pc(pay(s, 7, 15)))).items[0]!.received).toBe(700); // entered three times
+  });
+  it("5 then 7 on one side and the same 7 on the other make 12; nothing expected yet does not limit the sum", () => {
+    const s = start();
+    const twelve = pc(pay(pay(s, 5, 10), 7, 11));
+    expect(one(twelve, phone(pay(s, 7, 20, F))).items[0]!.received).toBe(1200);
+    expect(one(pc(pay(pay(s, 5, 10), 5, 11)), phone(pay(s, 5, 20))).items[0]!.received).toBe(1000);
+    expect(importBackup(doc([twelve]), doc([phone(pay(s, 7, 20, F))])).toCheck).toHaveLength(1);
+    const z = start(0);
+    expect(one(pc(pay(z, 5, 10)), phone(pay(z, 7, 20))).items[0]!.received).toBe(1200);
+    expect(importBackup(doc([pc(pay(z, 5, 10))]), doc([phone(pay(z, 7, 20))])).toCheck).toHaveLength(1);
+  });
+  it("a payment undone on the phone after the merge is undone", () => {
+    const { b, m } = first();
+    expect(one(m, phone(A.undoReceipt(b, "ss", NOW + 30))).items[0]!.received).toBeNull();
+    expect(name).toBeTruthy();
+  });
+});
+
+describe("two lines of the same source", () => {
+  it("each paid on one device: both kept, and nothing to check", () => {
+    const s = A.addNote(claim({ id: "c", items: [item({ id: "m1", source: "mutuelle" }), item({ id: "m2", source: "mutuelle" })] }), TODAY, "start", NOW);
+    const a = A.recordReceipt(s, "m1", 500, TODAY, false, NOW + 10), b = A.recordReceipt(s, "m2", 700, TODAY, false, NOW + 20);
+    for (const [x, y] of [[a, b], [old(a), old(b)], [old(a), b]] as const) {
+      expect(one(x, y).items.map((i) => i.received)).toEqual([500, 700]);
+      expect(importBackup(doc([x]), doc([y])).toCheck).toEqual([]);
+    }
+    // The same line paid on both: the latest, and said.
+    const c = A.recordReceipt(s, "m1", 300, TODAY, false, NOW + 20);
+    expect(one(a, c).items[0]!.received).toBe(300);
+    expect(importBackup(doc([a]), doc([c])).toCheck).toHaveLength(1);
+  });
+  it("a payment undone on one does not touch the paid one, in older data either", () => {
+    const s = A.recordReceipt(A.addNote(claim({ id: "c", items: [item({ id: "m1", source: "mutuelle" }), item({ id: "m2", source: "mutuelle" })] }), TODAY, "start", NOW), "m1", 500, TODAY, false, NOW + 1);
+    const a = old(A.recordReceipt(A.undoReceipt(s, "m1", NOW + 20), "m2", 600, TODAY, false, NOW + 21));
+    expect(one(a, old(A.addNote(s, TODAY, "x", NOW + 30))).items.map((i) => i.received)).toEqual([null, 600]);
+  });
+});
+
+describe("journals written by earlier versions", () => {
+  /** Amounts as Intl writes them, with its no-break spaces. */
+  const intl = (cents: number, lang: "en" | "fr") => new Intl.NumberFormat(lang === "fr" ? "fr-FR" : "en-IE", { style: "currency", currency: "EUR" }).format(cents / 100);
+  it.each(["en", "fr"] as const)("with no-break spaces in the amounts, payments are read and added (%s)", (lang) => {
+    const text = (cents: number) => (lang === "fr" ? `Reçu ${intl(cents, lang)} de Mutuelle le 15/06/2026` : `Received ${intl(cents, lang)} from Mutuelle on 15/06/2026`);
+    if (lang === "fr") expect(text(123456)).toMatch(/[\u00a0\u202f]/); // the real characters
+    for (const t of [text(123456), text(123456).replace(/[\u00a0\u202f]/g, " ")]) expect(readPayment(t)).toEqual({ amount: 123456, source: "mutuelle", date: "15/06/2026" });
+    const side = (cents: number, t: number) => claim({ id: "c", mod: NOW + t, log: [{ t: NOW, text: "x" }, { t: NOW + t, text: text(cents) }], items: [item({ id: "mu", source: "mutuelle", expected: 200000, received: cents, receivedDate: TODAY })] });
+    expect(one(side(120000, 10), side(800, 20)).items[0]!.received).toBe(120800);
+    const [p, q] = [side(1200, 10), side(1200, 20)];
+    expect(one(p, q).items[0]!.received).toBe(1200);
+    expect(importBackup(doc([p]), doc([q])).toCheck).toHaveLength(1);
   });
 });
 
@@ -352,7 +462,8 @@ function live(start: Claim, r: () => number, n: number): Claim {
 
 /**
  * What a line must have received after a merge, worked out from the journals alone: the side that did something to its money
- * since the split; when both did, the sum of different payments that fit in what is expected, else the latest action.
+ * since the split; when both did, all their payments (the same amount on both sides counts once) if they fit in what is
+ * expected, else the larger total; the latest action once something was undone.
  */
 function expectedTotal(a: Claim, x: Item, b: Claim, y: Item, expected: number): number | null {
   const name = x.source === "mutuelle" ? "Mutuelle" : x.source === "retailer" ? "Retailer" : x.source === "other" ? "Other" : "Sécurité sociale";
@@ -364,8 +475,11 @@ function expectedTotal(a: Claim, x: Item, b: Claim, y: Item, expected: number): 
   const [u, v] = [paid(p), paid(q)];
   const sum = (n: number[]) => n.reduce((s, k) => s + k, 0);
   const shared = (x.received ?? 0) - sum(u);
-  // Nothing undone (NaN), the same total before, no amount entered on both sides.
-  if (shared >= 0 && shared === (y.received ?? 0) - sum(v) && !u.some((k) => v.includes(k)) && shared + sum(u) + sum(v) <= expected) return shared + sum(u) + sum(v);
+  if (![...u, ...v].some(Number.isNaN)) {
+    expect((y.received ?? 0) - sum(v)).toBe(shared);
+    const total = shared + [...new Set([...u, ...v])].reduce((s, k) => s + k * Math.max(u.filter((z) => z === k).length, v.filter((z) => z === k).length), 0);
+    return total <= expected ? total : Math.max(x.received!, y.received!);
+  }
   const last = (l: Claim["log"]) => Math.max(...l.map((e) => e.t));
   if (last(p) === last(q)) return Math.max(x.received ?? -1, y.received ?? -1) < 0 ? null : Math.max(x.received ?? 0, y.received ?? 0);
   return last(p) > last(q) ? x.received : y.received;
@@ -442,6 +556,36 @@ describe("merging any two copies", () => {
     expect(combined).toBeGreaterThan(500); // the interesting case really happens
     expect(onlyNotes).toBeGreaterThan(50);
     expect(added).toBeGreaterThan(10);
+  });
+
+  it("importing again never yields less received than the first merge, unless a payment was undone", () => {
+    const paidIn = (c: Claim, name: string) => c.log.flatMap((l) => (l.text.startsWith("Received") && l.text.includes(` from ${name} on`) ? [Math.round(Number(/€([\d.,]+\d)/.exec(l.text)![1]!.replace(/,/g, "")) * 100)] : []));
+    let checked = 0, exact = 0;
+    for (let seed = 1; seed <= 1500; seed++) {
+      const r = rng(seed);
+      const expected = [0, 1000, 5000][seed % 3]!;
+      const s = live(claim({ id: "a", mod: NOW, amount: 9000, items: [item({ id: "1", expected }), item({ id: "2", source: "mutuelle", expected })] }), r, 2);
+      const form = (c: Claim) => (seed % 2 && r() < 0.6 ? old(c) : c);
+      const [a, b, c] = [0, 1, 2].map(() => form(live(s, r, 1 + Math.floor(r() * 4)))) as [Claim, Claim, Claim];
+      const m = form(one(a, b));
+      const next = [form(live(b, r, 1 + Math.floor(r() * 3))), form(one(b, c)), c];
+      for (const n of next) {
+        const again = one(m, n);
+        if (again.log.some((l) => l.text.startsWith("Receipt cancelled"))) continue;
+        for (const [id, name] of [["1", "Sécurité sociale"], ["2", "Mutuelle"]] as const) {
+          const got = (x: Claim) => x.items.find((i) => i.id === id);
+          if (!got(again)) continue;
+          for (const x of [m, n]) expect(got(again)!.received ?? 0, `seed ${seed}`).toBeGreaterThanOrEqual(got(x)?.received ?? 0);
+          checked++;
+          const all = paidIn(again, name);
+          const total = all.reduce((t, k) => t + k, 0);
+          // Different amounts that fit in what is expected: every one of them counts.
+          if (new Set(all).size === all.length && (!expected || total <= expected)) { expect(got(again)!.received ?? 0, `seed ${seed}`).toBe(total); if (all.length > 1) exact++; }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(2000);
+    expect(exact).toBeGreaterThan(200);
   });
 
   it("three devices: each part changed by one of them only is kept, whoever meets whom first", () => {
