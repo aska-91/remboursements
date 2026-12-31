@@ -235,9 +235,13 @@ describe.each([...VERSIONS, ["one updated", undefined, undefined] as const])("im
     expect(one(pc(pay(z, 5, 10)), phone(pay(z, 7, 20))).items[0]!.received).toBe(1200);
     expect(importBackup(doc([pc(pay(z, 5, 10))]), doc([phone(pay(z, 7, 20))])).toCheck).toHaveLength(1);
   });
-  it("a payment undone on the phone after the merge is undone", () => {
+  it("a payment undone on the phone after the merge is undone; the one of the computer, never seen there, stays", () => {
     const { b, m } = first();
-    expect(one(m, phone(A.undoReceipt(b, "ss", NOW + 30))).items[0]!.received).toBeNull();
+    const undone = phone(A.undoReceipt(b, "ss", NOW + 30));
+    expect(one(m, undone).items[0]!).toMatchObject({ received: 500, receivedDate: E });
+    expect(importBackup(doc([m]), doc([undone])).toCheck).toHaveLength(1);
+    // The phone sees both, then cancels: nothing is left on either.
+    expect(one(m, phone(A.undoReceipt(m, "ss", NOW + 30))).items[0]!).toMatchObject({ received: null, receivedDate: "", writeOff: false });
     expect(name).toBeTruthy();
   });
 });
@@ -461,9 +465,9 @@ function live(start: Claim, r: () => number, n: number): Claim {
 }
 
 /**
- * What a line must have received after a merge, worked out from the journals alone: the side that did something to its money
- * since the split; when both did, all their payments (the same amount on both sides counts once) if they fit in what is
- * expected, else the larger total; the latest action once something was undone.
+ * What a line must have received after a merge, worked out from the journals alone: what both knew unless one of them undid
+ * it, and what each side entered since the split (or since it last undid), the same amount on both sides once, if that fits
+ * in what is expected; else the larger of the two sides.
  */
 function expectedTotal(a: Claim, x: Item, b: Claim, y: Item, expected: number): number | null {
   const name = x.source === "mutuelle" ? "Mutuelle" : x.source === "retailer" ? "Retailer" : x.source === "other" ? "Other" : "Sécurité sociale";
@@ -471,18 +475,15 @@ function expectedTotal(a: Claim, x: Item, b: Claim, y: Item, expected: number): 
     .filter((l) => l.text.startsWith("Receipt cancelled (" + name) || (l.text.startsWith("Received ") && l.text.includes(` from ${name} on`)));
   const p = own(a, b), q = own(b, a);
   if (!p.length || !q.length) return p.length ? x.received : y.received;
-  const paid = (l: Claim["log"]) => l.map((e) => (e.text.startsWith("Received") ? Math.round(Number(/€([\d.]+)/.exec(e.text)![1]) * 100) : NaN));
+  const isUndo = (e: Claim["log"][number]) => e.text.startsWith("Receipt cancelled");
+  const paid = (l: Claim["log"]) => l.slice(l.map(isUndo).lastIndexOf(true) + 1).map((e) => Math.round(Number(/€([\d.]+)/.exec(e.text)![1]) * 100));
   const [u, v] = [paid(p), paid(q)];
   const sum = (n: number[]) => n.reduce((s, k) => s + k, 0);
-  const shared = (x.received ?? 0) - sum(u);
-  if (![...u, ...v].some(Number.isNaN)) {
-    expect((y.received ?? 0) - sum(v)).toBe(shared);
-    const total = shared + [...new Set([...u, ...v])].reduce((s, k) => s + k * Math.max(u.filter((z) => z === k).length, v.filter((z) => z === k).length), 0);
-    return total <= expected ? total : Math.max(x.received!, y.received!);
-  }
-  const last = (l: Claim["log"]) => Math.max(...l.map((e) => e.t));
-  if (last(p) === last(q)) return Math.max(x.received ?? -1, y.received ?? -1) < 0 ? null : Math.max(x.received ?? 0, y.received ?? 0);
-  return last(p) > last(q) ? x.received : y.received;
+  const undone = [...p, ...q].some(isUndo);
+  const shared = undone ? 0 : (x.received ?? 0) - sum(u);
+  if (!undone) expect((y.received ?? 0) - sum(v)).toBe(shared);
+  const total = shared + [...new Set([...u, ...v])].reduce((s, k) => s + k * Math.max(u.filter((z) => z === k).length, v.filter((z) => z === k).length), 0);
+  return total <= expected ? total || (undone ? null : 0) : shared + Math.max(sum(u), sum(v));
 }
 
 const sorted = (d: Doc) => ({
