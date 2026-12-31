@@ -1,0 +1,44 @@
+# Audit 3 — « Mes dépenses » (main au 31/12/2026, après les PR 1 à 17)
+
+Relecteur indépendant (Opus, lecture seule, scripts jetables) + vérifications propres. **[V]** vérifié en exécutant, **[L]** par lecture du code, **[LV]** relu par moi dans le code après le rapport.
+*English summary: no critical issue; 3 high (amount typed with a comma can be saved ×100 in an English browser, "Resume" can mask an unreadable file, merging two devices can drop a received payment); 14 medium; fixes proposed in priority order below.*
+
+## Résumé
+- **0 critique, 3 élevés, 14 moyens, 20 faibles, 6 améliorations.**
+- Socle sain : tsc propre, 375 tests unitaires, 300 tests navigateur verts, aucune requête externe, aucune faille dans ce qui est livré (11 alertes `npm audit`, toutes dans les outils de construction ; `cross-spawn` critique surtout sous Windows).
+- Rendu : 6 écrans × FR/EN × clair/sombre × 390/1280 px sans violation axe ni débordement horizontal (vérifié par moi).
+- Les corrections de l'audit 2 tiennent, sauf deux trous (E2 « Reprendre », M1 bornes incomplètes).
+
+## Élevé
+1. **U1 — Montant ×100 [V]** (`ClaimForm.tsx:287,340`, `ReceiptDialog.tsx:43`) : `<input type="number">` ; dans un Chromium en anglais, « 12,50 » est enregistré 1 250,00 €. La molette change aussi le montant. Le Guide promet que la virgule marche. Correctif : champ texte `inputMode="decimal"` + `parseAmount`, comme la saisie rapide. **À faire en premier**, et à relire dans vos données si le navigateur est en anglais.
+2. **D1 — « Reprendre » masque un fichier illisible [V][LV]** (`fileMirror.ts:151-163`) : l'état passe à « actif » même si la lecture a échoué ; plus de rappel de sauvegarde alors que rien n'est écrit.
+3. **D2 — La fusion perd des actions [V][LV]** (`data.ts:206-237`) : la dépense la plus récemment modifiée gagne en entier. A enregistre 20 € reçus, B ajoute une note plus tard : le reçu et son entrée de journal disparaissent, alors que l'import promet de ne rien perdre. Correctif : fusion ligne par ligne et journaux réunis.
+
+## Moyen
+- **U2 [V]** Menu Sauvegarde : sur 390×664, « Effacer toutes mes données » sort de l'écran (inaccessible, même en défilant) ; presque tout le menu est hors écran à 320×256.
+- **S1 [V][LV]** Verrouillage automatique jamais déclenché tant que le Guide (ou toute fenêtre `modal-wide`) est ouvert (`useLock.ts:61`) : toujours ouvert après 35 min. **S2** un disque cloud bloqué empêche le verrouillage (`flush()` sans délai).
+- **D5 [V]** Montée de version d'IndexedDB : les magasins sont recréés sans tester `oldVersion` → `AbortError`. À corriger **avant** tout nouveau magasin (pièces jointes).
+- **D3** Les ajouts lus dans le fichier lié n'apparaissent pas tout de suite à l'écran (module OK, écran non prévenu). **D4** Importer le fichier d'un autre appareil éteint le rappel de sauvegarde alors que des modifications locales n'y sont pas. **D6** Une horloge système fausse (2036) date les dépenses suivantes de 2036 ; **D7** si IndexedDB échoue, la copie fichier n'est pas lancée.
+- **R1 [V]** Un retour/une demande dont toutes les lignes ont été supprimées reste « En attente » pour toujours, non archivable. **R2 [V]** Une ligne à 0 € attendu devient « En retard (0,00 €) » avec alerte et notification. **R4 [V]** Une archive rouverte compte dans « reste à recevoir » sans alerte ni présence dans « En cours ».
+- **R3 [V]** « Reste à charge » différent selon l'écran (remboursement supérieur au payé, dépense datée plus tard dans le mois) : tuiles/bilan/historique 80 €, En direct/Analyses 0 €, budget 100 € dans l'exemple. Correctif : une seule fonction partagée.
+- **U3 [V]** Une dépense saisie en saisie rapide n'apparaît pas dans « En cours » (vue par défaut vide).
+- **P1 [V]** Liste sans limite ni mémorisation : « Tous » ≈ 1,9 s pour 1 000 dépenses (CPU ÷4), ≈ 1,3 s pour 5 000 ; historique ≈ 1 s. Correctif : 50 par 50, cartes mémorisées.
+
+## Faible (extraits)
+D8 `deleted`/`mod` des budgets et récurrences non bornés · D9 import « rien de nouveau » alors que des budgets sont ajoutés · D13 « Effacer » laisse code et langue (le Guide dit tout) et n'a pas lieu si l'arrêt de la copie échoue · D14 date prévue en l'an 0026 acceptée · D15 retirer la date de fin d'une récurrence crée tout le passé · R5 `NaN` dans l'anneau si seulement des dépenses à 0 € · R6 le pré-remplissage par libellé oublie la campagne · U5 bordures de champs 1,2-1,6:1, barre « Voyages » 2,86:1 · U6 toast visible en même temps que son texte · U7 Guide ≠ interface (libellés, bilan annuel situé dans Suivi) · U8 espaces insécables dans `formatMoney` · S3 pas de CSP (une CSP `'self'` a été essayée sans violation) · S4 PBKDF2 200 000 tours (OWASP : 600 000) · S5 clic sur la notification peut activer une autre page de l'origine · S6 titre de page = praticien/personne à l'impression · C2 `deploy.yml` publie sans les tests navigateur, actions non épinglées par SHA, pas de Dependabot · C3 attentes fixes dans 4 tests navigateur.
+
+## Vérifié correct
+CSV (BOM, guillemets, formules neutralisées), `.ics`, récurrences (fin de mois, 29 février), démo (déterministe, séparée, hors ligne, tous statuts/alertes sur 5 dates), `parseAmount` (18 écritures), rien lu dans IndexedDB avant le code, notifications limitées à des nombres, champs inconnus conservés, `onBlocking`, permissions CI minimales, aucune licence GPL/AGPL.
+**Non vérifié** : Firefox, Safari, vrais téléphones, lecteurs d'écran réels, vrai disque cloud, impression, site publié, mise à jour réelle du service worker.
+
+## Top 10 des tests manquants
+1 saisie au clavier de « 12,50 » (navigateur EN/FR) · 2 « Reprendre » sur fichier illisible · 3 fusion de deux modifications de la même dépense · 4 montée de version de la base · 5 menu Sauvegarde atteignable à 390×664 et 320×256 · 6 verrouillage avec Guide/budget/récurrence ouverts · 7 retour/demande sans ligne terminé et archivable · 8 mêmes totaux sur tous les écrans · 9 données du fichier lié visibles sans autre action · 10 import d'un autre appareil : rappel conservé.
+
+## Avant les trois suites de la feuille de route
+Préalables : D5 (montée de base), monter `version` avant toute nouvelle catégorie/source/clé racine, D2 (fusion).
+- **Pièces jointes** : `attachments[]` sur la dépense + magasin `blobs` séparé (pas de base64 dans le JSON de la copie automatique), taille maximale et compression, retrait EXIF, quota affiché, effacement complet à étendre, dire que le verrou ne chiffre rien.
+- **Rapprochement bancaire** : il faut une liste de versements (`payments[]` : date, montant, référence) avec migration du cumul ; relevé traité sur l'appareil, doublons à la réimportation, virement couvrant plusieurs dépenses.
+- **Dépassements d'honoraires** : enregistrer le reste à charge prévu à la création (`plannedCost`) ; unifier d'abord R3.
+
+## Ordre de correction proposé
+1. U1 (montants) · 2. D1 + D2 + D3 (fichier et fusion) · 3. U2 (menu mobile) + S1/S2 (verrou) · 4. R1-R4 + U3 (règles et totaux, une seule fonction de reste à charge) · 5. D5 (montée de base) + bornes D6/D8 · 6. P1 (liste 50 par 50) · 7. finitions (CSP, Guide, contrastes, CI).
