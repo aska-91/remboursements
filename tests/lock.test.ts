@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   AUTO_LOCK_CHOICES, DEFAULT_AUTO_LOCK, codeProblem, createLock, delayAfterFailures, readAttempts, readLock, recordFailure, recordSuccess,
-  removeLock, secondsToWait, shouldLock, verifyCode, writeLock,
+  removeLock, secondsToWait, shouldLock, strengthenLock, verifyCode, writeLock,
 } from "../src/lock/lock";
 
 const memory = () => {
   const m = new Map<string, string>();
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), raw: m };
 };
-const FAST = 1000; // iterations: fast in tests, 200 000 in the app
+const FAST = 1000; // iterations: fast in tests, 600 000 in the app
 
 describe("the code", () => {
   it("any text from 4 to 64 characters", () => {
@@ -128,5 +128,34 @@ describe("automatic locking", () => {
   });
   it("every choice is a whole number of minutes, with 'never' last", () => {
     expect([...AUTO_LOCK_CHOICES]).toEqual([1, 5, 15, 30, 0]);
+  });
+});
+
+describe("codes hashed by an older version", () => {
+  const memory = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+  };
+  it("still open, and are hashed again more strongly without changing the settings", async () => {
+    const store = memory();
+    const old = await createLock("1234", 15, FAST);
+    writeLock(old, store);
+    await strengthenLock(old, "1234", store, 2 * FAST);
+    const now = readLock(store)!;
+    expect(now).toMatchObject({ iterations: 2 * FAST, autoLockMinutes: 15 });
+    expect(now.salt).not.toBe(old.salt);
+    expect(await verifyCode(now, "1234")).toBe(true);
+    await strengthenLock(now, "1234", store, 2 * FAST);
+    expect(readLock(store)).toEqual(now); // once is enough
+  });
+  it("a code changed or removed meanwhile is not brought back", async () => {
+    const store = memory();
+    const old = await createLock("1234", 15, FAST);
+    await strengthenLock(old, "1234", store, 2 * FAST);
+    expect(readLock(store)).toBeNull();
+    const other = await createLock("9999", 5, FAST);
+    writeLock(other, store);
+    await strengthenLock(old, "1234", store, 2 * FAST);
+    expect(readLock(store)).toEqual(other);
   });
 });

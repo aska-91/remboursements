@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { readAttempts, readLock, recordFailure, recordSuccess, removeLock, secondsToWait, verifyCode, type LockConfig } from "../lock/lock";
+import { readAttempts, readLock, recordFailure, recordSuccess, removeLock, secondsToWait, strengthenLock, verifyCode, type LockConfig } from "../lock/lock";
 import { indexedDbStorage, openDatabase } from "../storage/indexedDb";
 import { clearBackupState } from "../storage/backupState";
 import { clearReminderSettings } from "../storage/reminderState";
@@ -50,6 +50,7 @@ export function LockScreen({ onUnlock }: { onUnlock: () => void }) {
     if (ok) {
       recordSuccess();
       onUnlock();
+      void strengthenLock(config, code);
       return;
     }
     setWrong(true);

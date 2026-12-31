@@ -1,6 +1,22 @@
 import { defineConfig } from "vitest/config";
+import type { Plugin } from "vite";
 import preact from "@preact/preset-vite";
 import { VitePWA } from "vite-plugin-pwa";
+
+/**
+ * What the page may load or run: its own files, nothing else, and no connection at all from the page (the service worker, which
+ * keeps the app usable offline, fetches the files of the app by itself). Only in the build: the development server needs inline scripts.
+ * `style` objects in the code go through the DOM, which style-src does not concern.
+ */
+const CSP = [
+  "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'", "manifest-src 'self'",
+  "worker-src 'self'", "connect-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
+].join("; ");
+const csp: Plugin = {
+  name: "csp",
+  apply: "build",
+  transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: CSP }, injectTo: "head-prepend" }],
+};
 
 export default defineConfig({
   base: "./",
@@ -8,6 +24,7 @@ export default defineConfig({
   define: { __BUILT_AT__: Math.floor(Date.now() / 86_400_000) * 86_400_000 },
   plugins: [
     preact(),
+    csp,
     VitePWA({
       // A new version waits until the person asks for it (src/ui/update.ts, which also registers the service worker).
       registerType: "prompt",

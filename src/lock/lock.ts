@@ -17,7 +17,8 @@ export interface LockConfig {
   autoLockMinutes: number;
 }
 
-export const DEFAULT_ITERATIONS = 200_000;
+/** For new codes; the number used is kept with each hash, so older ones still open (see strengthenLock). */
+export const DEFAULT_ITERATIONS = 600_000;
 export const MIN_CODE_LENGTH = 4;
 export const MAX_CODE_LENGTH = 64;
 /** Offered in the settings; 0 means "only when I lock it". */
@@ -72,6 +73,19 @@ export async function verifyCode(config: LockConfig, code: string): Promise<bool
     return diff === 0;
   } catch {
     return false;
+  }
+}
+
+/** A code that just opened the app, but whose hash dates from a weaker version, is hashed again. Silent: any failure keeps the old one. */
+export async function strengthenLock(old: LockConfig, code: string, store: Store | undefined = browserStore(), iterations = DEFAULT_ITERATIONS): Promise<void> {
+  if (old.iterations >= iterations) return;
+  try {
+    const stronger = await createLock(code, old.autoLockMinutes, iterations);
+    const now = readLock(store);
+    // Changed or removed meanwhile, here or in another window: nothing to do.
+    if (now?.hash === old.hash && now.salt === old.salt) writeLock({ ...stronger, autoLockMinutes: now.autoLockMinutes }, store);
+  } catch {
+    // tried again at the next unlock
   }
 }
 
