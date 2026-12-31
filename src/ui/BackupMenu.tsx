@@ -5,7 +5,7 @@ import { exportFullBackup } from "./exportBackup";
 import type { BackupReminder } from "./useBackupReminder";
 import type { Reminders } from "./useReminders";
 import { buildCalendar, datedReminders } from "../domain/reminders";
-import { formatDate, toYmd } from "../domain/dates";
+import { formatDate, today, toYmd } from "../domain/dates";
 import { holdsAll, importBackup, type ImportResult } from "../domain/data";
 import type { AppData } from "./useAppData";
 import type { ConfirmConfig } from "./dialogs/ConfirmDialog";
@@ -92,10 +92,11 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
   };
 
   const exportCalendar = () => {
-    const items = datedReminders(data.doc.claims, data.today);
+    const { doc, today } = data.atThisMoment();
+    const items = datedReminders(doc.claims, today);
     if (!items.length) { toast(strings.reminders.calendarNone); return; }
     close();
-    download(strings.reminders.calendarFile(data.today), buildCalendar(items, { withLabels, titles: strings.reminders.titles, joiner: strings.reminders.joiner, name: strings.reminders.calendarName, alarmDaysBefore: 1 }, Date.now()), "text/calendar");
+    download(strings.reminders.calendarFile(today), buildCalendar(items, { withLabels, titles: strings.reminders.titles, joiner: strings.reminders.joiner, name: strings.reminders.calendarName, alarmDaysBefore: 1 }, Date.now()), "text/calendar");
     toast(strings.reminders.calendarDone(items.length));
   };
   const toggleNotify = async (on: boolean) => {
@@ -106,19 +107,21 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
 
   const exportCsv = () => {
     close();
-    download(strings.backup.csvFile(data.today), buildCsv(data.doc.claims, data.today), "text/csv;charset=utf-8");
+    const { doc, today } = data.atThisMoment();
+    download(strings.backup.csvFile(today), buildCsv(doc.claims, today), "text/csv;charset=utf-8");
     toast(strings.backup.exported);
   };
   /** One dated row per expense, with the chosen names: the list to match against the bank statement. */
   const exportList = () => {
     close();
-    const report = buildReport(data.doc.claims, ALL_FILTER, data.today, false);
-    download(strings.backup.listFile(data.today), buildReportCsv(report, data.today), "text/csv;charset=utf-8");
+    const { doc, today } = data.atThisMoment();
+    const report = buildReport(doc.claims, ALL_FILTER, today, false);
+    download(strings.backup.listFile(today), buildReportCsv(report, today), "text/csv;charset=utf-8");
     toast(strings.backup.exported);
   };
   const exportJson = () => {
     close();
-    exportFullBackup(data.doc, data.today, demo);
+    exportFullBackup(data.atThisMoment(), demo);
     backup.backedUp();
     toast(strings.backup.exported);
   };
@@ -127,7 +130,7 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
     if (!f) return;
     try {
       const text = await f.text();
-      const incoming = parseBackup(text, data.today); // refuses what is not a backup, with its own message
+      const n = parseBackup(text, today()).claims.length; // refuses what is not a backup, with its own message
       // A file exported from the demo holds sample data: never mix it into the user's own data.
       if (!demo && isDemoBackup(text)) return toast(strings.backup.demoFile);
       // And the other way round: the demo is not locked, wiped or protected like the real data, so nothing real goes into it.
@@ -135,12 +138,14 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
       // Ask first, as the prototype did: the merge loses nothing but changes the data.
       confirm({
         title: strings.backup.confirmTitle,
-        message: strings.backup.confirmMessage(incoming.claims.length),
+        message: strings.backup.confirmMessage(n),
         okLabel: strings.backup.confirmOk,
         onOk: () => {
           let result: Pick<ImportResult, "added" | "updated" | "removed" | "extras" | "toCheck"> = { added: 0, updated: 0, removed: 0, extras: 0, toCheck: [] };
           let covered = false;
-          const done = data.updateDoc((current) => {
+          const done = data.updateDoc((current, now) => {
+            // Read again: the clock may have been put right while the question was on the screen.
+            const incoming = parseBackup(text, today(now), now);
             // Another device's file is not a copy of what was only entered here: it must not silence the backup reminder.
             covered = holdsAll(incoming, current);
             const r = importBackup(current, incoming);

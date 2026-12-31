@@ -287,7 +287,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
           <div class="banner warn no-print" role="status">
             <span>{backup.reminder.kind === "never" ? strings.reminder.never(backup.reminder.days) : strings.reminder.old(backup.reminder.days)}</span>
             <span class="row">
-              <button type="button" class="btn small primary" onClick={() => { exportFullBackup(data.doc, data.today, !!opened.demo); backup.backedUp(); toast(strings.backup.exported); }}>{strings.reminder.exportNow}</button>
+              <button type="button" class="btn small primary" onClick={() => { exportFullBackup(data.atThisMoment(), !!opened.demo); backup.backedUp(); toast(strings.backup.exported); }}>{strings.reminder.exportNow}</button>
               <button type="button" class="btn small" onClick={backup.snooze}>{strings.reminder.later}</button>
             </span>
           </div>

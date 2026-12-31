@@ -4,12 +4,12 @@ import * as A from "../src/domain/actions";
 import { deleteBudget, saveBudget } from "../src/domain/budget";
 import { setBuildTime } from "../src/domain/clock";
 import { importBackup } from "../src/domain/data";
-import { OpenDoc } from "../src/domain/openDoc";
 import { deleteRecurring, dueOccurrences, saveRecurring, type RecurringInput } from "../src/domain/recurring";
 import type { Budget, Doc, Recurring } from "../src/domain/types";
 import { buildBackup, parseBackup } from "../src/export/json";
 import { FileMirror, type FileHandleLike } from "../src/storage/fileMirror";
 import { indexedDbStorage, openDatabase, setMeta, type Db } from "../src/storage/indexedDb";
+import { OpenDoc } from "../src/storage/openDoc";
 import { absorbFile } from "../src/storage/startup";
 import { memoryStorage } from "../src/storage/memory";
 import type { Storage } from "../src/storage/Storage";
@@ -174,18 +174,13 @@ describe("the same time in a file", () => {
   });
 });
 
-/** An open window: what `useAppData` does, without the screen. */
+/** An open window, on the very class the app uses. */
 async function openWindow(storage: Storage) {
-  const open = new OpenDoc(await storage.load());
+  const open = new OpenDoc(await storage.load(), storage);
   return {
-    get doc() { return open.current; },
-    async change(edit: (d: Doc) => Doc) {
-      const next = edit(open.current);
-      open.set(next);
-      wait(50);
-      open.merge(await storage.save(next));
-    },
-    async told() { open.merge(await storage.load()); },
+    get doc() { return open.shown; },
+    change: async (edit: (d: Doc) => Doc) => { await open.change((d) => edit(d)); wait(50); },
+    told: () => open.refresh(),
   };
 }
 const onClaim = (f: (c: Doc["claims"][number], now: number) => Doc["claims"][number]) => (d: Doc): Doc =>
@@ -256,4 +251,116 @@ describe("the clock is put right while the window stays open", () => {
     expect(w.doc.recurring).toEqual([]);
     expect(w.doc).toBe(w.doc);
   });
+});
+
+/** Small deterministic generator (mulberry32). */
+function rng(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe("whatever the clock does while windows stay open", () => {
+  const YEAR = 365 * DAY;
+  it("the clock goes back more than a year without the app noticing, then right again: nothing is added twice", async () => {
+    // The app is two years old, so that a clock two years back is still possible.
+    const LATER = START + 2 * YEAR;
+    const storage = indexedDbStorage(db);
+    vi.setSystemTime(LATER);
+    const w = await openWindow(storage);
+    await w.change((d) => ({ ...d, claims: [visit()] }));
+    for (const t of ["one", "two", "three"]) { wait(60_000); await w.change(note(t)); }
+    const times = w.doc.claims[0]!.log.map((l) => l.t);
+    vi.setSystemTime(LATER - 1.5 * YEAR);
+    void w.doc; // the check made every minute looks at the data, and keeps nothing
+    vi.setSystemTime(LATER + 10 * 60_000);
+    await w.change(note("four"));
+    expect(w.doc.claims[0]!.log.map((l) => l.t).slice(0, 4)).toEqual(times); // none has a false date
+    expect(w.doc.claims[0]!.log).toHaveLength(5);
+    expect((await storage.load()).claims[0]).toEqual(w.doc.claims[0]);
+  });
+  it("a clock just over a year fast, put right, and six days without touching the open window", async () => {
+    for (const storage of [indexedDbStorage(db), memoryStorage()]) {
+      vi.setSystemTime(START);
+      const w = await openWindow(storage);
+      await w.change((d) => ({ ...d, claims: [visit()] }));
+      vi.setSystemTime(START + YEAR + 3 * DAY);
+      await w.change(note("fast 1"));
+      vi.setSystemTime(START + YEAR + 5 * DAY);
+      await w.change(note("fast 2"));
+      vi.setSystemTime(START);
+      for (let d = 0; d < 6; d++) { void w.doc; wait(DAY); }
+      await w.change(note("right"));
+      expect(w.doc.claims[0]!.log).toHaveLength(4);
+      await w.told();
+      expect(w.doc.claims[0]!.log).toHaveLength(4);
+    }
+  });
+  it("saves under way, one after the other, and another window told meanwhile: nothing is lost nor doubled", async () => {
+    const storage = indexedDbStorage(db);
+    await storage.save(doc({ claims: [visit()] }));
+    const a = await openWindow(storage), b = await openWindow(storage);
+    await Promise.all([a.change(note("a1")), a.change(note("a2")), a.told(), b.change(note("b1")), a.change(note("a3")), b.told()]);
+    await a.told();
+    await b.told();
+    expect(a.doc).toEqual(b.doc);
+    expect(a.doc.claims[0]!.log).toHaveLength(5);
+  });
+  it("a change that could not be saved is kept through a reading, and saved with the next one", async () => {
+    const real = memoryStorage(doc({ claims: [visit()] }));
+    let broken = true;
+    const storage: Storage = { ...real, save: (d, now) => (broken ? Promise.reject(new Error("full")) : real.save(d, now)) };
+    const w = await openWindow(storage);
+    await expect(w.change(note("kept"))).rejects.toThrow("full");
+    await w.told();
+    expect(w.doc.claims[0]!.log).toHaveLength(2);
+    broken = false;
+    await w.change(note("next"));
+    expect((await real.load()).claims[0]!.log).toHaveLength(3);
+  });
+
+  for (const [kind, make, runs] of [["IndexedDB", () => indexedDbStorage(db), 60], ["memory", () => memoryStorage(), 200]] as const) {
+    it(`random moves of the clock, changes and readings, in two windows: each action once, the money exact (${kind})`, async () => {
+      let brought = 0;
+      for (let seed = 1; seed <= runs; seed++) {
+        const r = rng(seed);
+        if (kind === "IndexedDB") { db.close(); db = await openDatabase((name = `moving-${++n}`)); }
+        const storage = make();
+        vi.setSystemTime(START);
+        await storage.save(doc({ claims: [visit()] }));
+        let windows = [await openWindow(storage), await openWindow(storage)];
+        const written: string[] = [];
+        let paid = 0;
+        for (let k = 0; k < 25; k++) {
+          const at = Math.floor(r() * 2);
+          const w = windows[at]!;
+          const what = r();
+          if (what < 0.35) {
+            // Anywhere the app accepts: often close to a year from the dates recorded, where they start or stop looking impossible.
+            const around = w.doc.claims[0]!.log.at(-1)!.t;
+            const to = r() < 0.5 ? around - YEAR + Math.floor((r() - 0.5) * 4 * DAY) : START + Math.floor(r() * 4 * YEAR);
+            vi.setSystemTime(Math.max(START, Math.min(START + 4 * YEAR, to)));
+          } else if (what < 0.5) wait(Math.floor(r() * 3 * DAY));
+          else if (what < 0.6) windows.forEach((x) => void x.doc); // the check made every minute
+          else if (what < 0.65) { windows = [await openWindow(storage), windows[1]!]; await windows[1]!.told(); } // reloaded
+          else if (what < 0.85) { const t = `n${k}`; written.push(t); await w.change(note(t)); }
+          else { const cents = 1 + Math.floor(r() * 50); paid += cents; await w.change(receive(cents)); }
+          if (what >= 0.65) await windows[1 - at]!.told(); // only a change in another window is announced
+          const seen = windows.map((x) => x.doc.claims[0]!);
+          expect(seen[1], `seed ${seed} step ${k}`).toEqual(seen[0]);
+          const texts = seen[0]!.log.map((l) => l.text);
+          expect(texts.filter((t) => !t.startsWith("Received")).slice(1).map((t) => t.split(": ")[1]).sort(), `seed ${seed} step ${k}`).toEqual([...written].sort());
+          expect(seen[0]!.items[0]!.received ?? 0, `seed ${seed} step ${k}`).toBe(paid);
+          expect(new Set(seen[0]!.log.map((l) => `${l.t} ${l.text}`)).size).toBe(texts.length);
+        }
+        const last = windows[0]!.doc.claims[0]!;
+        expect(last.log.filter((l) => l.text.startsWith("Received")).reduce((s, l) => s + Math.round(Number(/€([\d.]+)/.exec(l.text)![1]) * 100), 0)).toBe(paid);
+        if (last.log.some((l, k) => k && l.t - last.log[k - 1]!.t === 1)) brought++;
+      }
+      expect(brought).toBeGreaterThan(runs / 10); // times really were brought back
+    });
+  }
 });

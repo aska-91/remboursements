@@ -1,7 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import { fileSaveSupported, withTimeout, type FileHandleLike, type FileMirror, type MirrorStatus } from "../storage/fileMirror";
 import { importBackup } from "../domain/data";
-import type { Claim, Doc } from "../domain/types";
+import { today } from "../domain/dates";
+import type { Claim } from "../domain/types";
 import { backupOddDates, isDemoBackup, parseBackup } from "../export/json";
 import type { AppData } from "./useAppData";
 import { strings } from "./strings";
@@ -56,7 +57,7 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
       return; // picker closed, or it failed (said above)
     }
     if (data.clockWrong()) return void toast(strings.clock.refused); // nothing could be saved, so nothing is linked
-    let incoming: Doc | undefined;
+    let incoming: string | undefined;
     let odd: string[] = [];
     if (mode === "existing") {
       // Nothing is linked and nothing is written until the file is known to be usable: a file we cannot
@@ -75,7 +76,8 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
       if (text.trim()) {
         if (isDemoBackup(text)) return void toast(strings.backup.demoFile);
         try {
-          incoming = parseBackup(text, data.today);
+          parseBackup(text, today()); // refused here if it cannot be used
+          incoming = text;
           odd = backupOddDates(text);
         } catch (e) {
           return void toast(refusal(e));
@@ -90,9 +92,9 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
     // The merge (or an unchanged save) goes through the normal save, which writes the file once the data is safely stored.
     const keep = incoming;
     let toCheck: Claim[] = [];
-    data.updateDoc((current) => {
+    data.updateDoc((current, now) => {
       if (!keep) return { ...current };
-      const r = importBackup(current, keep);
+      const r = importBackup(current, parseBackup(keep, today(now), now)); // the clock may have been put right since
       toCheck = r.toCheck;
       return r.doc;
     });

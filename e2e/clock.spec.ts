@@ -220,3 +220,85 @@ test("vouching for the clock says how many recurring expenses follow, and these 
   await expect(trust).toBeVisible();
   await expect(all(page)).toHaveText("401");
 });
+
+test("a paused recurring expense taken up again just after the clock was put right does not create years of expenses", async ({ page }) => {
+  const data = weekly(ymd(-60));
+  Object.assign(data.recurring[0]!, { paused: true, from: ymd(-60) });
+  await start(page, { data });
+  await expect(all(page)).toHaveText("0");
+  await page.clock.setFixedTime(WRONG);
+  await page.reload();
+  await page.getByRole("button", { name: "Recurring", exact: true }).click();
+  await page.clock.setFixedTime(new Date());
+  await page.getByRole("button", { name: "Resume: Cleaning" }).click();
+  await expect(page.getByRole("button", { name: "Pause: Cleaning" })).toBeVisible();
+  await saved(page);
+  await page.getByRole("button", { name: "Tracking", exact: true }).click();
+  const n = Number(await all(page).innerText());
+  expect(n).toBeLessThanOrEqual(1); // today's, if today is one of its days
+  await page.reload();
+  await expect(all(page)).toHaveText(String(n));
+});
+
+const DAY = 86_400_000;
+/** Everything the device holds about the expenses. */
+const onDevice = (page: Page) =>
+  page.evaluate(() => new Promise<{ label: string; mod: number; log: { t: number }[] }[]>((done) => {
+    const q = indexedDB.open("refund-tracker");
+    q.onsuccess = () => { const all = q.result.transaction("claims").objectStore("claims").getAll(); all.onsuccess = () => { q.result.close(); done(all.result); }; };
+  }));
+
+test("files exported just after the clock was put right have the right date, inside and out", async ({ page }) => {
+  await start(page, { demo: true });
+  // Two years fast: possible, so an expense is changed with that date.
+  await page.clock.setFixedTime(new Date(Date.now() + 730 * DAY));
+  await page.reload();
+  await page.locator("article", { hasText: "Dr Martin" }).getByRole("button", { name: "Add note" }).click();
+  await page.getByRole("dialog").getByLabel("Note").fill("fast");
+  await page.getByRole("dialog").getByRole("button", { name: "Add", exact: true }).click();
+  await saved(page);
+  await page.clock.setFixedTime(new Date());
+  const menu = page.locator("summary", { hasText: "Backup" });
+  const get = async (button: string) => {
+    await menu.click();
+    const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: button }).click()]);
+    const chunks: Buffer[] = [];
+    for await (const c of await file.createReadStream()) chunks.push(c as Buffer);
+    return { name: file.suggestedFilename(), text: Buffer.concat(chunks).toString() };
+  };
+  const json = await get("Export a full backup"); // the very first gesture
+  expect(json.name).toContain(ymd(0));
+  const limit = Date.now() + 365 * DAY;
+  const times = (claims: { log: { t: number }[]; mod: number }[]) => claims.flatMap((c) => [c.mod, ...c.log.map((l) => l.t)]);
+  expect(Math.max(...times(JSON.parse(json.text).claims))).toBeLessThan(limit);
+  await saved(page);
+  expect(Math.max(...times(await onDevice(page)))).toBeLessThan(limit); // the same as in the file
+});
+
+test("the date in the names of the other files is the one of the moment, not the one on the screen", async ({ page }) => {
+  await start(page, { demo: true });
+  await page.clock.setFixedTime(new Date(Date.now() + 730 * DAY));
+  await page.reload();
+  await expect(page.locator("article").first()).toBeVisible();
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page.clock.setFixedTime(new Date());
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /CSV/ }).first().click()]);
+  expect(file.suggestedFilename()).toContain(ymd(0));
+});
+
+test("a file chosen before the clock was put right is read again when the import is accepted", async ({ page }) => {
+  await start(page, { demo: true });
+  const fast = Date.now() + 730 * DAY;
+  await page.clock.setFixedTime(new Date(fast));
+  await page.reload();
+  await page.locator("input[type=file]").setInputFiles({ name: "b.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ version: 3, deleted: {}, claims: [
+    { id: "x", label: "From the file", category: "other", amount: 100, date: ymd(0), items: [], mod: fast, log: [{ t: fast, text: "Expense created" }] },
+  ] })) });
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.clock.setFixedTime(new Date());
+  await page.getByRole("dialog").getByRole("button", { name: "Import" }).click();
+  await expect(page.locator(".toast")).toContainText("1 expense added");
+  await saved(page);
+  const x = (await onDevice(page)).find((c) => c.label === "From the file")!;
+  expect(Math.max(x.mod, x.log[0]!.t)).toBeLessThan(Date.now() + 365 * DAY);
+});

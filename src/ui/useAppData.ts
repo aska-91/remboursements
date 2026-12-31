@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { Claim, Doc, Timestamp, Ymd } from "../domain/types";
-import { holdsAll } from "../domain/data";
-import { OpenDoc } from "../domain/openDoc";
 import { lastChange } from "../domain/recurring";
 import { today as computeToday } from "../domain/dates";
 import { clockProblem, mayBeRight, trustClock, type ClockProblem } from "../domain/clock";
 import type { Storage } from "../storage/Storage";
+import { OpenDoc } from "../storage/openDoc";
 import type { OpenedStorage } from "../storage/startup";
 
 export interface AppData {
@@ -29,6 +28,11 @@ export interface AppData {
    * recorded because of the clock (already said on screen).
    */
   updateClaim: (id: string, action: (c: Claim, now: Timestamp) => Claim) => boolean;
+  /**
+   * The data and the date of this very moment, to be written in a file. What is on the screen may be older than a correction
+   * of the clock; times that this correction showed to be impossible are first put right on the device, as in the file.
+   */
+  atThisMoment: () => { doc: Doc; today: Ymd };
   /** Deletes every expense on this device, then reloads the app. `last` is called in between, only if everything was deleted. */
   erase: (last: () => void) => Promise<void>;
   /** Applies a change to the whole data set (add, delete, import). False as for `updateClaim`. */
@@ -62,8 +66,8 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
   const storage: Storage = opened.storage;
   const [doc, setDoc] = useState<Doc>(opened.doc);
   const [saveError, setSaveError] = useState(false);
-  const [open] = useState(() => new OpenDoc(opened.doc));
-  const problemNow = () => clockProblem(Date.now(), lastChange(open.current.claims));
+  const [open] = useState(() => new OpenDoc(opened.doc, storage, setDoc));
+  const problemNow = () => clockProblem(Date.now(), lastChange(open.shown.claims));
   const [clock, setClock] = useState<ClockProblem | null>(problemNow);
   const [today, setToday] = useState(computeToday());
   // Date, clock and data together: a clock found right with the date it gave before would create years of recurring expenses.
@@ -71,7 +75,7 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
     const problem = problemNow();
     setClock(problem);
     setToday(computeToday());
-    setDoc(open.current);
+    setDoc(open.shown);
     return !!problem;
   }, []);
   const clockWrongNow = useCallback(() => !!problemNow(), []);
@@ -90,36 +94,29 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
   const refuse = () => { refused.current(); return false; };
 
   const persist = useCallback(
-    (next: Doc) => {
-      open.set(next);
-      setDoc(next);
+    (change: (d: Doc, now: Timestamp) => Doc) => {
+      const saved = open.change(change);
       savesInProgress++;
       markSaving();
-      storage.save(next).finally(() => {
+      saved.finally(() => {
         savesInProgress--;
         markSaving();
       }).then(
-        // Merge rather than replace, so a change made while saving is not lost.
         (stored) => {
           setSaveError(false);
           opened.mirror?.schedule(stored);
-          setDoc(open.merge(stored));
         },
         () => setSaveError(true),
       );
     },
-    [storage, opened.mirror],
+    [open, opened.mirror],
   );
 
   const updateClaim = useCallback<AppData["updateClaim"]>(
     (id, action) => {
       if (clockWrong()) return refuse();
-      const cur = open.current;
-      const c = cur.claims.find((x) => x.id === id);
-      if (!c) return true;
-      const now = Math.max(Date.now(), c.mod + 1);
-      const changed = action(c, now);
-      persist({ ...cur, claims: cur.claims.map((x) => (x.id === id ? changed : x)) });
+      if (!open.shown.claims.some((x) => x.id === id)) return true;
+      persist((cur, now) => ({ ...cur, claims: cur.claims.map((c) => (c.id === id ? action(c, Math.max(now, c.mod + 1)) : c)) }));
       return true;
     },
     [persist],
@@ -129,21 +126,19 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
     (change) => {
       if (clockWrong()) return refuse();
       // The time of now, not one after the latest change of all: a single expense dated in the future would send every later one there.
-      persist(change(open.current, Date.now()));
+      persist(change);
       return true;
     },
     [persist],
   );
 
-  // Another window saved: reload and merge.
+  // Another window saved: read again.
   useEffect(
     () =>
       storage.onExternalChange((kind) => {
         // Everything was erased in another window: reload, so that this window does not save its copy back.
         if (kind === "erased") return window.location.reload();
-        void storage.load().then((stored) => {
-          setDoc(open.merge(stored));
-        });
+        void open.refresh();
       }),
     [storage],
   );
@@ -151,12 +146,14 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
   // The linked file held changes made on another computer: they are already stored, show them.
   useEffect(
     () =>
-      opened.mirror?.onAbsorbed((stored) => {
-        if (holdsAll(open.current, stored)) return; // the usual case: the file is the one written here
-        setDoc(open.merge(stored));
-      }),
+      opened.mirror?.onAbsorbed(() => void open.refresh()),
     [opened.mirror],
   );
+
+  const atThisMoment = useCallback(() => {
+    if (!clockWrong() && open.unsettled) persist((d) => d);
+    return { doc: open.shown, today: computeToday() };
+  }, [persist]);
 
   const erase = useCallback(async (last: () => void) => {
     await storage.erase();
@@ -164,5 +161,5 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
     window.location.reload();
   }, [storage]);
 
-  return { doc, today, clock, clockWrong, clockWrongNow, canTrustClock: clock === "future" && mayBeRight(Date.now()), trustClock: trust, erase, persistent: opened.persistent, migrated: opened.migrated, saveError, updateClaim, updateDoc };
+  return { doc, today, clock, clockWrong, clockWrongNow, canTrustClock: clock === "future" && mayBeRight(Date.now()), trustClock: trust, erase, persistent: opened.persistent, migrated: opened.migrated, saveError, updateClaim, updateDoc, atThisMoment };
 }

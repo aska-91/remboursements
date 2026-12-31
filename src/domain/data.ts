@@ -41,7 +41,7 @@ const num = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0)
 const MAX_TIME = 253_402_300_799_999;
 const stamp = (v: unknown): number => { const n = num(v); return n >= 0 && n <= MAX_TIME ? n : 0; };
 /** The same for what has a single time (a budget, a recurring expense, a deletion), brought back when it cannot be true. */
-const lastChange = (v: unknown): number => settleTime(stamp(v), Date.now());
+const lastChange = (v: unknown, now: number): number => settleTime(stamp(v), now);
 /** Amounts in cents: never negative, and never beyond what the form accepts, or the expense could no longer be edited. */
 const money = (n: number): number => Math.max(0, Math.min(MAX_TYPED, n));
 function pick<T extends string>(v: unknown, allowed: readonly T[], legacy: Record<string, T>, fallback: T): T {
@@ -107,7 +107,7 @@ function unknownFields(r: Raw): Raw {
   return extra;
 }
 
-export function normalizeClaim(raw: unknown, legacy: boolean, fallbackDate: string): Claim {
+export function normalizeClaim(raw: unknown, legacy: boolean, fallbackDate: string, now = Date.now()): Claim {
   const r = obj(raw);
   const log: JournalEntry[] = (Array.isArray(r.log) ? r.log : []).map((l) => ({ t: stamp(obj(l).t), text: str(obj(l).text) }));
   const c: Claim = {
@@ -138,16 +138,17 @@ export function normalizeClaim(raw: unknown, legacy: boolean, fallbackDate: stri
     ...(!legacy && r.at ? { at: { ...times(r.at), seen: stamp(obj(r.at).seen) } } : {}),
     items: (Array.isArray(r.items) ? r.items : []).map((i) => normalizeItem(i, legacy)),
   };
-  return settleClaimTimes(c, Date.now());
+  return settleClaimTimes(c, now);
 }
 
 /**
  * Brings a record stored by any earlier version of the app up to the current shape
  * (missing fields get their defaults). Applied to everything read from storage, so
- * the rest of the app can rely on every field being there.
+ * the rest of the app can rely on every field being there. `now`: when the reading takes place, the same for all that is
+ * read together (see clock.ts).
  */
-export function upgradeClaim(raw: unknown): Claim {
-  return normalizeClaim(raw, false, today());
+export function upgradeClaim(raw: unknown, now = Date.now()): Claim {
+  return normalizeClaim(raw, false, today(), now);
 }
 
 /** The file was written by a newer version of the app: this one cannot read it without losing something. */
@@ -156,9 +157,9 @@ export class NewerFileError extends Error {
 }
 
 /** The deletions recorded in a file or on the device. */
-export function normalizeDeleted(raw: unknown): Record<string, number> {
+export function normalizeDeleted(raw: unknown, now = Date.now()): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const [k, v] of Object.entries(obj(raw))) if (!UNSAFE_KEYS.has(k) && stamp(v)) out[k] = lastChange(v);
+  for (const [k, v] of Object.entries(obj(raw))) if (!UNSAFE_KEYS.has(k) && stamp(v)) out[k] = lastChange(v, now);
   return out;
 }
 
@@ -173,7 +174,7 @@ export function oddDates(raw: unknown): string[] {
 }
 
 /** Accepts the current format (version 3) and the prototype's (v1/v2). Throws if it is not a backup. */
-export function readDoc(raw: unknown, fallbackDate: string): Doc {
+export function readDoc(raw: unknown, fallbackDate: string, now = Date.now()): Doc {
   const r = obj(raw);
   if (!Array.isArray(r.claims)) throw new Error("Not a backup file: no expense list found");
   if (typeof r.version === "number" && r.version > 3) throw new NewerFileError("This file comes from a newer version of the app");
@@ -181,11 +182,11 @@ export function readDoc(raw: unknown, fallbackDate: string): Doc {
   // Entries that are not expenses with an id are skipped: without an id they could not be
   // matched on a later import and would come back as duplicates.
   const valid = r.claims.filter((c) => c && typeof c === "object" && str((c as Raw).id).trim());
-  return { version: 3, claims: valid.map((c) => normalizeClaim(c, legacy, fallbackDate)), budgets: normalizeBudgets(r.budgets), recurring: normalizeRecurring(r.recurring), deleted: normalizeDeleted(r.deleted) };
+  return { version: 3, claims: valid.map((c) => normalizeClaim(c, legacy, fallbackDate, now)), budgets: normalizeBudgets(r.budgets, now), recurring: normalizeRecurring(r.recurring, now), deleted: normalizeDeleted(r.deleted, now) };
 }
 
 /** Budgets read from a file or from storage: anything that is not a valid limit is skipped. */
-export function normalizeBudgets(raw: unknown): Budget[] {
+export function normalizeBudgets(raw: unknown, now = Date.now()): Budget[] {
   if (!Array.isArray(raw)) return [];
   const out: Budget[] = [];
   for (const b of raw) {
@@ -196,13 +197,13 @@ export function normalizeBudgets(raw: unknown): Budget[] {
     const cents = Math.round(num(r.amount));
     if (!kind || !id || !scope || !(cents > 0) || cents > MAX_BUDGET) continue;
     if (kind === "monthly" && scope !== "all" && !(GROUPS as readonly string[]).includes(scope)) continue;
-    out.push({ id, kind, scope, amount: cents, mod: lastChange(r.mod) });
+    out.push({ id, kind, scope, amount: cents, mod: lastChange(r.mod, now) });
   }
   return out;
 }
 
 /** Recurring expenses read from a file or from storage: anything unusable is skipped. */
-export function normalizeRecurring(raw: unknown): Recurring[] {
+export function normalizeRecurring(raw: unknown, now = Date.now()): Recurring[] {
   if (!Array.isArray(raw)) return [];
   const out: Recurring[] = [];
   for (const x of raw) {
@@ -219,7 +220,7 @@ export function normalizeRecurring(raw: unknown): Recurring[] {
       id, label, category, frequency, amount, start, end: isSupportedDate(end) && end >= start ? end : "",
       from: isSupportedDate(str(r.from)) && str(r.from) > start ? str(r.from) : start,
       subcategory: str(r.subcategory).trim(), beneficiary: str(r.beneficiary).trim(), project: str(r.project).trim(),
-      paused: r.paused === true, mod: lastChange(r.mod),
+      paused: r.paused === true, mod: lastChange(r.mod, now),
     });
   }
   return out;

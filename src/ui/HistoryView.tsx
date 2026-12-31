@@ -7,7 +7,7 @@ import {
   type Breakdown as BreakdownDef, type BreakdownRow, type PeriodPreset, type Report, type ReportFilter, type Totals,
 } from "../domain/report";
 import { claimReceived, claimRemaining, outOfPocket } from "../domain/status";
-import { formatDate, MAX_DATE, MIN_DATE } from "../domain/dates";
+import { formatDate, MAX_DATE, MIN_DATE, today as todayNow } from "../domain/dates";
 import { formatMoney } from "../domain/money";
 import { buildReportCsv } from "../export/reportCsv";
 import { download } from "./download";
@@ -123,14 +123,18 @@ export const HistoryView = memo(function HistoryView({ lang, claims, today, toas
   const periodText = H.periodText(range.from, range.to);
 
   const exportCsv = () => {
-    download(H.csvFile(slug(subtitle).slice(0, 40).replace(/-$/, ""), today), buildReportCsv(report, today), "text/csv;charset=utf-8");
+    // The date of this moment: the one on the screen may be up to a minute old.
+    const day = todayNow();
+    const period = preset === "custom" ? custom : periodRange(preset, day);
+    const now = day === today ? report : buildReport(claims, { ...filter, ...period }, day, newestFirst);
+    download(H.csvFile(slug(subtitle).slice(0, 40).replace(/-$/, ""), day), buildReportCsv(now, day), "text/csv;charset=utf-8");
     toast(strings.backup.exported);
   };
   const print = () => {
     // Chrome proposes the page title as the PDF file name, and keeps it in the print queue and the browser's history:
     // no name of a practitioner, a store or a person in it (the page itself says what it is about).
     const previous = document.title;
-    document.title = `${strings.appName} · ${H.title} · ${today}`;
+    document.title = `${strings.appName} · ${H.title} · ${todayNow()}`;
     const restore = () => { document.title = previous; window.removeEventListener("afterprint", restore); };
     window.addEventListener("afterprint", restore);
     window.print();
