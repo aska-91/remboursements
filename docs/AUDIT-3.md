@@ -37,13 +37,22 @@ Relecteur indépendant (lecture seule, scripts jetables) + vérifications propre
 ### Après la deuxième relecture
 | Constat | Correction | Tests |
 |---|---|---|
-| Données sans dates : une réception ou un refus marquait toutes les lignes, celui de l'autre appareil était perdu | seule la ligne de la source nommée dans le journal est datée | `merge.test.ts` (nouvelles données, anciennes, mélange, 1 500 tirages au total exact) |
-| Le même versement saisi à deux dates était compté deux fois | addition seulement si montants différents et total dans l'attendu ; sinon le plus récent, « à vérifier » | `merge.test.ts` |
+| Données sans dates : une réception ou un refus marquait toutes les lignes, celui de l'autre appareil était perdu | la ligne de la source nommée dans le journal est datée (si plusieurs lignes ont cette source : celles qui montrent encore l'effet, sinon toutes) | `merge.test.ts` (nouvelles données, anciennes, mélange, 1 500 tirages au total exact) |
+| Le même versement saisi à deux dates était compté deux fois | un même montant compte une fois ; pas de somme au-delà de l'attendu (le plus grand total reste) ; « à vérifier » | `merge.test.ts` |
 | Un disque lent relançait la lecture ou l'écriture sans fin | rien n'est relancé : l'étape lente continue, l'état redevient « actif » à la fin | `integrity.test.ts` (lecture, ouverture, écriture, fermeture) |
 | « 12,500 » lu 12 500 € sans rien dire | refusé en français (« 12.500 » en anglais) ; montant compris affiché sous le champ | `budget.test.ts`, `e2e/amounts.spec.ts` |
 | Champs d'une version plus récente perdus à la fusion ; même fichier rechoisi pendant une fermeture | champs et dates inconnus gardés ; contenu plus récent réécrit | `merge.test.ts`, `integrity.test.ts` |
 
-**Limites connues de la fusion** : deux versements réellement distincts mais de même montant, saisis chacun sur un appareil, n'en font qu'un (dépense signalée) ; la même partie modifiée sur deux appareils ne garde qu'une valeur (l'historique garde les deux actions ; la dépense est signalée à l'import, mais pas lors de la fusion silencieuse du fichier automatique). Avec trois appareils, le résultat intermédiaire peut dépendre de l'ordre des échanges ; tous se rejoignent une fois que chacun a reçu le résultat des autres.
+### Après la troisième relecture
+| Constat | Correction | Tests |
+|---|---|---|
+| Une somme faite par une première fusion était perdue à l'import suivant (12 → 7 ou 10) | l'argent d'une ligne se décide d'après les versements prouvés par les journaux | `merge.test.ts` (deux imports de suite, trois appareils, données nouvelles et anciennes, 1 500 tirages) |
+| 5 puis 7 d'un côté, 7 de l'autre : 7 | montants communs retirés un par un : 12 | `merge.test.ts` |
+| Montant attendu à 0 : pas d'addition | 0 = inconnu, pas de plafond | `merge.test.ts` |
+| Espaces insécables dans les montants du journal | acceptés à la lecture | `merge.test.ts` |
+| Arrêt de la copie automatique pendant une écriture lente : derniers changements absents, sans le dire | ils sont écrits aussi (10 s au plus) ; sinon le message le dit | `integrity.test.ts` |
+
+**Limites connues de la fusion** : une réception annulée d'un côté et un versement saisi de l'autre sur la même ligne : la dernière action gagne (dépense signalée) ; deux lignes de la même source modifiées des deux côtés : le changement le plus récent gagne, et dans des données anciennes une « Réception annulée » peut dater les deux lignes (dépense signalée) ; deux versements réellement distincts mais de même montant, saisis chacun sur un appareil, n'en font qu'un (dépense signalée) ; la même partie modifiée sur deux appareils ne garde qu'une valeur (l'historique garde les deux actions ; la dépense est signalée à l'import, mais pas lors de la fusion silencieuse du fichier automatique). Avec trois appareils, le résultat intermédiaire peut dépendre de l'ordre des échanges ; tous se rejoignent une fois que chacun a reçu le résultat des autres.
 
 **Reste à faire** : D5 (montée de version de la base, avant les pièces jointes), D6, D8, D9, D13 (l'effacement laisse le code et la langue ; le Guide le dit maintenant), D14, D15, P1 (liste 50 par 50), U5, S3, S4, S5, C2, C3.
 **À vérifier par l'utilisateur** : les montants déjà enregistrés avec U1 ne peuvent pas être corrigés automatiquement ; relire les dépenses anormalement élevées (×100).
