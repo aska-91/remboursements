@@ -67,7 +67,18 @@ export async function openDatabase(name = "refund-tracker", opts: OpenOptions = 
   }
 }
 
-async function readAll(db: Db): Promise<Doc> {
+/** True when a record on the device has another time than the one read from it: it could not be true (see domain/clock.ts). */
+function timesBroughtBack(claims: Claim[], budgets: unknown, recurring: unknown, deleted: unknown, doc: Doc): boolean {
+  const moved = (raw: unknown, read: { id: string; mod: number }[]) => {
+    const mods = new Map(read.map((x) => [x.id, x.mod]));
+    return Array.isArray(raw) && raw.some((x) => { const m = mods.get(x?.id); return m !== undefined && x.mod > m; });
+  };
+  return moved(budgets, doc.budgets ?? []) || moved(recurring, doc.recurring ?? []) ||
+    Object.entries(deleted ?? {}).some(([id, t]) => (doc.deleted[id] ?? t) < t) ||
+    claims.some((c, k) => c.mod > doc.claims[k]!.mod || (Array.isArray(c.log) && c.log.some((l, n) => l?.t > doc.claims[k]!.log[n]!.t)));
+}
+
+async function readAll(db: Db): Promise<{ doc: Doc; repair: boolean }> {
   const tx = db.transaction(["claims", "meta"]);
   const [claims, deleted, budgets, recurring] = await Promise.all([
     tx.objectStore("claims").getAll(),
@@ -77,13 +88,20 @@ async function readAll(db: Db): Promise<Doc> {
     tx.done,
   ]);
   // Records written by earlier versions may lack newer fields: complete them on the way in.
-  return { version: 3, claims: claims.map(upgradeClaim), budgets: normalizeBudgets(budgets), recurring: normalizeRecurring(recurring), deleted: normalizeDeleted(deleted) };
+  const doc: Doc = { version: 3, claims: claims.map(upgradeClaim), budgets: normalizeBudgets(budgets), recurring: normalizeRecurring(recurring), deleted: normalizeDeleted(deleted) };
+  return { doc, repair: timesBroughtBack(claims, budgets, recurring, deleted, doc) };
 }
 
 export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): Storage {
   const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(channelName);
-  return {
-    load: () => readAll(db),
+  const storage: Storage = {
+    async load() {
+      const { doc, repair } = await readAll(db);
+      if (!repair) return doc;
+      // Written back once, so that the wrong times are gone for good: a year before it, such a time would look true again.
+      // Saving nothing new rewrites what differs. When it fails, the data is shown all the same.
+      return storage.save({ version: 3, claims: [], budgets: [], recurring: [], deleted: {} }).catch(() => doc);
+    },
 
     async save(doc) {
       // Read, merge and write in a single transaction so concurrent saves cannot interleave.
@@ -136,6 +154,7 @@ export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): St
       return () => channel.removeEventListener("message", listener);
     },
   };
+  return storage;
 }
 
 /** JSON with sorted keys, so two records with the same content compare equal whatever their key order. */

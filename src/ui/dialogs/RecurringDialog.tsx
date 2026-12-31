@@ -4,8 +4,10 @@ import type { RecurringInput } from "../../domain/recurring";
 import { SHOP_CATEGORY, FREQUENCIES, GROUPS, categoriesOf, groupOf, type Frequency, type Group, type Recurring, type Ymd } from "../../domain/types";
 import { isValidYmd, MAX_DATE, MIN_DATE } from "../../domain/dates";
 import { Dialog } from "../components/Dialog";
+import { ClockRefused } from "../clockRefused";
 import { strings } from "../strings";
 import { AmountRead, ambiguity } from "../components/AmountRead";
+import { useFormError } from "../formError";
 
 interface Props {
   /** The recurring expense being edited; none for a new one. */
@@ -33,20 +35,19 @@ export function RecurringDialog({ recurring, today, onSave, preview, onClose }: 
   const [subcategory, setSubcategory] = useState(recurring?.subcategory ?? "");
   const [beneficiary, setBeneficiary] = useState(recurring?.beneficiary ?? "");
   const [project, setProject] = useState(recurring?.project ?? "");
-  const [error, setError] = useState("");
+  const [error, setError, tries] = useFormError();
   const [errorField, setErrorField] = useState<"label" | "amount" | "dates" | "">("");
-  const [confirmed, setConfirmed] = useState(false);
-  const fail = (field: "label" | "amount" | "dates", message: string) => { setErrorField(field); setError(message); };
-  const val = (f: (v: string) => void) => (e: Event) => { f((e.target as HTMLInputElement).value); setError(""); setErrorField(""); setConfirmed(false); };
+  /** The number of expenses accepted: another number is asked again. */
+  const [confirmed, setConfirmed] = useState(0);
+  const fail = (field: typeof errorField, message: string) => { setErrorField(field); setError(message); };
+  const val = (f: (v: string) => void) => (e: Event) => { f((e.target as HTMLInputElement).value); setError(""); setErrorField(""); setConfirmed(0); };
   const cents = parseAmount(amount);
   const draft: RecurringInput | null =
     label.trim() && cents != null && cents > 0 && cents <= MAX_BUDGET && isValidYmd(start) && (!end || isValidYmd(end))
       ? { id: recurring?.id, label, category, subcategory: group === "health" ? "" : subcategory, beneficiary, project: group === "health" ? "" : project, amount: cents, frequency, start, end }
       : null;
-  let willCreate = 0;
-  if (draft) {
-    try { willCreate = preview(draft); } catch { willCreate = 0; }
-  }
+  const count = (d: RecurringInput) => { try { return preview(d); } catch { return 0; } };
+  const willCreate = draft ? count(draft) : 0;
   const types = categoriesOf(group).filter((c) => c !== SHOP_CATEGORY);
   const health = group === "health";
 
@@ -61,11 +62,13 @@ export function RecurringDialog({ recurring, today, onSave, preview, onClose }: 
     if (!label.trim()) return fail("label", R.invalidLabel);
     if (cents == null || cents <= 0 || cents > MAX_BUDGET) return fail("amount", ambiguity(amount) || R.invalidAmount);
     if (!draft) return fail("dates", R.invalidDates);
-    if (willCreate > MANY && !confirmed) return fail("dates", R.preview(willCreate));
+    // Counted again: the clock may have been put right since the form was drawn.
+    const many = count(draft);
+    if (many > MANY && confirmed !== many) return fail("dates", R.preview(many));
     try {
       onSave(draft);
-    } catch {
-      return fail("dates", R.invalidDates);
+    } catch (e) {
+      return e instanceof ClockRefused ? fail("", strings.clock.refused) : fail("dates", R.invalidDates);
     }
     onClose();
   };
@@ -111,7 +114,7 @@ export function RecurringDialog({ recurring, today, onSave, preview, onClose }: 
         {willCreate > 0 && <p class={willCreate > MANY ? "form-error" : "hint"} role="status">{R.preview(willCreate)}</p>}
         {willCreate > MANY && (
           <label class="chk">
-            <input type="checkbox" checked={confirmed} onChange={(e) => { setConfirmed((e.target as HTMLInputElement).checked); setError(""); }} /> {R.confirmMany(willCreate)}
+            <input type="checkbox" checked={confirmed === willCreate} onChange={(e) => { setConfirmed((e.target as HTMLInputElement).checked ? willCreate : 0); setError(""); }} /> {R.confirmMany(willCreate)}
           </label>
         )}
         {!health && (
@@ -131,7 +134,7 @@ export function RecurringDialog({ recurring, today, onSave, preview, onClose }: 
             <input type="text" maxLength={60} placeholder={strings.form.projectPlaceholder} autoComplete="off" value={project} onInput={val(setProject)} />
           </label>
         )}
-        {error && <p id="rec-error" class="form-error" role="alert">{error}</p>}
+        {error && <p key={tries} id="rec-error" class="form-error" role="alert">{error}</p>}
         <div class="row end">
           <button type="button" class="btn" onClick={onClose}>{strings.dialog.cancel}</button>
           <button type="submit" class="btn primary">{R.save}</button>

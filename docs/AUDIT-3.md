@@ -58,7 +58,7 @@ Relecteur indépendant (lecture seule, scripts jetables) + vérifications propre
 | Constat | Correction | Tests |
 |---|---|---|
 | **D5** montée de version de la base | une étape par version, qui ne crée que ce qui manque ; messages quand une autre fenêtre bloque ou quand la base vient d'une version plus récente | `upgrade.test.ts`, `e2e/upgrade.spec.ts` |
-| **D6** horloge fausse | rien n'est enregistré tant que la date est impossible (avant la version de l'application, plus de 5 ans après la dernière date connue) ; les dates de plus d'un an en avance sont ramenées à la lecture (`src/domain/clock.ts`) | `clock.test.ts`, `e2e/clock.spec.ts` |
+| **D6** horloge fausse | rien n'est enregistré tant que la date est impossible (avant la version de l'application, plus de 5 ans après la dernière date connue) ; les dates de plus d'un an en avance sont remplacées à la lecture (`src/domain/clock.ts` ; règle corrigée ensuite, voir `fix/audit-3-c`) | `clock.test.ts`, `e2e/clock.spec.ts` |
 | **D8** suppressions sans limite | gardées quel que soit leur âge (une vieille sauvegarde ne doit rien ressusciter) ; 20 000 au plus, les plus anciennes partent d'abord, jamais celles des récurrences existantes | `clock.test.ts` |
 | **D9, D10, D14** | budgets et récurrences comptés à l'import ; fichier d'une version plus récente expliqué ; dates de 1950 à 2100, celles d'un fichier corrigées et signalées | `clock.test.ts`, `e2e/clock.spec.ts`, `e2e/autosave.spec.ts` |
 | **D13** effacement | code et langue oubliés aussi ; continue si la copie automatique ne s'arrête pas, et le dit | `e2e/autosave.spec.ts` |
@@ -87,6 +87,26 @@ Relecteur indépendant (lecture seule, scripts jetables) + vérifications propre
 
 **Reste** : 10 alertes `npm audit` (outils de construction seulement, aucune dans ce qui est livré), dont la correction imposerait de revenir à d'anciennes versions. D11 et D12, cités dans les demandes, ne sont décrits nulle part dans ce document ni dans l'historique. L'historique reste affiché en entier (non paginé). `frame-ancestors` ne peut pas être posé depuis la page (GitHub Pages ne permet pas d'en-têtes).
 **À vérifier par l'utilisateur** : les montants déjà enregistrés avec U1 ne peuvent pas être corrigés automatiquement ; relire les dépenses anormalement élevées (×100).
+
+## Corrigé (branche `fix/audit-3-c`, après la relecture de la PR 19)
+| Constat | Correction | Tests |
+|---|---|---|
+| **M1** (régression) une date de plus d'un an en avance devenait « demain » à chaque lecture : un budget modifié gardait son ancienne valeur, une récurrence supprimée revenait | valeur fixe, indépendante du moment de la lecture, antérieure à toute modification possible ; réécrite sur l'appareil à l'ouverture. Même défaut, plus rare, corrigé pour une dépense entièrement saisie avec une horloge fausse (elle pouvait revenir d'un vieux fichier un an après sa suppression) | `movingClock.test.ts` (horloge qui avance ; 8 des 10 tests échouent sur l'ancien code), `clock.test.ts` |
+| **F1** horloge devenue fausse pendant une saisie : la fenêtre se fermait | note, réception, relance, budget, récurrence… restent ouverts avec ce qui est tapé et disent pourquoi | `e2e/clock.spec.ts` |
+| **F2** saisie rapide : « montant supérieur à zéro » au lieu de l'horloge | le vrai motif | `e2e/clock.spec.ts` |
+| **F3** saisie rapide perdue au rechargement | comptée comme une saisie en cours : aucun rechargement automatique, le bouton « Recharger » demande d'abord, le verrouillage automatique attend un peu plus | `e2e/upgrade.spec.ts`, `e2e/update.spec.ts` |
+| **F5** plus de 5 ans sans mise à jour ni saisie : plus rien ne s'enregistrait | « Mon horloge est juste, continuer », avec confirmation de la date, jusqu'à la fermeture ; la première saisie d'une dépense suffit ensuite | `clock.test.ts`, `e2e/clock.spec.ts` |
+| **F6** dépense ajoutée au-delà des 50 premières : invisible | la liste va jusqu'à elle, l'amène à l'écran et y place le focus ; un ajout masqué par un filtre ou une recherche les remet à zéro | `e2e/list.spec.ts` |
+
+### Après la relecture de la PR 21
+| Constat | Correction | Tests |
+|---|---|---|
+| **M1** horloge corrigée sans quitter la page : au premier appui, une récurrence hebdomadaire créait 400 fausses dépenses jusqu'en 2045 | date, état de l'horloge et données mis à jour ensemble ; création, enregistrement, reprise et confirmation « plus de 12 » lisent la date du moment | `e2e/clock.spec.ts` |
+| **M2** horloge corrigée fenêtre ouverte : la mémoire gardait les fausses dates, chaque enregistrement répétait le journal, un versement se perdait à la fusion, une fenêtre remettait son ancien budget | les données en mémoire sont corrigées comme celles de l'appareil avant toute action, tout enregistrement et toute fusion (`openDoc.ts`), aussi sans IndexedDB | `movingClock.test.ts` (nombre d'entrées constant, 10 + 5 = 15, deux fenêtres) |
+| Horloge acceptée : récurrences créées sans l'annoncer, puis prises pour une preuve | nombre annoncé dans la confirmation ; elles ne comptent plus comme preuve | `e2e/clock.spec.ts`, `recurring.test.ts` |
+| Second refus identique non relu par un lecteur d'écran ; filtres remis à zéro sans le dire ; port écrit en dur dans un test | message recréé à chaque refus (tous les formulaires) ; « Filtres effacés pour l'afficher » ; adresse lue dans la configuration | `e2e/clock.spec.ts`, `e2e/list.spec.ts`, `e2e/csp.spec.ts` |
+
+**Limites restantes** : une date en avance de moins d'un an n'est pas touchée ; un vieux fichier gardé tel quel contenant une date en avance redevient crédible quand cette date approche à moins d'un an (l'appareil et le fichier automatique, eux, sont réécrits) ; une suppression faite avec une horloge en avance de plus d'un an l'emporte sur les copies d'avant mi-décembre 2026, mais la dépense, le budget ou la récurrence revient si une copie modifiée plus tard (2027…) existe. À l'inverse, un budget, une récurrence ou une suppression à date fausse, ramené entre le 14 et le 28 décembre 2026, l'emporte sur une modification juste faite avant ces jours-là sur un autre appareil. Les doublons de journal déjà enregistrés par une version précédente ne sont pas retirés. Une date fausse mais acceptée (moins de 5 ans d'avance, ou confirmée à tort) crée les récurrences jusqu'à cette date : à supprimer à la main. Une dépense modifiée qui ne correspond plus au filtre choisi quitte la vue, sans changer le filtre. Changer de vue ou de famille efface toujours ce qui est tapé dans la saisie rapide.
 
 ## Élevé
 1. **U1 — Montant ×100 [V]** (`ClaimForm.tsx:287,340`, `ReceiptDialog.tsx:43`) : `<input type="number">` ; dans un Chromium en anglais, « 12,50 » est enregistré 1 250,00 €. La molette change aussi le montant. Le Guide promet que la virgule marche. Correctif : champ texte `inputMode="decimal"` + `parseAmount`, comme la saisie rapide. **À faire en premier**, et à relire dans vos données si le navigateur est en anglais.

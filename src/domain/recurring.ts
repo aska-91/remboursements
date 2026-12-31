@@ -79,6 +79,14 @@ export function nextOccurrence(r: Recurring, from: Ymd): Ymd {
 /** An instant that is always already past once the date has arrived in Paris (22:00 UTC the evening before, at the latest). */
 const stampOf = (date: Ymd): Timestamp => Date.parse(`${date}T00:00:00Z`) - 2 * 3_600_000;
 
+/**
+ * The last change someone made to an expense, 0 if none. The expenses created by a recurring one and left as they are do not
+ * count: they are dated by the calendar of the device, so they cannot tell whether its clock is right.
+ */
+export function lastChange(claims: Claim[]): Timestamp {
+  return claims.reduce((t, c) => (c.mod > t && !(isGenerated(c) && c.mod === stampOf(c.id.slice(c.id.lastIndexOf(":") + 1))) ? c.mod : t), 0);
+}
+
 /** What the model would create today: the occurrences up to `today` that have no expense yet. */
 export function dueOccurrences(doc: Doc, today: Ymd): { r: Recurring; date: Ymd }[] {
   const have = new Set(doc.claims.map((c) => c.id));

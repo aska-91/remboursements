@@ -7,12 +7,14 @@ import { AmountField, amountError } from "../components/AmountField";
 import { Dialog } from "../components/Dialog";
 import { MAX_DATE, MIN_DATE } from "../../domain/dates";
 import { strings } from "../strings";
+import { useFormError } from "../formError";
 
 interface Props {
   claim: Claim;
   item: Item;
   today: Ymd;
-  onOk: (amount: number, date: Ymd, writeOff: boolean) => void;
+  /** False when nothing was recorded because the clock is wrong: the window stays open with what was typed. */
+  onOk: (amount: number, date: Ymd, writeOff: boolean) => boolean;
   onClose: () => void;
 }
 
@@ -21,6 +23,7 @@ export function ReceiptDialog({ claim, item, today, onOk, onClose }: Props) {
   const topUp = item.received != null;
   const [amount, setAmount] = useState(() => { const s = suggestedReceipt(item); return s ? String(toEuros(s)) : ""; });
   const [refused, setRefused] = useState(false);
+  const [error, setError, tries] = useFormError();
   const amountInput = useRef<HTMLInputElement>(null);
   const [date, setDate] = useState(today);
   const [writeOff, setWriteOff] = useState(false);
@@ -44,8 +47,8 @@ export function ReceiptDialog({ claim, item, today, onOk, onClose }: Props) {
             amountInput.current?.focus();
             return;
           }
+          if (!onOk(cents, date, missing > 0 && writeOff)) return setError(strings.clock.refused);
           onClose();
-          onOk(cents, date, missing > 0 && writeOff);
         }}
       >
         <div class="grid2">
@@ -64,6 +67,7 @@ export function ReceiptDialog({ claim, item, today, onOk, onClose }: Props) {
             </label>
           </>
         )}
+        {error && <p key={tries} class="form-error" role="alert">{error}</p>}
         <div class="row end">
           <button type="button" class="btn" onClick={onClose}>{d.cancel}</button>
           <button type="submit" class="btn primary">{d.ok}</button>

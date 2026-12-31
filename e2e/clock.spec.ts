@@ -1,4 +1,5 @@
-import { expect, saved, start, test } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { expect, saved, start, test, ymd } from "./fixtures";
 
 test("with a clock that is clearly wrong nothing is recorded, the app says why, and all works again once it is right", async ({ page }) => {
   await start(page, { demo: true });
@@ -60,4 +61,162 @@ test("importing: budgets alone are counted, impossible dates named, and a newer 
   await expect(page.locator(".toast")).toHaveText("Backup imported: 1 expense added. 1 expense of the file had an impossible date, corrected or left out, please check: Odd one");
   await pick({ version: 4 });
   await expect(page.locator(".toast")).toContainText("made by a newer version of the app. Reload the app to update it");
+});
+
+const WRONG = new Date("2045-03-05T10:00:00Z");
+const refused = "Not recorded: the clock of this device is wrong";
+
+test("a small window open when the clock goes wrong stays open, says why, and saves what was typed once the clock is right", async ({ page }) => {
+  await start(page, { demo: true });
+  const dialog = page.getByRole("dialog");
+  /** Saves with a wrong clock, then with the right one. */
+  const twice = async (button: string, kept: () => Promise<void>) => {
+    await page.clock.setFixedTime(WRONG);
+    await dialog.getByRole("button", { name: button, exact: true }).click();
+    const alert = dialog.getByRole("alert");
+    await expect(alert).toContainText(refused);
+    // Refused again with the same words: the message is a new element, which a screen reader says again.
+    await alert.evaluate((e) => { e.dataset.before = ""; });
+    await dialog.getByRole("button", { name: button, exact: true }).click();
+    await expect(alert).toContainText(refused);
+    await expect(alert).not.toHaveAttribute("data-before", /.*/);
+    await kept();
+    await page.clock.setFixedTime(new Date());
+    await dialog.getByRole("button", { name: button, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+    await saved(page);
+  };
+  const card = page.locator("article", { hasText: "Dr Martin" });
+  await card.getByRole("button", { name: "Add note" }).click();
+  await dialog.getByLabel("Note").fill("Called the clinic");
+  await twice("Add", () => expect(dialog.getByLabel("Note")).toHaveValue("Called the clinic"));
+
+  await card.getByRole("button", { name: "Mark received" }).first().click();
+  await dialog.getByLabel("Amount received (€)").fill("4.20");
+  await twice("OK", () => expect(dialog.getByLabel("Amount received (€)")).toHaveValue("4.20"));
+  await expect(card).toContainText("€4.20");
+
+  await page.getByRole("button", { name: "Budgets", exact: true }).click();
+  await page.getByRole("button", { name: "+ Add a budget" }).first().click();
+  await dialog.locator("input[inputmode=decimal]").fill("321");
+  await twice("Save", async () => {
+    await expect(dialog.locator("input[inputmode=decimal]")).toHaveValue("321");
+    await expect(dialog.locator("[aria-invalid]")).toHaveCount(0); // the entry is not what is wrong
+  });
+  await expect(page.getByRole("main")).toContainText("€321.00");
+
+  await page.getByRole("button", { name: "Recurring", exact: true }).click();
+  await page.getByRole("button", { name: "+ Add a recurring expense" }).first().click();
+  await dialog.locator("input[data-autofocus]").fill("Streaming");
+  await dialog.locator("input[inputmode=decimal]").fill("9");
+  await twice("Save", () => expect(dialog.locator("input[data-autofocus]")).toHaveValue("Streaming"));
+  await expect(page.getByRole("main")).toContainText("Streaming");
+});
+
+test("the quick entry says that the clock is wrong, not the amount, and keeps it", async ({ page }) => {
+  await start(page, { demo: true });
+  await page.getByRole("button", { name: "Live", exact: true }).click();
+  const q = page.locator(".quick");
+  await q.getByLabel("Amount (€)").fill("8");
+  await page.clock.setFixedTime(WRONG);
+  await q.getByRole("button", { name: "Add expense" }).click();
+  await expect(q.getByRole("alert")).toContainText(refused);
+  await q.getByRole("alert").evaluate((e) => { e.dataset.before = ""; });
+  await q.getByRole("button", { name: "Add expense" }).click();
+  await expect(q.getByRole("alert")).toContainText(refused);
+  await expect(q.getByRole("alert")).not.toHaveAttribute("data-before", /.*/);
+  await expect(q.getByLabel("Amount (€)")).toHaveValue("8");
+  await expect(q.getByLabel("Amount (€)")).not.toHaveAttribute("aria-invalid", /.*/);
+  await page.clock.setFixedTime(new Date());
+  await q.getByRole("button", { name: "Add expense" }).click();
+  await expect(q.getByRole("status")).toContainText("€8.00 added");
+  await saved(page);
+});
+
+test("a clock right although far ahead (an app left alone for years) can be vouched for, for this session", async ({ page }) => {
+  await start(page, { demo: true });
+  await page.clock.setFixedTime(WRONG);
+  await page.reload();
+  const trust = page.getByRole("button", { name: "My clock is right, continue" });
+  await trust.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("05/03/2045");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(trust).toBeVisible(); // nothing accepted yet
+  await trust.click();
+  await dialog.getByRole("button", { name: "The date is right" }).click();
+  await expect(page.getByText("This device believes it is")).toHaveCount(0);
+  // Without anything recorded, it is asked again at the next start.
+  await page.reload();
+  await trust.click();
+  await dialog.getByRole("button", { name: "The date is right" }).click();
+  await page.locator("article", { hasText: "Dr Martin" }).getByRole("button", { name: "Add note" }).click();
+  await dialog.getByLabel("Note").fill("years later");
+  await dialog.getByRole("button", { name: "Add", exact: true }).click();
+  await saved(page);
+  await page.reload();
+  await expect(page.locator("article").first()).toBeVisible();
+  await expect(trust).toHaveCount(0);
+  // An impossible date cannot be vouched for.
+  await page.clock.setFixedTime(new Date("1970-01-01T10:00:00Z"));
+  await page.reload();
+  await expect(page.getByText("This device believes it is")).toBeVisible();
+  await expect(trust).toHaveCount(0);
+});
+
+const weekly = (start: string) => ({ version: 3, deleted: {}, claims: [], recurring: [{ id: "r", label: "Cleaning", category: "other", amount: 1300, frequency: "weekly", start, end: "", from: "", paused: false, mod: 1 }] });
+const all = (page: Page) => page.locator("button.chip", { hasText: /^All/ }).locator(".c");
+
+test("the clock is put right while the app stays on the screen: the first press does not create years of expenses", async ({ page }) => {
+  await start(page, { data: weekly(ymd(0)) });
+  await expect(all(page)).toHaveText("1");
+  await saved(page);
+  await page.clock.setFixedTime(WRONG);
+  await page.reload();
+  await expect(page.getByText("This device believes it is 05/03/2045")).toBeVisible();
+  // Right again, without leaving the page: nothing tells the app until something is pressed.
+  await page.clock.setFixedTime(new Date());
+  await page.getByRole("button", { name: "+ New expense" }).click();
+  await expect(page.getByText("This device believes it is")).toHaveCount(0);
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(all(page)).toHaveText("1");
+
+  // The same for a recurring expense being typed: the number announced is the one of the right day.
+  await page.getByRole("button", { name: "Recurring", exact: true }).click();
+  await page.getByRole("button", { name: "+ Add a recurring expense" }).first().click();
+  await dialog.locator("input[data-autofocus]").fill("Streaming");
+  await dialog.locator("input[inputmode=decimal]").fill("9");
+  await dialog.getByLabel("First date").fill(ymd(-100));
+  await page.clock.setFixedTime(WRONG);
+  await dialog.locator("input[inputmode=decimal]").fill("10"); // drawn again with the wrong date
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toContainText(refused);
+  await page.clock.setFixedTime(new Date());
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toHaveCount(0);
+  await saved(page);
+  await page.getByRole("button", { name: "Tracking", exact: true }).click();
+  await expect(all(page)).toHaveText("5"); // the first one, and four months of streaming
+  await page.reload();
+  await expect(all(page)).toHaveText("5");
+});
+
+test("vouching for the clock says how many recurring expenses follow, and these do not vouch for it at the next start", async ({ page }) => {
+  await start(page, { data: weekly(ymd(-1)) });
+  await expect(all(page)).toHaveText("1");
+  await saved(page);
+  await page.clock.setFixedTime(WRONG);
+  await page.reload();
+  const trust = page.getByRole("button", { name: "My clock is right, continue" });
+  await trust.click();
+  const dialog = page.getByRole("dialog");
+  const said = (await dialog.innerText()).match(/(\d+) recurring expenses dated up to that day will be created at once/);
+  expect(Number(said?.[1])).toBe(400);
+  await dialog.getByRole("button", { name: "The date is right" }).click();
+  await expect(all(page)).toHaveText("401");
+  await saved(page);
+  await page.reload();
+  await expect(trust).toBeVisible();
+  await expect(all(page)).toHaveText("401");
 });

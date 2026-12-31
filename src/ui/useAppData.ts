@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { Claim, Doc, Timestamp, Ymd } from "../domain/types";
-import { holdsAll, mergeDocs } from "../domain/data";
+import { holdsAll } from "../domain/data";
+import { OpenDoc } from "../domain/openDoc";
+import { lastChange } from "../domain/recurring";
 import { today as computeToday } from "../domain/dates";
-import { clockProblem, type ClockProblem } from "../domain/clock";
+import { clockProblem, mayBeRight, trustClock, type ClockProblem } from "../domain/clock";
 import type { Storage } from "../storage/Storage";
 import type { OpenedStorage } from "../storage/startup";
 
@@ -14,8 +16,14 @@ export interface AppData {
   saveError: boolean;
   /** The clock of this device is clearly wrong: nothing is recorded until it is put right. */
   clock: ClockProblem | null;
-  /** The same, checked again this very moment. */
+  /** The same, checked again this very moment; `today` and the data follow a clock that was just put right. */
   clockWrong: () => boolean;
+  /** The same without touching anything, to be called while drawing. */
+  clockWrongNow: () => boolean;
+  /** The clock found wrong could be right after all: the app was only left alone for years. */
+  canTrustClock: boolean;
+  /** The person says that it is right: recorded changes are accepted again, until the app is closed. */
+  trustClock: () => void;
   /**
    * Applies an action to one expense. `now` is always later than the expense's last change. False when nothing was
    * recorded because of the clock (already said on screen).
@@ -49,43 +57,41 @@ export async function flushSaves(maxMs = 3000): Promise<void> {
   while (savesInProgress > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 40));
 }
 
-/** Keeps the date current, and an eye on the clock: re-checked every minute and when the app comes back to the foreground. */
-function useToday(checkClock: () => void): Ymd {
-  const [t, setT] = useState(computeToday());
-  useEffect(() => {
-    const check = () => { setT(computeToday()); checkClock(); };
-    const timer = setInterval(check, 60_000);
-    document.addEventListener("visibilitychange", check);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", check);
-    };
-  }, []);
-  return t;
-}
-
 /** `onRefused`: something could not be recorded because the clock is wrong. */
 export function useAppData(opened: OpenedStorage, onRefused: () => void): AppData {
   const storage: Storage = opened.storage;
   const [doc, setDoc] = useState<Doc>(opened.doc);
   const [saveError, setSaveError] = useState(false);
-  const docRef = useRef(doc);
-  docRef.current = doc;
-  const lastKnown = () => docRef.current.claims.reduce((t, c) => Math.max(t, c.mod), 0);
-  const [clock, setClock] = useState<ClockProblem | null>(() => clockProblem(Date.now(), lastKnown()));
+  const [open] = useState(() => new OpenDoc(opened.doc));
+  const problemNow = () => clockProblem(Date.now(), lastChange(open.current.claims));
+  const [clock, setClock] = useState<ClockProblem | null>(problemNow);
+  const [today, setToday] = useState(computeToday());
+  // Date, clock and data together: a clock found right with the date it gave before would create years of recurring expenses.
   const clockWrong = useCallback(() => {
-    const problem = clockProblem(Date.now(), lastKnown());
+    const problem = problemNow();
     setClock(problem);
+    setToday(computeToday());
+    setDoc(open.current);
     return !!problem;
   }, []);
-  const today = useToday(clockWrong);
+  const clockWrongNow = useCallback(() => !!problemNow(), []);
+  const trust = useCallback(() => { trustClock(Date.now()); clockWrong(); }, []);
+  // Checked again every minute, and when the app comes back to the foreground.
+  useEffect(() => {
+    const timer = setInterval(clockWrong, 60_000);
+    document.addEventListener("visibilitychange", clockWrong);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", clockWrong);
+    };
+  }, []);
   const refused = useRef(onRefused);
   refused.current = onRefused;
   const refuse = () => { refused.current(); return false; };
 
   const persist = useCallback(
     (next: Doc) => {
-      docRef.current = next;
+      open.set(next);
       setDoc(next);
       savesInProgress++;
       markSaving();
@@ -97,9 +103,7 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
         (stored) => {
           setSaveError(false);
           opened.mirror?.schedule(stored);
-          const merged = mergeDocs(docRef.current, stored);
-          docRef.current = merged;
-          setDoc(merged);
+          setDoc(open.merge(stored));
         },
         () => setSaveError(true),
       );
@@ -110,7 +114,7 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
   const updateClaim = useCallback<AppData["updateClaim"]>(
     (id, action) => {
       if (clockWrong()) return refuse();
-      const cur = docRef.current;
+      const cur = open.current;
       const c = cur.claims.find((x) => x.id === id);
       if (!c) return true;
       const now = Math.max(Date.now(), c.mod + 1);
@@ -125,7 +129,7 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
     (change) => {
       if (clockWrong()) return refuse();
       // The time of now, not one after the latest change of all: a single expense dated in the future would send every later one there.
-      persist(change(docRef.current, Date.now()));
+      persist(change(open.current, Date.now()));
       return true;
     },
     [persist],
@@ -138,9 +142,7 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
         // Everything was erased in another window: reload, so that this window does not save its copy back.
         if (kind === "erased") return window.location.reload();
         void storage.load().then((stored) => {
-          const merged = mergeDocs(docRef.current, stored);
-          docRef.current = merged;
-          setDoc(merged);
+          setDoc(open.merge(stored));
         });
       }),
     [storage],
@@ -150,10 +152,8 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
   useEffect(
     () =>
       opened.mirror?.onAbsorbed((stored) => {
-        if (holdsAll(docRef.current, stored)) return; // the usual case: the file is the one written here
-        const merged = mergeDocs(docRef.current, stored);
-        docRef.current = merged;
-        setDoc(merged);
+        if (holdsAll(open.current, stored)) return; // the usual case: the file is the one written here
+        setDoc(open.merge(stored));
       }),
     [opened.mirror],
   );
@@ -164,5 +164,5 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
     window.location.reload();
   }, [storage]);
 
-  return { doc, today, clock, clockWrong, erase, persistent: opened.persistent, migrated: opened.migrated, saveError, updateClaim, updateDoc };
+  return { doc, today, clock, clockWrong, clockWrongNow, canTrustClock: clock === "future" && mayBeRight(Date.now()), trustClock: trust, erase, persistent: opened.persistent, migrated: opened.migrated, saveError, updateClaim, updateDoc };
 }

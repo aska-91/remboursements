@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as A from "../src/domain/actions";
-import { clockProblem, setBuildTime, settleClaimTimes, settleTime } from "../src/domain/clock";
+import { clockProblem, mayBeRight, setBuildTime, settleClaimTimes, settleTime, trustClock } from "../src/domain/clock";
+import { saveBudget } from "../src/domain/budget";
 import { capDeletions, importBackup, mergeDocs, oddDates, readDoc } from "../src/domain/data";
 import { cleanDate } from "../src/domain/dates";
 import type { Claim, Doc } from "../src/domain/types";
@@ -11,6 +12,8 @@ const at = (iso: string) => Date.parse(iso);
 /** The same moment on a clock ten years ahead. */
 const WRONG = at("2036-06-15T10:00:00Z");
 const doc = (claims: Claim[], p: Partial<Doc> = {}): Doc => ({ version: 3, claims, budgets: [], recurring: [], deleted: {}, ...p });
+/** A possible day after this rule was published. */
+const LATER = at("2027-01-10T10:00:00Z");
 /** What the app reads back from a file. */
 const read = (d: Doc) => readDoc(JSON.parse(JSON.stringify(d)), TODAY);
 
@@ -30,6 +33,22 @@ describe("a clock that is clearly wrong", () => {
     expect(clockProblem(at("2029-01-01"))).toBeNull(); // an app not opened for a while
     // An app never updated, but used all along, keeps working.
     expect(clockProblem(WRONG, at("2036-05-01"))).toBeNull();
+  });
+  it("left alone for more than five years, the app takes the person's word for it: only then, only for a possible date, and only up to there", () => {
+    setBuildTime(at("2026-12-31"));
+    const now = at("2032-06-01");
+    expect(clockProblem(now)).toBe("future");
+    expect([mayBeRight(now), mayBeRight(at("1970-01-01")), mayBeRight(at("2026-06-01")), mayBeRight(at("2150-01-01"))]).toEqual([true, false, false, false]);
+    trustClock(at("2150-01-01")); // not a date to trust
+    expect(clockProblem(now)).toBe("future");
+    trustClock(now);
+    expect(clockProblem(now + DAY)).toBeNull();
+    expect(clockProblem(at("2026-06-01"))).toBe("past");
+    expect(clockProblem(at("2038-06-01"))).toBe("future"); // it jumped six more years: wrong again
+    expect(settleTime(at("2036-01-01"), now)).toBeLessThan(now); // and the wrong times of others are put right again
+    setBuildTime(at("2026-12-31")); // a new start
+    expect(clockProblem(now)).toBe("future");
+    expect(clockProblem(now, now - DAY)).toBeNull(); // unless something was recorded meanwhile
   });
 });
 
@@ -55,12 +74,17 @@ describe("times that cannot be true are brought back when they are read", () => 
     expect(settleClaimTimes(c, 0)).toBe(c); // this device believes it is 1970: every time of the data is "ahead"
     expect(settleTime(NOW, 0)).toBe(NOW);
   });
-  it("an expense entirely entered with the wrong clock keeps its day and hour in a possible year", () => {
+  it("an expense entirely entered with the wrong clock keeps its day and hour in a possible year, the same one whenever it is read", () => {
     const c = claim({ id: "a", mod: WRONG, log: [{ t: WRONG, text: "Expense created" }] });
-    const back = settleClaimTimes(c, NOW);
-    expect(back.mod).toBeLessThanOrEqual(NOW);
-    expect(back.mod).toBeGreaterThan(NOW - 366 * DAY);
+    const back = settleClaimTimes(c, LATER);
+    expect(back.mod).toBeLessThanOrEqual(LATER);
+    expect(back.mod).toBeGreaterThan(LATER - 366 * DAY);
     expect(back.log[0]!.t).toBe(back.mod);
+    for (const days of [1, 200, 500, 2000]) expect(settleClaimTimes(c, LATER + days * DAY)).toEqual(back);
+    // Deleted in the meantime: the same old file does not bring it back a year later.
+    const gone = A.deleteClaim(doc([back]), "a", LATER);
+    vi.setSystemTime(LATER + 500 * DAY);
+    expect(mergeDocs(gone, read(doc([c]))).claims).toEqual([]);
   });
   it("one device with a wrong clock does not win for ten years", () => {
     const start = visit();
@@ -80,11 +104,26 @@ describe("times that cannot be true are brought back when they are read", () => 
     expect(m.items[0]!.received).toBe(500);
     expect(m.log).toHaveLength(2);
   });
-  it("a budget, a recurring expense or a deletion dated far ahead counts as changed tomorrow", () => {
+  it("a budget, a recurring expense or a deletion dated far ahead always gets the same time, before any possible change of today", () => {
     const b = { id: "b", kind: "monthly" as const, scope: "all", amount: 100, mod: WRONG };
     const r = { id: "r", label: "Gym", category: "other" as const, subcategory: "", beneficiary: "", project: "", amount: 100, frequency: "monthly" as const, start: "2026-01-01", end: "", from: "2026-01-01", paused: false, mod: WRONG };
-    const d = read(doc([], { budgets: [b], recurring: [r], deleted: { x: WRONG } }));
-    expect([d.budgets![0]!.mod, d.recurring![0]!.mod, d.deleted.x]).toEqual([NOW + DAY, NOW + DAY, NOW + DAY]);
+    vi.setSystemTime(LATER);
+    const times = () => { const d = read(doc([], { budgets: [b], recurring: [r], deleted: { x: WRONG } })); return [d.budgets![0]!.mod, d.recurring![0]!.mod, d.deleted.x!]; };
+    const first = times();
+    // The clock is refused before the day of the build, so no change can be recorded before 29/12/2026.
+    for (const t of first) { expect(t).toBeLessThan(at("2026-12-29")); expect(t).toBeGreaterThan(at("2026-12-01")); }
+    for (const days of [1, 30, 700, 2000]) { vi.setSystemTime(LATER + days * DAY); expect(times()).toEqual(first); }
+  });
+  it("wrong times keep their order, to the millisecond", () => {
+    const ts = [at("2028-02-01"), at("2028-02-01") + 1, at("2036-01-01"), at("2036-01-01") + 1, at("2099-12-31")].map((t) => settleTime(t, LATER));
+    for (let k = 1; k < ts.length; k++) expect(ts[k]!).toBeGreaterThan(ts[k - 1]!);
+  });
+  it("a deletion made with a wrong clock still holds against the backups of before, not against a change made since", () => {
+    vi.setSystemTime(LATER);
+    const b = { id: "b", kind: "monthly" as const, scope: "all", amount: 100, mod: NOW };
+    const there = read(doc([], { deleted: { b: WRONG, a: WRONG } }));
+    expect(mergeDocs(there, doc([claim({ id: "a", mod: NOW })], { budgets: [b] }))).toMatchObject({ claims: [], budgets: [] });
+    expect(mergeDocs(there, saveBudget(doc([], { budgets: [b] }), { id: "b", kind: "monthly", scope: "all", amount: 9900 }, LATER)).budgets).toMatchObject([{ amount: 9900 }]);
   });
   it("a deletion always comes after the last change of the expense, even one dated in the future", () => {
     const c = claim({ id: "a", mod: NOW + 30 * DAY });

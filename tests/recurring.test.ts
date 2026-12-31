@@ -2,10 +2,10 @@ import { describe, expect, it } from "vitest";
 import { mergeDocs, normalizeRecurring, readDoc } from "../src/domain/data";
 import { backupReminder } from "../src/domain/reminder";
 import {
-  claimIdFor, deleteRecurring, dueOccurrences, generateDue, isGenerated, nextOccurrence, occurrences, recurringIdOf, saveRecurring, setRecurringPaused,
+  claimIdFor, deleteRecurring, dueOccurrences, generateDue, isGenerated, lastChange, nextOccurrence, occurrences, recurringIdOf, saveRecurring, setRecurringPaused,
   type RecurringInput,
 } from "../src/domain/recurring";
-import { deleteClaim } from "../src/domain/actions";
+import { addNote, deleteClaim } from "../src/domain/actions";
 import { setLang } from "../src/domain/locale";
 import type { Doc, Recurring } from "../src/domain/types";
 import { claim, NOW, TODAY } from "./fixtures";
@@ -236,5 +236,16 @@ describe("stored data", () => {
     const made = generateDue(doc([rec({ start: "2026-04-15" })]), TODAY, NOW).claims;
     const r = backupReminder({ claims: made, backup: { lastBackupAt: null, snoozeUntil: null }, autosaveActive: false, demo: false, now: NOW });
     expect(r).toBeNull(); // created today: not yet 7 days old, whatever the occurrence dates
+  });
+});
+
+describe("the last change someone made", () => {
+  it("leaves out what a recurring expense created by itself, which only repeats the date of the device", () => {
+    const made = generateDue(doc([rec()], [claim({ id: "a", mod: 5 })]), "2045-03-05", NOW).claims;
+    expect(made.length).toBeGreaterThan(200);
+    expect(lastChange(made)).toBe(5);
+    // Once touched by someone, it counts like any other.
+    expect(lastChange([addNote(made.at(-1)!, "2045-03-05", "seen", Date.UTC(2045, 2, 5, 9))])).toBe(Date.UTC(2045, 2, 5, 9));
+    expect(lastChange([])).toBe(0);
   });
 });

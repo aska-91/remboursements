@@ -19,14 +19,22 @@ export const en = {
   startBlocked: "The app was updated, but another window still has the previous version open. Finish what you are entering there, or close that window: this one goes on by itself.",
   startNewer: "The data on this device was opened with a newer version of the app than this one. Nothing was erased. Reload to get the new version; if this message comes back, close every window of the app, then open it again.",
   startReload: "Reload",
-  update: { ready: "A new version of the app is ready.", reload: "Reload" },
+  update: { ready: "A new version of the app is ready.", reload: "Reload",
+    typedTitle: "Reload now?",
+    typedMessage: "What you typed in the quick entry of the Live view has not been added yet. Reloading would lose it.",
+    typedOk: "Reload and lose it",
+  },
   clock: {
     past: (day: string) => `This device believes it is ${day}, which is not possible.`,
     future: (day: string) => `This device believes it is ${day}, which is probably wrong.`,
     fix: "Nothing is recorded until its clock is right, because dates decide which version of an expense is kept. In the settings of the device, under Date and time, turn on the automatic setting, then come back here.",
     refused: "Not recorded: the clock of this device is wrong. Correct its date in the settings, then try again.",
+    trust: "My clock is right, continue",
+    trustTitle: "Is the date right?",
+    trustMessage: (day: string, due: number) => `This device believes it is ${day}. If that is today's date, you can continue: the app had only not been updated for a very long time. If it is not, correct the clock first: expenses would be recorded with wrong dates.${due ? ` ${plural(due, "recurring expense")} dated up to that day will be created at once if you continue.` : ""}`,
+    trustOk: "The date is right",
   },
-  superseded: "The app was updated in another window. This window will reload as soon as your entry is saved or closed.",
+  superseded: "The app was updated in another window. This window will reload as soon as your entry is saved or closed (in the quick entry: added or cleared).",
   notice: {
     updated: "This window was reloaded because the app was updated in another one. Everything you had saved is here.",
     eraseFile: "Everything was erased from this device, but automatic saving could not be stopped cleanly: the chosen file is no longer linked, and may be missing your latest changes.",
@@ -868,6 +876,7 @@ export const en = {
 
   toast: {
     added: "Expense added",
+    addedCleared: "Expense added. Filters cleared to show it.",
     edited: "Expense edited",
     received: "Refund recorded",
     writtenOff: "Gap accepted as out-of-pocket",

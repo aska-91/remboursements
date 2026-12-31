@@ -1,5 +1,6 @@
 import type { Claim, Item } from "../domain/types";
 import * as A from "../domain/actions";
+import { today } from "../domain/dates";
 import { itemRemaining } from "../domain/status";
 import type { AppData } from "./useAppData";
 import type { ActionConfig } from "./dialogs/ActionDialog";
@@ -55,8 +56,8 @@ export function makeClaimActions(
         claimId: c.id,
         cfg: {
           title: d.chaseTitle(src(i)),
-          info: d.chaseInfo(c.label, itemRemaining(c, i, data.today)),
-          date: { label: d.chaseDate, value: data.today },
+          info: d.chaseInfo(c.label, itemRemaining(c, i, today())),
+          date: { label: d.chaseDate, value: today() },
           text: { label: d.chaseText },
           date2: { label: d.chaseNewDue, value: i.due },
           okLabel: d.chaseOk,
@@ -88,10 +89,10 @@ export function makeClaimActions(
         cfg: {
           title: d.returnedTitle,
           info: c.label,
-          date: { label: d.returnedDate, value: data.today },
+          date: { label: d.returnedDate, value: today() },
           text: { label: d.returnedTracking },
           // Refund expected 14 days after the return date, recomputed if that date changes.
-          date2: { label: d.returnedRefundDue, value: A.defaultRefundDue(data.today), follows: A.defaultRefundDue },
+          date2: { label: d.returnedRefundDue, value: A.defaultRefundDue(today()), follows: A.defaultRefundDue },
           okLabel: d.returnedOk,
           onOk: (v) => upd(c.id, (x, now) => A.markReturned(x, v.date, v.text, v.date2, now)),
         },
@@ -103,7 +104,7 @@ export function makeClaimActions(
         cfg: {
           title: d.sentTitle,
           info: c.label,
-          date: { label: d.sentDate, value: data.today },
+          date: { label: d.sentDate, value: today() },
           text: { label: d.sentText },
           okLabel: d.sentOk,
           onOk: (v) => upd(c.id, (x, now) => A.markSent(x, v.date, v.text, now)),
@@ -116,7 +117,7 @@ export function makeClaimActions(
         cfg: {
           title: d.noteTitle,
           info: c.label,
-          date: { label: d.noteDate, value: data.today },
+          date: { label: d.noteDate, value: today() },
           text: { label: d.noteText, required: true },
           okLabel: d.noteOk,
           onOk: (v) => upd(c.id, (x, now) => A.addNote(x, v.date, v.text, now)),
@@ -136,7 +137,7 @@ export function makeClaimActions(
       }),
     restore: (c) => upd(c.id, (x, now) => A.restoreClaim(x, now)),
     archive: (c) => {
-      if (upd(c.id, (x, now) => A.archiveClaim(x, data.today, now))) toast(strings.toast.archived);
+      if (upd(c.id, (x, now) => A.archiveClaim(x, today(), now))) toast(strings.toast.archived);
     },
     unarchive: (c) => upd(c.id, (x, now) => A.unarchiveClaim(x, now)),
     delete: (c) =>

@@ -61,3 +61,44 @@ test("the printed history holds every month, those not on the screen too", async
   expect(await page.locator(".month").evaluateAll((ms) => ms.every((m) => getComputedStyle(m).contentVisibility === "visible"))).toBe(true);
   expect(await page.locator(".tl-item").count()).toBe(120);
 });
+
+test("an expense added or changed is always seen: the list goes as far as it, and puts back the filters that hide it", async ({ page }) => {
+  // All just entered: they come first, by date, so that one dated long ago is the last of the list.
+  const data = many(120);
+  await start(page, { data: { ...data, claims: data.claims.map((c) => ({ ...c, mod: Date.now(), log: [{ t: Date.now(), text: "Expense created" }] })) } });
+  const dialog = page.getByRole("dialog");
+  const add = async (label: string) => {
+    await page.getByRole("button", { name: "+ New expense" }).click();
+    await dialog.getByLabel("Family").selectOption("other");
+    await dialog.getByLabel("Description (who, what)").fill(label);
+    await dialog.getByLabel("Expense date").fill(ymd(-900));
+    await dialog.getByLabel("Amount paid (€)").fill("12");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await saved(page);
+  };
+  const title = (label: string) => page.locator("article h3", { hasText: label });
+  await chip(page, /^All/).click();
+  await add("Long ago");
+  await expect(page.locator("article")).toHaveCount(121);
+  await expect(title("Long ago")).toBeFocused();
+  await expect(title("Long ago")).toBeInViewport();
+  await expect(page.locator(".toast")).toContainText("Expense added");
+
+  // Changed so that it goes far down: followed there.
+  await chip(page, /^In progress/).click();
+  await chip(page, /^All/).click();
+  await expect(page.locator("article")).toHaveCount(50);
+  await page.locator("article", { hasText: "Purchase 001" }).getByRole("button", { name: "Edit" }).click();
+  await dialog.getByLabel("Expense date").fill(ymd(-800));
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(title("Purchase 001")).toBeInViewport();
+  expect(await page.evaluate(() => document.activeElement!.closest("article")?.querySelector("h3")?.textContent)).toContain("Purchase 001");
+
+  // Hidden by a search and another view.
+  await chip(page, /^Archive/).click();
+  await page.getByRole("searchbox").fill("nothing");
+  await add("Found all the same");
+  await expect(title("Found all the same")).toBeFocused();
+  await expect(page.locator(".toast")).toHaveText("Expense added. Filters cleared to show it.");
+  await expect(page.getByRole("searchbox")).toHaveValue("");
+});

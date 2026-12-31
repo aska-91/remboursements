@@ -20,14 +20,22 @@ export const fr: Strings = {
   startBlocked: "L'application a été mise à jour, mais une autre fenêtre est encore ouverte sur la version précédente. Terminez-y votre saisie, ou fermez cette fenêtre\u00a0: celle-ci continuera toute seule.",
   startNewer: "Les données de cet appareil ont été ouvertes avec une version de l'application plus récente que celle-ci. Rien n'a été effacé. Rechargez pour obtenir la nouvelle version\u00a0; si ce message revient, fermez toutes les fenêtres de l'application, puis rouvrez-la.",
   startReload: "Recharger",
-  update: { ready: "Une nouvelle version de l'application est prête.", reload: "Recharger" },
+  update: { ready: "Une nouvelle version de l'application est prête.", reload: "Recharger",
+    typedTitle: "Recharger maintenant\u00a0?",
+    typedMessage: "Ce que vous avez tapé dans la saisie rapide de la vue En direct n'est pas encore ajouté. Recharger le ferait perdre.",
+    typedOk: "Recharger et le perdre",
+  },
   clock: {
     past: (day) => `Cet appareil se croit le ${day}, ce qui n'est pas possible.`,
     future: (day) => `Cet appareil se croit le ${day}, ce qui est sans doute faux.`,
     fix: "Rien n'est enregistré tant que son horloge n'est pas à l'heure, car les dates décident de la version gardée d'une dépense. Dans les réglages de l'appareil, à Date et heure, activez le réglage automatique, puis revenez ici.",
     refused: "Non enregistré\u00a0: l'horloge de cet appareil est fausse. Corrigez sa date dans les réglages, puis réessayez.",
+    trust: "Mon horloge est juste, continuer",
+    trustTitle: "La date est-elle juste\u00a0?",
+    trustMessage: (day, due) => `Cet appareil se croit le ${day}. Si c'est bien la date d'aujourd'hui, vous pouvez continuer\u00a0: l'application n'avait simplement pas été mise à jour depuis très longtemps. Sinon, corrigez d'abord l'horloge\u00a0: des dépenses seraient enregistrées à de fausses dates.${due ? ` Si vous continuez, ${plural(due, "dépense récurrente datée", "dépenses récurrentes datées")} jusqu'à ce jour-là ${due === 1 ? "sera créée" : "seront créées"} aussitôt.` : ""}`,
+    trustOk: "La date est juste",
   },
-  superseded: "L'application a été mise à jour dans une autre fenêtre. Celle-ci se rechargera dès que votre saisie sera enregistrée ou fermée.",
+  superseded: "L'application a été mise à jour dans une autre fenêtre. Celle-ci se rechargera dès que votre saisie sera enregistrée ou fermée (dans la saisie rapide\u00a0: ajoutée ou effacée).",
   notice: {
     updated: "Cette fenêtre a été rechargée parce que l'application a été mise à jour dans une autre. Tout ce que vous aviez enregistré est là.",
     eraseFile: "Tout a été effacé de cet appareil, mais l'enregistrement automatique n'a pas pu être arrêté proprement\u00a0: le fichier choisi n'est plus lié, et il lui manque peut-être vos dernières modifications.",
@@ -857,6 +865,7 @@ export const fr: Strings = {
 
   toast: {
     added: "Dépense ajoutée",
+    addedCleared: "Dépense ajoutée. Filtres effacés pour l'afficher.",
     edited: "Dépense modifiée",
     received: "Remboursement enregistré",
     writtenOff: "Écart classé en reste à charge",
