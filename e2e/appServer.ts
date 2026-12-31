@@ -11,8 +11,12 @@ export interface AppServer {
   dir: string;
   /** Added to the service worker, to make it look like another version without another build. */
   version: number;
+  /** True: the service worker is asked for and never given, the connection stays open. */
+  silent: boolean;
   /** How many times the service worker was asked for. */
   asked: number;
+  /** Ends the connections left open. */
+  dropped(): void;
   close(): Promise<void>;
 }
 
@@ -21,7 +25,7 @@ export async function serveApp(dir = "dist"): Promise<AppServer> {
   const http = createServer((req, res) => {
     const path = new URL(req.url ?? "/", "http://x").pathname;
     const name = path === "/" ? "/index.html" : path;
-    if (name === "/sw.js") app.asked++;
+    if (name === "/sw.js") { app.asked++; if (app.silent) return; }
     readFile(join(app.dir, name)).then(
       (body) => {
         // Kept ten minutes by the browser, as on GitHub Pages: an update must not wait for that.
@@ -32,7 +36,8 @@ export async function serveApp(dir = "dist"): Promise<AppServer> {
     );
   });
   const app: AppServer = {
-    url: "", dir, version: 1, asked: 0,
+    url: "", dir, version: 1, silent: false, asked: 0,
+    dropped: () => http.closeAllConnections(),
     close: async () => { http.closeAllConnections(); await new Promise((r) => http.close(r)); },
   };
   await new Promise<void>((r) => http.listen(0, "127.0.0.1", r));

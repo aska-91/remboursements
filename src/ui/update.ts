@@ -62,13 +62,20 @@ export function watchForUpdates(): void {
 /** "new": a version is waiting; "current": there is none; "failed": no answer; "none": nothing is kept by this browser, each opening reads the latest. */
 export type CheckResult = "new" | "current" | "failed" | "none";
 
-/** Looks for a new version at the request of the person, and waits until it is there. */
+/** A server that accepts the question and never answers: the browser itself would wait for minutes. */
+const ANSWER_WITHIN = 10_000;
+
+/** Looks for a new version at the request of the person, and waits until it is there; asked once, never again by itself. */
 export async function checkForUpdate(): Promise<CheckResult> {
   if (!registration) return "none";
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const tooLate = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error("no answer")), ANSWER_WITHIN); });
   try {
-    await look();
+    await Promise.race([look(), tooLate]); // an answer that comes later is still taken: "updatefound" says so
   } catch {
-    return "failed";
+    if (!waiting()) return "failed";
+  } finally {
+    clearTimeout(timer);
   }
   const worker = registration.installing;
   if (worker) {

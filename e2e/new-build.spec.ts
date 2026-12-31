@@ -86,6 +86,28 @@ test("looked for from the Backup menu: up to date, new version, or no answer", a
   await expect(answer).toContainText("Could not check");
 });
 
+test("a server that never answers: said after ten seconds, and the button works again", async ({ page }) => {
+  await installed(page);
+  await expect.poll(() => app.asked).toBeGreaterThan(0); // the check made at start-up
+  await page.evaluate(async () => { await (await navigator.serviceWorker.getRegistration())!.update(); });
+  await menu(page).click();
+  const look = page.getByRole("button", { name: "Check for an update" });
+  const answer = page.locator("#update-result");
+  app.silent = true;
+  const asked = app.asked;
+  await look.click();
+  await expect(answer).toHaveText("Checking…");
+  await expect(answer).toHaveText("Could not check. Look at the connection, then try again.", { timeout: 13_000 });
+  expect(app.asked).toBe(asked + 1);
+  // Not tried again by itself. The app itself still works.
+  await page.waitForTimeout(1500);
+  expect(app.asked).toBe(asked + 1);
+  app.silent = false;
+  app.dropped();
+  await look.click();
+  await expect(answer).toHaveText("Up to date");
+});
+
 test("while the app is locked nothing is said nor reloaded; it is said once the code is typed", async ({ page }) => {
   await installed(page);
   await menu(page).click();
