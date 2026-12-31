@@ -47,7 +47,7 @@ test("saves to the chosen file after every change, and stops when asked", async 
   await expect(page.locator(".toast")).toHaveText("Automatic saving to “autosave.json” started");
   await expect.poll(async () => JSON.parse((await readFile(page)) || "{}").claims?.length).toBe(8);
   await openMenu(page);
-  await expect(page.locator(".menu-section [role=status]")).toContainText("Saving to “autosave.json”");
+  await expect(page.locator(".menu-section .autosave-state")).toContainText("Saving to “autosave.json”");
   await page.keyboard.press("Escape");
 
   // Each change reaches the file shortly after.

@@ -11,7 +11,8 @@ export default defineConfig({
     { name: "desktop", use: { viewport: { width: 1280, height: 900 } } },
   ],
   webServer: {
-    command: "npm run build && npx vite preview --port 4175 --strictPort",
+    // The second build is the next version of the app, for the tests of the updates (e2e/new-build.spec.ts).
+    command: "npm run build && BUILD_ID=next123 npx vite build --outDir dist-next --logLevel error && npx vite preview --port 4175 --strictPort",
     url: "http://localhost:4175",
     reuseExistingServer: false,
     timeout: 120_000,

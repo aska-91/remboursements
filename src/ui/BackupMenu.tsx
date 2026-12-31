@@ -18,6 +18,8 @@ import { buildReportCsv } from "../export/reportCsv";
 import { removeLock } from "../lock/lock";
 import { leaveNotice } from "./notice";
 import { forgetLang, strings } from "./strings";
+import { checkForUpdate, type CheckResult } from "./update";
+import { BUILD_ID, builtOn } from "./version";
 
 
 interface Props {
@@ -39,6 +41,24 @@ async function storageKept(): Promise<boolean | undefined> {
   } catch {
     return undefined;
   }
+}
+
+/** Which version is installed, and a way to look for a newer one without waiting. The answer stays in the menu. */
+function Version() {
+  const U = strings.update;
+  const [state, setState] = useState<CheckResult | "checking" | "">("");
+  const check = async () => {
+    if (state === "checking") return;
+    setState("checking");
+    setState(await checkForUpdate());
+  };
+  return (
+    <div class="menu-section" role="group" aria-label={U.menu}>
+      <p class="hint" id="version">{U.version(builtOn(), BUILD_ID)}</p>
+      <button type="button" onClick={() => void check()}>{U.check}</button>
+      <p class="hint" id="update-result" role="status">{state === "checking" ? U.checking : state && U.result[state]}</p>
+    </div>
+  );
 }
 
 export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, demo, lock, openLock }: Props) {
@@ -249,6 +269,7 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
         </div>
           </>
         )}
+        <Version />
       </div>
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={onFile} />
     </details>
