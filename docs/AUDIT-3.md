@@ -1,6 +1,6 @@
 # Audit 3 — « Mes dépenses » (main au 31/12/2026, après les PR 1 à 17)
 
-Relecteur indépendant (Opus, lecture seule, scripts jetables) + vérifications propres. **[V]** vérifié en exécutant, **[L]** par lecture du code, **[LV]** relu par moi dans le code après le rapport.
+Relecteur indépendant (lecture seule, scripts jetables) + vérifications propres. **[V]** vérifié en exécutant, **[L]** par lecture du code, **[LV]** relu par moi dans le code après le rapport.
 *English summary: no critical issue; 3 high (amount typed with a comma can be saved ×100 in an English browser, "Resume" can mask an unreadable file, merging two devices can drop a received payment); 14 medium; fixes proposed in priority order below.*
 
 ## Résumé
@@ -8,6 +8,25 @@ Relecteur indépendant (Opus, lecture seule, scripts jetables) + vérifications 
 - Socle sain : tsc propre, 375 tests unitaires, 300 tests navigateur verts, aucune requête externe, aucune faille dans ce qui est livré (11 alertes `npm audit`, toutes dans les outils de construction ; `cross-spawn` critique surtout sous Windows).
 - Rendu : 6 écrans × FR/EN × clair/sombre × 390/1280 px sans violation axe ni débordement horizontal (vérifié par moi).
 - Les corrections de l'audit 2 tiennent, sauf deux trous (E2 « Reprendre », M1 bornes incomplètes).
+
+## Corrigé (branche `fix/audit-3-a`)
+| Constat | Correction | Tests |
+|---|---|---|
+| **U1** montant ×100 | champ texte `AmountField` + `parseTypedAmount` dans le formulaire, les lignes et la réception | `e2e/amounts.spec.ts` (EN et FR) |
+| **Suppression** d'une dépense saisie par erreur (signalé par l'utilisateur, confirmé : seulement possible depuis les archives) | bouton « Supprimer » sur chaque carte, confirmation, suppression suivie | `actions.test.ts`, `e2e/app.spec.ts` |
+| **D1** « Reprendre » masque un fichier illisible | l'état reste « erreur » et le fichier intact | `integrity.test.ts` |
+| **D2** la fusion perd des actions | `mergeClaims.ts` : ligne par ligne, journaux réunis | `merge.test.ts` (dont 1 500 tirages) |
+| **D3, D4, D7** | écran prévenu des ajouts lus dans le fichier ; rappel éteint seulement si tout est dans le fichier importé ; copie dans un fichier aussi sans IndexedDB | `integrity.test.ts`, `e2e/autosave.spec.ts`, `e2e/reminder-copy.spec.ts` |
+| **U2** menu Sauvegarde inaccessible | feuille en bas de l'écran, défilante | `e2e/menu.spec.ts` |
+| **S1, S2** verrouillage bloqué | verrouille aussi avec une fenêtre ouverte ; attente de l'enregistrement bornée | `lock.test.ts`, `e2e/lock.spec.ts`, `integrity.test.ts` |
+| **R1, R2, R4** | terminé sans ligne ; état « montant à renseigner » ; sortie automatique des archives | `status.test.ts`, `actions.test.ts`, `e2e/rules.spec.ts` |
+| **R3** reste à charge différent selon l'écran | une seule fonction `outOfPocket`, part « à venir » affichée | `outOfPocket.test.ts` (tous les écrans, exemple de l'audit) |
+| **U3** saisie rapide invisible | dépenses courantes des 7 derniers jours dans « En cours » | `list.test.ts`, `e2e/live.spec.ts` |
+| **R5, R6** | anneau sans `NaN` ; campagne reprise par le pré-remplissage | `e2e/rules.spec.ts`, `e2e/reminder-copy.spec.ts` |
+| **U6, U7, U8, S6** | zone de message toujours présente ; Guide aligné sur l'interface ; espaces insécables à l'écran ; titre de page neutre à l'impression | `e2e/rules.spec.ts`, `guide.test.ts`, `i18n.test.ts`, `e2e/history.spec.ts` |
+
+**Reste à faire** : D5 (montée de version de la base, avant les pièces jointes), D6, D8, D9, D13 (l'effacement laisse le code et la langue ; le Guide le dit maintenant), D14, D15, P1 (liste 50 par 50), U5, S3, S4, S5, C2, C3.
+**À vérifier par l'utilisateur** : les montants déjà enregistrés avec U1 ne peuvent pas être corrigés automatiquement ; relire les dépenses anormalement élevées (×100).
 
 ## Élevé
 1. **U1 — Montant ×100 [V]** (`ClaimForm.tsx:287,340`, `ReceiptDialog.tsx:43`) : `<input type="number">` ; dans un Chromium en anglais, « 12,50 » est enregistré 1 250,00 €. La molette change aussi le montant. Le Guide promet que la virgule marche. Correctif : champ texte `inputMode="decimal"` + `parseAmount`, comme la saisie rapide. **À faire en premier**, et à relire dans vos données si le navigateur est en anglais.
