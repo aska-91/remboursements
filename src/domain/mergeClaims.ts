@@ -11,6 +11,12 @@
  * - Payments on the same line add up when the journals prove them, and a cancelled receipt only takes away what its author
  *   knew (see mergePayments.ts). The same amount on both sides counts once (entered twice, perhaps on another day), and a
  *   sum above what is expected is not made: the larger total stays. `needsCheck` says so.
+ * - The journal does not name the payment that was cancelled. When a receipt was cancelled and either amounts repeat or the
+ *   sum is above what is expected, the total can be wrong: too high, or too low, up to a payment that disappears. The import
+ *   that makes it wrong always says "to be checked"; a device that then takes the result (its journal is contained in it)
+ *   gets the wrong total without a word. Nothing cancelled, or different amounts under the ceiling: no error in the
+ *   simulations of tests/mergePayments.test.ts. The journal itself is always complete.
+ * - Above what is expected, which total stays depends on who met whom; it can go down to that of another device.
  * - Two lines of the same source cannot be told apart in the journal: there the latest change of the money wins.
  * - A field this version does not know is kept from whichever copy has it, the later copy's when both do.
  * - Merging is commutative and idempotent but not associative: with three devices that all changed the same part, the

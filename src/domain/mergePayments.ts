@@ -34,6 +34,8 @@ interface Reading {
   own: Cents[];
   /** Its own payments left out because they are the same as one known to both. */
   twins: Cents[];
+  /** Its own payments left out because the sum was above what is expected. */
+  over: Cents[];
   /** How far-fetched this is. */
   cost: number;
 }
@@ -51,47 +53,81 @@ const common = (a: Cents[], b: Cents[]) => without(a, without(a, b));
 
 /** A line rarely has more than three payments. Beyond this many, only the latest ones are tried both ways (2^12 readings). */
 const MAX_TRIED = 12;
-/** Costs. When a cancelled payment may be either one, the one the other copy has not seen is taken as learned since: it is not lost. */
-const LEFT_OUT = 1, UNEXPLAINED = 10, TOO_LITTLE = 5, MINE_LATER = 1, KNOWN_LATER = 3;
+/**
+ * Costs. When a cancelled payment may be either one, the one the other copy has not seen is taken as learned since: it is not
+ * lost. A payment left out as the twin of one known to both explains more than as the twin of another of this copy's own.
+ */
+const LEFT_OUT = 1, OWN_TWIN = 2, UNEXPLAINED = 10, TOO_LITTLE = 5, MINE_LATER = 1, KNOWN_LATER = 3, OVER = 3, ODD_REST = 1;
 
-/** Every choice among `list`: the counted and the left out. */
-function* choices<T>(list: T[], usual: (x: T) => boolean): Generator<[T[], T[]]> {
+/**
+ * The choices among `list` worth reading: a bit set to 1 leaves the payment out (the first ones, beyond MAX_TRIED, are as
+ * usual). Only the sum is worked out for each of the 4096; `use` is given those that pass `fits`.
+ */
+function choices<T>(list: T[], amount: (x: T) => Cents, usual: (x: T) => boolean, fits: (sum: Cents) => boolean, use: (counted: T[], left: T[]) => void): void {
   const fixed = list.slice(0, Math.max(0, list.length - MAX_TRIED));
   const tried = list.slice(fixed.length);
-  for (let bits = 0; bits < 1 << tried.length; bits++) {
-    const counted = fixed.filter(usual), left = fixed.filter((x) => !usual(x));
-    tried.forEach((x, k) => ((bits >> k) & 1 ? left : counted).push(x));
-    yield [counted, left];
+  const all = 2 ** tried.length;
+  const sums = new Array<Cents>(all);
+  for (let left = all - 1; left >= 0; left--) {
+    // One payment more than a choice already summed.
+    const k = tried.findIndex((_, i) => !((left >> i) & 1));
+    sums[left] = k < 0 ? sum(fixed.filter(usual).map(amount)) : sums[left | (1 << k)]! + amount(tried[k]!);
+  }
+  for (let left = 0; left < all; left++) {
+    if (!fits(sums[left]!)) continue;
+    const out = (_: T, i: number) => !!((left >> i) & 1);
+    use([...fixed.filter(usual), ...tried.filter((x, i) => !out(x, i))], [...fixed.filter((x) => !usual(x)), ...tried.filter(out)]);
   }
 }
 const best = (readings: Reading[]): Reading | undefined => readings.reduce<Reading | undefined>((m, r) => (m && m.cost <= r.cost ? m : r), undefined);
 
+/** The total with nothing left out: by far the most common, and no reading costs less. */
+function plain(c: MoneyCopy, known: Cents[], least: Cents): Reading | undefined {
+  const own = amounts(c.own), rest = (c.total ?? 0) - sum(own);
+  return rest >= least ? { rest, known, own, twins: [], over: [], cost: 0 } : undefined;
+}
+
 /** The readings of a copy that cancelled nothing the other has not seen. `least`: what the entries known to both prove. */
-function readings(c: MoneyCopy, known: Cents[], least: Cents): Reading[] {
-  const out: Reading[] = [];
-  for (const [own, left] of choices(amounts(c.own), () => true)) {
-    const rest = (c.total ?? 0) - sum(own);
-    if (rest < 0) continue;
-    const cost = left.reduce((s, x) => s + (known.includes(x) || own.includes(x) ? LEFT_OUT : UNEXPLAINED), rest < least ? TOO_LITTLE : 0);
-    out.push({ rest, known, own, twins: left.filter((x) => known.includes(x)), cost });
-  }
-  return out;
+function readings(c: MoneyCopy, known: Cents[], least: Cents, expected: Cents): Reading[] {
+  const total = c.total ?? 0;
+  /** For each rest, the cheapest readings: a dearer one never wins, whatever the other copy says. */
+  const cheapest = new Map<Cents, Reading[]>();
+  choices(amounts(c.own), (x) => x, () => true, (n) => n <= total, (own, left) => {
+    const r = total - sum(own);
+    const tooMuch = (x: Cents) => expected > 0 && total + x > expected;
+    const cost = left.reduce((s, x) => s + (known.includes(x) ? LEFT_OUT : own.includes(x) ? OWN_TWIN : UNEXPLAINED), 0) +
+      (r < least ? TOO_LITTLE : 0) + (r > sum(known) ? ODD_REST : 0);
+    const same = cheapest.get(r);
+    if (same && same[0]!.cost < cost) return;
+    const reading = { rest: r, known, own, twins: left.filter((x) => known.includes(x)), over: left.filter((x) => !known.includes(x) && !own.includes(x) && tooMuch(x)), cost };
+    if (same && same[0]!.cost === cost) same.push(reading);
+    else cheapest.set(r, [reading]);
+  });
+  return [...cheapest.values()].flat();
 }
 
 /** The reading of a copy that cancelled a receipt: what came after, and what it learned since from another device. */
-function afterCancel(c: MoneyCopy, known: MoneyEvent[]): Reading {
+function afterCancel(c: MoneyCopy, known: MoneyEvent[], expected: Cents): Reading {
+  const total = c.total ?? 0;
   const cancelled = c.own.reduce((t, e) => (e.amount ? t : Math.max(t, e.t)), 0);
   const all = [...known.map((e) => ({ ...e, mine: false })), ...c.own.map((e) => ({ ...e, mine: true }))].filter((e) => e.amount).sort((a, b) => a.t - b.t);
-  const after = (e: MoneyEvent) => e.t > cancelled;
+  type Paid = (typeof all)[number];
+  const after = (e: Paid) => e.t > cancelled;
+  /** Left out by an earlier merge because the sum was above what is expected. */
+  const tooMuch = (e: Paid) => expected > 0 && total + e.amount! > expected;
   const found: Reading[] = [];
-  for (const [counted, left] of choices(all, after)) {
-    if (sum(amounts(counted)) !== (c.total ?? 0)) continue;
-    const cost = left.reduce((s, e) => s + (!after(e) ? 0 : counted.some((x) => x.amount === e.amount) ? LEFT_OUT : UNEXPLAINED), 0) +
+  choices(all, (e) => e.amount!, after, (n) => n === total, (counted, left) => {
+    const twin = (e: Paid) => counted.some((x) => x.amount === e.amount);
+    const cost = left.reduce((s, e) => s + (!after(e) ? 0 : twin(e) ? LEFT_OUT : tooMuch(e) ? OVER : UNEXPLAINED), 0) +
       counted.reduce((s, e) => s + (after(e) ? 0 : e.mine ? MINE_LATER : KNOWN_LATER), 0);
     const k = amounts(counted.filter((e) => !e.mine));
-    found.push({ rest: sum(k), known: k, own: amounts(counted.filter((e) => e.mine)), twins: amounts(left.filter((e) => e.mine && after(e) && k.includes(e.amount!))), cost });
-  }
-  return best(found) ?? { rest: 0, known: [], own: c.total ? [c.total] : [], twins: [], cost: Infinity };
+    const mineLeft = left.filter((e) => e.mine && after(e));
+    found.push({
+      rest: sum(k), known: k, own: amounts(counted.filter((e) => e.mine)), cost,
+      twins: amounts(mineLeft.filter((e) => k.includes(e.amount!))), over: amounts(mineLeft.filter((e) => !twin(e) && tooMuch(e))),
+    });
+  });
+  return best(found) ?? { rest: 0, known: [], own: total ? [total] : [], twins: [], over: [], cost: Infinity };
 }
 
 export function combineMoney(a: MoneyCopy, b: MoneyCopy, known: MoneyEvent[], expected: Cents): Combined {
@@ -105,12 +141,15 @@ export function combineMoney(a: MoneyCopy, b: MoneyCopy, known: MoneyEvent[], ex
   let kept: Cents, ownA: Cents[], ownB: Cents[];
   if (!ua && !ub) {
     // Nothing cancelled: both count the same thing for what both know.
-    const [ra, rb] = [readings(a, paid, least), readings(b, paid, least)];
+    const [pa, pb] = [plain(a, paid, least), plain(b, paid, least)];
+    const [ra, rb] = pa && pb && pa.rest === pb.rest ? [[pa], [pb]] : [readings(a, paid, least, expected), readings(b, paid, least, expected)];
     let found: { a: Reading; b: Reading; cost: number; total: Cents } | undefined;
-    for (const x of ra) for (const y of rb) {
-      if (x.rest !== y.rest) continue;
-      const cost = x.cost + y.cost, total = x.rest + sum(x.own) + sum(without(y.own, x.own));
-      if (!found || cost < found.cost || (cost === found.cost && total > found.total)) found = { a: x, b: y, cost, total };
+    const byRest = Map.groupBy(rb, (y) => y.rest);
+    for (const x of ra) for (const y of byRest.get(x.rest) ?? []) {
+      const cost = x.cost + y.cost;
+      if (found && cost > found.cost) break; // all those of one rest cost the same
+      const total = x.rest + sum(x.own) + sum(without(y.own, x.own));
+      if (!found || cost < found.cost || total > found.total) found = { a: x, b: y, cost, total };
     }
     if (!found) {
       // The journals do not add up: what each side alone knows on top of the other's total, the more careful of the two.
@@ -122,11 +161,16 @@ export function combineMoney(a: MoneyCopy, b: MoneyCopy, known: MoneyEvent[], ex
     }
     kept = found.a.rest; ownA = found.a.own; ownB = found.b.own;
   } else {
-    const read = (c: MoneyCopy, u: boolean) => (u ? afterCancel(c, known) : best(readings(c, paid, least))) ?? { rest: 0, known: [], own: amounts(c.own), twins: [], cost: Infinity };
+    const read = (c: MoneyCopy, u: boolean) => (u ? afterCancel(c, known, expected) : plain(c, paid, least) ?? best(readings(c, paid, least, expected))) ?? { rest: 0, known: [], own: amounts(c.own), twins: [], over: [], cost: Infinity };
     const [x, y] = [read(a, ua), read(b, ub)];
     kept = ua && ub ? sum(common(x.known, y.known)) : ua ? x.rest : y.rest;
-    // The payment both knew is cancelled, but the same one was also entered here: that entry stands.
-    const back = (r: Reading, other: Reading, cancelled: boolean) => (cancelled ? [...r.own, ...common(r.twins, without(paid, other.known))] : r.own);
+    // A payment both knew is cancelled: the same one also entered here stands, and so does what it left no room for.
+    const back = (r: Reading, other: Reading, cancelled: boolean) => {
+      if (!cancelled) return r.own;
+      const own = [...r.own, ...common(r.twins, without(paid, other.known))];
+      for (const x of r.over.toSorted((p, q) => q - p)) if (kept + sum(own) + x <= expected) own.push(x);
+      return own;
+    };
     ownA = back(x, y, ub); ownB = back(y, x, ua);
   }
   const [sideA, sideB] = [kept + sum(ownA), kept + sum(ownB)];
