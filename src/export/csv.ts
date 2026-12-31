@@ -13,12 +13,13 @@ export function buildCsv(claims: Claim[], today: Ymd): string {
     const history = [...c.log].sort((a, b) => a.t - b.t).map((l) => `${formatDateTime(l.t)} ${l.text}`).join(" | ");
     const head = [
       cell(formatDate(c.date)), cell(c.label, true), cell(S.categories[c.category]), cell(S.groups[groupOf(c.category)]),
-      cell(c.store, true), cell(c.practitioner, true), cell(c.subcategory, true), cell(c.beneficiary, true), cell(c.project, true), cell(c.ref, true), num(c.amount),
+      cell(c.store, true), cell(c.practitioner, true), cell(c.subcategory, true), cell(c.beneficiary, true), cell(c.ref, true), num(c.amount),
       cell(S.status[claimStatus(c, today)]), c.archived ? S.csv.yes : S.csv.no,
     ];
     const tail = [
       cell(formatDate(c.returnBy)), cell(formatDate(c.returnedDate)), cell(c.tracking, true),
       cell(formatDate(c.claimBy)), cell(formatDate(c.sentDate)), cell(c.notes, true), cell(history, true),
+      cell(c.project, true), // last: added later, the other columns keep their place
     ];
     const items = c.items.length ? c.items : [null];
     for (const i of items) {

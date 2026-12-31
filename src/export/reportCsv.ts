@@ -23,11 +23,11 @@ export function buildReportCsv(report: Report, today: Ymd): string {
       cell(c.practitioner, true),
       cell(c.subcategory, true),
       cell(c.beneficiary, true),
-      cell(c.project, true),
       cell(c.label, true),
       cell(c.ref, true),
       num(advanced), num(received), num(remaining), num(outOfPocket(c, today)),
       cell(strings.status[statusOf(c, today)]),
+      cell(c.project, true), // last: added later, the other columns keep their place
     ].join(SEP));
   }
   return "﻿" + lines.join("\r\n") + "\r\n";
