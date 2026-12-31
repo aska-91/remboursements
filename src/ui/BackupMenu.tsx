@@ -6,7 +6,7 @@ import type { BackupReminder } from "./useBackupReminder";
 import type { Reminders } from "./useReminders";
 import { buildCalendar, datedReminders } from "../domain/reminders";
 import { formatDate, toYmd } from "../domain/dates";
-import { importBackup } from "../domain/data";
+import { holdsAll, importBackup } from "../domain/data";
 import type { AppData } from "./useAppData";
 import type { ConfirmConfig } from "./dialogs/ConfirmDialog";
 import type { AutoSave } from "./useAutoSave";
@@ -116,14 +116,17 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
         okLabel: strings.backup.confirmOk,
         onOk: () => {
           let result = { added: 0, updated: 0, removed: 0 };
+          let covered = false;
           data.updateDoc((current) => {
+            // Another device's file is not a copy of what was only entered here: it must not silence the backup reminder.
+            covered = holdsAll(incoming, current);
             const r = importBackup(current, incoming);
             result = r;
             return r.doc;
           });
           toast(strings.backup.imported(result.added, result.updated, result.removed));
           const at = backupExportedAt(text);
-          if (at) backup.importedBackup(at);
+          if (at && covered) backup.importedBackup(at);
         },
       });
     } catch {

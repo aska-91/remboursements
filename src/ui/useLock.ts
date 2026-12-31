@@ -27,6 +27,7 @@ export function useLock(opened: OpenedStorage): LockState {
   const lockNow = useCallback(async () => {
     if (locking.current) return;
     locking.current = true;
+    // Both give up after a few seconds: a drive that does not answer must not keep the data on screen.
     await flushSaves();
     try {
       await opened.mirror?.flush();

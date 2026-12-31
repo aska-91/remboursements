@@ -16,7 +16,7 @@ export const en = {
   loading: "Loading…",
   startFailed: "The data on this device could not be opened. Close the other windows of this app and try again. Nothing has been erased.",
   startRetry: "Try again",
-  storageNotPersistent: "Storage is unavailable in this browser window: changes will be lost when it is closed.",
+  storageNotPersistent: "Storage is unavailable in this browser window: changes will be lost when it is closed, unless you export a backup or save to a file (Backup menu).",
   migrated: (n: number) => `${plural(n, "expense")} imported from the previous version.`,
   saveFailed: "Could not save on this device. Your last change may be lost if you close the app.",
 
@@ -389,7 +389,7 @@ export const en = {
     realFileInDemo: "This file holds real data. The demo is not protected like your own data, so only a file exported from the demo can be imported here.",
     invalidFile: "This file is not a valid backup",
     confirmTitle: "Import a backup",
-    confirmMessage: (n: number) => `Merge the ${plural(n, "expense")} from this file with your data? Nothing is lost: for each expense, the most recent version is kept.`,
+    confirmMessage: (n: number) => `Merge the ${plural(n, "expense")} from this file with your data? Nothing is lost: a more recent version replaces the older one, and an expense changed on both sides keeps the refunds and the history of both.`,
     confirmOk: "Import",
     imported: (added: number, updated: number, removed: number) =>
       added + updated + removed === 0

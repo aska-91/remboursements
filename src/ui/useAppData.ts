@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { Claim, Doc, Timestamp, Ymd } from "../domain/types";
-import { mergeDocs } from "../domain/data";
+import { holdsAll, mergeDocs } from "../domain/data";
 import { today as computeToday } from "../domain/dates";
 import type { Storage } from "../storage/Storage";
 import type { OpenedStorage } from "../storage/startup";
@@ -35,9 +35,9 @@ if (typeof window !== "undefined") {
   });
 }
 
-/** Resolves once every change has been written to the device (gives up after 5 s). */
-export async function flushSaves(): Promise<void> {
-  const until = Date.now() + 5000;
+/** Resolves once every change has been written to the device (gives up after `maxMs`). */
+export async function flushSaves(maxMs = 3000): Promise<void> {
+  const until = Date.now() + maxMs;
   while (savesInProgress > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 40));
 }
 
@@ -122,6 +122,18 @@ export function useAppData(opened: OpenedStorage): AppData {
         });
       }),
     [storage],
+  );
+
+  // The linked file held changes made on another computer: they are already stored, show them.
+  useEffect(
+    () =>
+      opened.mirror?.onAbsorbed((stored) => {
+        if (holdsAll(docRef.current, stored)) return; // the usual case: the file is the one written here
+        const merged = mergeDocs(docRef.current, stored);
+        docRef.current = merged;
+        setDoc(merged);
+      }),
+    [opened.mirror],
   );
 
   const erase = useCallback(async () => {

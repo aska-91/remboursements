@@ -146,3 +146,24 @@ test("an existing file that cannot be merged is left untouched and not linked", 
     await page.keyboard.press("Escape");
   }
 });
+
+test("what another computer adds to the linked file appears here without doing anything else", async ({ page }) => {
+  await fakePicker(page);
+  await start(page, { demo: true });
+  await writeFile(page, "");
+  await openMenu(page);
+  await page.getByRole("button", { name: "Save automatically to a new file…" }).click();
+  await expect.poll(async () => JSON.parse((await readFile(page)) || "{}").claims?.length).toBe(8);
+  // Another computer writes the shared file; it is read before the next change made here is written.
+  const file = JSON.parse(await readFile(page));
+  const theirs = { ...file.claims[0], id: "from-b", label: "Added on the other computer", items: [], log: [], needsRequest: false };
+  await writeFile(page, JSON.stringify({ ...file, claims: [...file.claims, theirs] }));
+  await page.getByRole("button", { name: /^All/ }).click();
+  const card = page.locator("article", { hasText: "Dr Martin" });
+  await card.getByRole("button", { name: "Add note" }).click();
+  await page.getByRole("dialog").getByLabel("Note").fill("A change here");
+  await page.getByRole("dialog").getByRole("button", { name: "Add" }).click();
+  await expect(page.locator("article", { hasText: "Added on the other computer" })).toHaveCount(1);
+  await expect.poll(() => readFile(page)).toContain("A change here");
+  expect(await readFile(page)).toContain("Added on the other computer");
+});

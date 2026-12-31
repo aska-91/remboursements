@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readDoc, upgradeClaim } from "../src/domain/data";
+import { mergeDocs, readDoc, upgradeClaim } from "../src/domain/data";
 import { FileMirror, type FileHandleLike } from "../src/storage/fileMirror";
 import { buildBackup, parseBackup } from "../src/export/json";
 import { claim, item, TODAY } from "./fixtures";
@@ -154,5 +154,101 @@ describe("reading a linked file into the stored data", () => {
     const { absorbFile } = await import("../src/storage/startup");
     const { memoryStorage } = await import("../src/storage/memory");
     await expect(absorbFile(memoryStorage(), buildBackup(docOf(claim({ id: "d" })), 1, true))).rejects.toThrow();
+  });
+});
+
+describe("resuming on a file that cannot be read (D1)", () => {
+  const mine = docOf(claim({ id: "mine", mod: 5 }));
+  const paused = async (file: ReturnType<typeof fakeFile>, absorb = async (t: string) => parseBackup(t, TODAY)) => {
+    file.queryPermission = async () => "prompt";
+    file.requestPermission = async () => "granted";
+    const m = new FileMirror(store(file), (d) => buildBackup(d, 2), 0, () => 0, absorb);
+    await m.init(mine);
+    expect(m.status.state).toBe("paused");
+    return m;
+  };
+  it("stays in error, never active, and leaves the file alone", async () => {
+    const file = fakeFile("damaged");
+    const m = await paused(file);
+    const seen: string[] = [];
+    m.subscribe((s) => seen.push(s.state));
+    await m.resume();
+    expect(m.status.state).toBe("error");
+    expect(seen).not.toContain("active");
+    m.schedule(mine);
+    await m.flush();
+    expect(file.text).toBe("damaged");
+  });
+  it("stays paused when the browser gives no answer, and recovers later", async () => {
+    const file = fakeFile("");
+    const m = await paused(file);
+    file.requestPermission = async () => { throw new DOMException("no gesture", "SecurityError"); };
+    await expect(m.resume()).resolves.toBeUndefined();
+    expect(m.status.state).toBe("paused");
+    file.requestPermission = async () => "granted";
+    await m.resume();
+    expect(m.status.state).toBe("active");
+    expect(parseBackup(file.text, TODAY).claims.map((c) => c.id)).toEqual(["mine"]);
+  });
+  it("what was typed while the file was read is written too", async () => {
+    const file = fakeFile("");
+    const typed = docOf(...mine.claims, claim({ id: "typed" }));
+    // As in the app: what was typed is stored, and the file is merged into it.
+    const m = await paused(file, async (t) => mergeDocs(typed, parseBackup(t, TODAY)));
+    const getFile = file.getFile;
+    file.getFile = async () => { m.schedule(typed); file.getFile = getFile; return getFile(); };
+    await m.resume();
+    await m.flush();
+    expect(parseBackup(file.text, TODAY).claims.map((c) => c.id)).toContain("typed");
+  });
+});
+
+describe("what the linked file brings is announced (D3)", () => {
+  const theirs = docOf(claim({ id: "theirs", mod: 6 }));
+  it("at start, on resume and at each write; what came before anyone listened is given at once", async () => {
+    const file = fakeFile(buildBackup(theirs, 1));
+    const m = new FileMirror(store(file), (d) => buildBackup(d, 2), 0, () => 0, async (t) => parseBackup(t, TODAY));
+    await m.init(docOf());
+    const seen: string[][] = [];
+    m.onAbsorbed((d) => seen.push(d.claims.map((c) => c.id)));
+    expect(seen).toEqual([["theirs"]]);
+    file.text = buildBackup(docOf(claim({ id: "later" })), 3);
+    m.schedule(docOf());
+    await m.flush();
+    expect(seen.at(-1)).toEqual(["later"]);
+  });
+});
+
+describe("a drive that does not answer (S2)", () => {
+  it("flush gives up after its limit, and the late answer no longer changes anything once unlinked", async () => {
+    const file = fakeFile("");
+    const m = new FileMirror(store(file), (d) => buildBackup(d, 2), 0, () => 0, async (t) => parseBackup(t, TODAY));
+    await m.init(docOf());
+    let answer!: () => void;
+    file.getFile = () => new Promise((r) => { answer = () => r({ text: async () => "damaged" }); }) as never;
+    m.schedule(docOf(claim({ id: "x" })));
+    const t0 = Date.now();
+    expect(await m.flush(40)).toBe(false);
+    expect(Date.now() - t0).toBeLessThan(1000);
+    await m.disable();
+    answer();
+    await new Promise((r) => setTimeout(r, 5));
+    expect(m.status.state).toBe("off");
+  });
+});
+
+describe("no IndexedDB (D7)", () => {
+  it("the automatic copy to a file still works, and brings back what the file holds", async () => {
+    const { openStorage } = await import("../src/storage/startup");
+    expect(typeof indexedDB).toBe("undefined");
+    const opened = await openStorage();
+    expect(opened.persistent).toBe(false);
+    expect(opened.mirror?.initialized).toBe(true);
+    const file = fakeFile(buildBackup(docOf(claim({ id: "in-file" })), 1));
+    await opened.mirror!.enable(file);
+    opened.mirror!.schedule(await opened.storage.save(docOf(claim({ id: "typed" }))));
+    await opened.mirror!.flush();
+    expect(parseBackup(file.text, TODAY).claims.map((c) => c.id).sort()).toEqual(["in-file", "typed"]);
+    expect((await opened.storage.load()).claims).toHaveLength(2);
   });
 });

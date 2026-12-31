@@ -333,6 +333,21 @@ test.describe("review fixes: dates, prefill guard, restored backups", () => {
     await expect(banner(page)).toContainText("Your last backup is 60 days old");
   });
 
+  test("importing another device's file does not hide that this device was never backed up", async ({ page }, info) => {
+    const { writeFile } = await import("node:fs/promises");
+    const file = info.outputPath("other-device.json");
+    const other = { ...historyData.claims[0]!, id: "other", label: "From the other device" };
+    await writeFile(file, JSON.stringify({ version: 3, app: "refund-tracker", exportedAt: new Date().toISOString(), deleted: {}, claims: [other] }));
+    await start(page, { data: historyData });
+    await expect(banner(page)).toContainText("You have not exported a backup yet");
+    await openMenu(page);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByRole("button", { name: "Import a backup" }).click()]);
+    await chooser.setFiles(file);
+    await page.getByRole("dialog").getByRole("button", { name: "Import" }).click();
+    await expect(page.locator(".toast")).toContainText("1 expense added");
+    await expect(banner(page)).toContainText("You have not exported a backup yet");
+  });
+
   test("a backup date from the future is ignored", async ({ page }) => {
     await page.goto("/");
     await page.evaluate(() => localStorage.setItem("refund-tracker-backup", JSON.stringify({ lastBackupAt: Date.now() + 400 * 86_400_000 })));

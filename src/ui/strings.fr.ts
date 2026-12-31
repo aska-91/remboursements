@@ -17,7 +17,7 @@ export const fr: Strings = {
   loading: "Chargement…",
   startFailed: "Les données de cet appareil n'ont pas pu être ouvertes. Fermez les autres fenêtres de l'application et réessayez. Rien n'a été effacé.",
   startRetry: "Réessayer",
-  storageNotPersistent: "Stockage indisponible dans cette fenêtre : les modifications seront perdues à sa fermeture.",
+  storageNotPersistent: "Stockage indisponible dans cette fenêtre : les modifications seront perdues à sa fermeture, sauf si vous exportez une sauvegarde ou enregistrez dans un fichier (menu Sauvegarde).",
   migrated: (n) => `${plural(n, "dépense importée", "dépenses importées")} depuis la version précédente.`,
   saveFailed: "Enregistrement impossible sur cet appareil. La dernière modification risque d'être perdue si vous fermez l'application.",
 
@@ -381,7 +381,7 @@ export const fr: Strings = {
     realFileInDemo: "Ce fichier contient de vraies données. La démonstration n'est pas protégée comme vos propres données : seul un fichier exporté depuis la démonstration peut y être importé.",
     invalidFile: "Ce fichier n'est pas une sauvegarde valide",
     confirmTitle: "Importer une sauvegarde",
-    confirmMessage: (n) => `Fusionner ${n === 1 ? "la" : "les"} ${plural(n, "dépense", "dépenses")} de ce fichier avec vos données ? Rien n'est perdu : pour chaque dépense, la version la plus récente est gardée.`,
+    confirmMessage: (n) => `Fusionner ${n === 1 ? "la" : "les"} ${plural(n, "dépense", "dépenses")} de ce fichier avec vos données ? Rien n'est perdu\u00a0: une version plus récente remplace l'ancienne, et une dépense modifiée des deux côtés garde les remboursements et l'historique des deux.`,
     confirmOk: "Importer",
     imported: (added, updated, removed) =>
       added + updated + removed === 0

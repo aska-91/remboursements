@@ -63,6 +63,8 @@ export interface Item {
   refused: boolean;
   refusedReason: string;
   lastChase: Ymd;
+  /** When this line last changed (the time of the journal entry), to merge two devices line by line. Absent in older data. */
+  mod?: Timestamp;
 }
 
 export interface Claim {
@@ -96,6 +98,8 @@ export interface Claim {
   sentDate: Ymd;
   log: JournalEntry[];
   mod: Timestamp;
+  /** When the expense itself last changed (edited, sent, returned, cancelled, archived), as opposed to a line or a note. Absent in older data. */
+  infoMod?: Timestamp;
   items: Item[];
 }
 
