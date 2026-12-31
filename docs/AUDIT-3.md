@@ -25,6 +25,17 @@ Relecteur indépendant (lecture seule, scripts jetables) + vérifications propre
 | **R5, R6** | anneau sans `NaN` ; campagne reprise par le pré-remplissage | `e2e/rules.spec.ts`, `e2e/reminder-copy.spec.ts` |
 | **U6, U7, U8, S6** | zone de message toujours présente ; Guide aligné sur l'interface ; espaces insécables à l'écran ; titre de page neutre à l'impression | `e2e/rules.spec.ts`, `guide.test.ts`, `i18n.test.ts`, `e2e/history.spec.ts` |
 
+### Après la relecture de la PR 18
+| Constat | Correction | Tests |
+|---|---|---|
+| Une note ou un envoi plus récent annulait une correction de montant, une annulation ou un retour | dates par partie (`stamps.ts`), reprises du journal pour les anciennes données | `merge.test.ts` |
+| Réception corrigée à la baisse, réception annulée, ligne supprimée : l'ancienne valeur revenait | la dernière action sur la ligne gagne ; versements distincts additionnés ; dépense à vérifier nommée à l'import | `merge.test.ts`, `e2e/two-devices.spec.ts` |
+| « 12€50 » et « 12 50 » lus 1 250 € | 12,50 € pour le premier, refus du second | `budget.test.ts`, `e2e/amounts.spec.ts` |
+| Un disque muet bloquait la copie, même après changement de fichier | 3 s par étape, fichier précédent abandonné, « actif » seulement après écriture | `integrity.test.ts` |
+| Focus perdu après suppression, tri lent, formulaire fermé sans explication, montants à renseigner oubliés | `focusNext.ts`, `list.ts`, `App.tsx`, `Overview.tsx` | `e2e/two-devices.spec.ts`, `e2e/rules.spec.ts` (tri : mesuré, sans test) |
+
+**Limites connues de la fusion** : la même partie modifiée sur deux appareils ne garde qu'une valeur (l'historique garde les deux actions ; la dépense est signalée à l'import, mais pas lors de la fusion silencieuse du fichier automatique). Avec trois appareils, le résultat intermédiaire peut dépendre de l'ordre des échanges ; tous se rejoignent une fois que chacun a reçu le résultat des autres.
+
 **Reste à faire** : D5 (montée de version de la base, avant les pièces jointes), D6, D8, D9, D13 (l'effacement laisse le code et la langue ; le Guide le dit maintenant), D14, D15, P1 (liste 50 par 50), U5, S3, S4, S5, C2, C3.
 **À vérifier par l'utilisateur** : les montants déjà enregistrés avec U1 ne peuvent pas être corrigés automatiquement ; relire les dépenses anormalement élevées (×100).
 
