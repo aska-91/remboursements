@@ -58,9 +58,9 @@ export function useLock(opened: OpenedStorage): LockState {
     let lastActivity = Date.now();
     let hiddenAt: number | null = document.hidden ? Date.now() : null;
     const check = () => {
-      // Never throw away a half-filled expense form: lock once it is closed.
-      if (document.querySelector("dialog.modal-wide[open]")) return;
-      if (shouldLock({ now: Date.now(), lastActivity, hiddenAt, autoLockMinutes: config.autoLockMinutes })) void lockNow();
+      // Only an expense form with something typed gets more time; any other open window (the guide, a budget…) locks as usual.
+      const unsaved = !!document.querySelector("dialog[open] [data-dirty]");
+      if (shouldLock({ now: Date.now(), lastActivity, hiddenAt, autoLockMinutes: config.autoLockMinutes, unsaved })) void lockNow();
     };
     const active = () => { lastActivity = Date.now(); };
     const visibility = () => {

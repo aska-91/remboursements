@@ -170,6 +170,8 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
   };
 
   const [error, setError] = useState("");
+  /** Something was typed or chosen: the automatic lock then waits longer (see useLock). */
+  const [dirty, setDirty] = useState(false);
   /** A save was refused because of an amount: every wrong one says so. */
   const [amountsRefused, setAmountsRefused] = useState(false);
   /**
@@ -234,7 +236,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
 
   return (
     <Dialog title={editing ? strings.form.editTitle : copyOf ? strings.form.copyTitle : strings.form.newTitle} size="wide" onClose={onClose}>
-      <form class="stack" onSubmit={submit}>
+      <form class="stack" onSubmit={submit} onInput={() => setDirty(true)} data-dirty={dirty ? "" : undefined}>
         {copyOf && <p class="hint" role="status">{strings.form.copiedFrom(copyOf.label, copyOf.date)}</p>}
         <div class="grid2">
           <label class="f">{strings.form.date}<input type="date" required min="1950-01-01" max="2149-12-31" value={date} onInput={val(changeDate)} /></label>
@@ -339,7 +341,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
         <fieldset class="lines">
           <div class="row spread">
             <legend>{strings.form.refundsBlock}</legend>
-            <button type="button" class="btn small" onClick={addRow}>{strings.form.addLine}</button>
+            <button type="button" class="btn small" onClick={() => { setDirty(true); addRow(); }}>{strings.form.addLine}</button>
           </div>
           {rows.map((r, k) => (
             <div class="exp-row" key={r.id} role="group" aria-label={strings.form.lineLabel(k + 1)}>
@@ -357,7 +359,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
               {r.locked ? (
                 <p class="hint rm" id={`locked-${r.id}`}>{strings.form.lockedLine}</p>
               ) : (
-                <button type="button" class="btn small rm" onClick={() => setRows(rows.filter((x) => x.id !== r.id))}>
+                <button type="button" class="btn small rm" onClick={() => { setDirty(true); setRows(rows.filter((x) => x.id !== r.id)); }}>
                   {strings.form.removeLine}
                 </button>
               )}

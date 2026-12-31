@@ -200,7 +200,6 @@ tbody th { font-weight: 600; }
 .menu summary { list-style: none; display: inline-flex; align-items: center; }
 .menu summary::-webkit-details-marker { display: none; }
 .menu-pop { position: absolute; right: 0; top: calc(100% + 6px); background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 6px; display: flex; flex-direction: column; gap: 2px; width: min(290px, calc(100vw - 32px)); z-index: 5; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }
-@media (max-width: 520px) { .menu-pop { position: fixed; left: 16px; right: 16px; top: auto; width: auto; } }
 .menu-pop label.chk { padding: 10px; min-height: 40px; align-items: center; }
 .menu-pop button { text-align: left; border: 0; background: none; padding: 10px; border-radius: 8px; cursor: pointer; min-height: 40px; }
 .menu-pop button:hover, .menu-pop button:focus-visible { background: var(--accent-soft); }
@@ -243,7 +242,13 @@ tbody th { font-weight: 600; }
 .banner.warn { background: var(--wait-bg); color: var(--wait); font-weight: 500; }
 .menu-section { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 8px; display: flex; flex-direction: column; gap: 2px; }
 .menu-section strong { font-size: 13px; padding: 0 10px; }
-.menu-pop { max-height: calc(100dvh - 120px); overflow-y: auto; }
+.menu-pop { max-height: calc(100dvh - 120px); overflow-y: auto; overscroll-behavior: contain; }
+/* A small screen (a phone, or a page zoomed to 400%): a sheet at the bottom, always whole on the screen, so that its last
+   button can be reached. The strip left above it is there to close it with a tap. */
+@media (max-width: 520px), (max-height: 560px) {
+  .menu-pop { position: fixed; top: auto; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 72px); z-index: 15; }
+}
+@media (max-width: 520px) { .menu-pop { left: 8px; width: auto; } }
 .autosave-state { color: var(--ok); }
 .menu-section .hint { border-top: 0; margin-top: 0; padding-top: 2px; }
 

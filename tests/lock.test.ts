@@ -117,6 +117,12 @@ describe("automatic locking", () => {
     expect(shouldLock({ ...base, now: base.now + 2 * 60_000, hiddenAt: base.now })).toBe(false);
     expect(shouldLock({ ...base, now: base.now + 5 * 60_000, hiddenAt: base.now, lastActivity: base.now + 4 * 60_000 })).toBe(true);
   });
+  it("a half-filled expense form gets three times the delay (at most half an hour more), then locks too", () => {
+    for (const [minutes, limit] of [[1, 3], [5, 15], [15, 45], [30, 60]] as const) {
+      const at = (m: number) => shouldLock({ ...base, autoLockMinutes: minutes, unsaved: true, now: base.lastActivity + m * 60_000 });
+      expect(at(limit) && !at(limit - 0.1), String(minutes)).toBe(true);
+    }
+  });
   it("'only when I lock it' never locks by itself", () => {
     expect(shouldLock({ ...base, autoLockMinutes: 0, now: base.now + 999 * 60_000, hiddenAt: base.now })).toBe(false);
   });

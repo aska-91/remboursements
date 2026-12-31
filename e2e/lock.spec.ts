@@ -102,6 +102,35 @@ test.describe("code lock", () => {
     await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
   });
 
+  test("locks while the guide is open; a half-filled expense form gets more time, not forever", async ({ page }) => {
+    await page.clock.install();
+    await start(page, { data: demoData() });
+    await setCode(page, "pass1234", "After 1 minute without use");
+    await page.getByRole("button", { name: "Guide", exact: true }).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.clock.fastForward(75_000);
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+
+    const unlock = async () => {
+      await page.getByLabel("Code", { exact: true }).fill("pass1234");
+      await page.getByRole("button", { name: "Unlock" }).click();
+      await expect(page.locator(".chip").first()).toBeVisible();
+    };
+    await unlock();
+    // Opened but nothing typed: nothing to lose, it locks.
+    await page.getByRole("button", { name: "+ New expense" }).click();
+    await page.clock.fastForward(75_000);
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+    await unlock();
+    await page.getByRole("button", { name: "+ New expense" }).click();
+    await page.getByLabel("Description (who, what)").fill("Half typed");
+    await page.clock.fastForward(90_000);
+    await expect(page.getByLabel("Description (who, what)")).toHaveValue("Half typed");
+    await page.clock.fastForward(120_000);
+    await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  });
+
   test("change and remove the code; the old one stops working", async ({ page }) => {
     await start(page, { data: demoData() });
     await setCode(page, "pass1234");
