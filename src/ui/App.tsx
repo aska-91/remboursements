@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "preact/hooks";
+import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import * as A from "../domain/actions";
 import { openStorage, type OpenedStorage } from "../storage/startup";
 import { NewerDatabaseError } from "../storage/indexedDb";
@@ -32,6 +32,7 @@ import { flushSaves, useAppData } from "./useAppData";
 import { useAutoSave } from "./useAutoSave";
 import { useBackupReminder } from "./useBackupReminder";
 import { useReminders } from "./useReminders";
+import { useUpdate } from "./update";
 import { InsightsView } from "./InsightsView";
 import { GuideDialog, type GuideTarget } from "./dialogs/GuideDialog";
 import type { InsightScope } from "../domain/insights";
@@ -107,6 +108,7 @@ function stillThere(d: DialogSpec, doc: Doc): boolean {
 function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) {
   useStepAside(opened, letGo);
   const [notice, setNotice] = useState(takeNotice);
+  const update = useUpdate();
   const [toastMsg, toast] = useToast();
   const data = useAppData(opened, () => toast(strings.clock.refused));
   const [lang, setLangState] = useState<Lang>(getLang());
@@ -130,7 +132,10 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
   const backup = useBackupReminder(data.doc, { autosaveActive: autosave.status.state === "active" || !autosave.ready, demo: !!opened.demo, today: data.today });
   const reminders = useReminders(data.doc, { demo: !!opened.demo, today: data.today });
   const lock = useLock(opened);
-  const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data]);
+  // Made again only when they would do or say something else, so that the cards are not all drawn again at each change.
+  const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data.updateClaim, data.updateDoc, data.today, lang]);
+  const addExpense = useCallback(() => setDialog({ kind: "form" }), []);
+  const seeDemo = useCallback(() => void startDemo().then((ok) => { if (!ok) toast(strings.demo.unavailable); }), []);
   const close = () => setDialog(null);
   // What the open dialog is about was deleted in another window: say why the form goes away.
   const gone = !!dialog && !stillThere(dialog, data.doc);
@@ -230,6 +235,12 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
             <button type="button" class="btn small primary" onClick={() => void leaveDemo()}>{strings.demo.leave}</button>
           </div>
         )}
+        {update && !letGo && (
+          <div class="banner no-print" role="status">
+            <span>{strings.update.ready}</span>
+            <button type="button" class="btn small" onClick={() => void update()}>{strings.update.reload}</button>
+          </div>
+        )}
         {letGo && <p class="banner warn" role="alert">{strings.superseded}</p>}
         {notice && (
           <div class="banner warn no-print" role="status">
@@ -283,14 +294,14 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
         ) : (
           <div class="layout">
             <aside class="side no-print">
-              <Tiles claims={data.doc.claims} today={data.today} />
+              <Tiles lang={lang} claims={data.doc.claims} today={data.today} />
               <ToDo claims={data.doc.claims} today={data.today} actions={actions} />
               <BudgetAlerts claims={data.doc.claims} budgets={budgets} today={data.today} onSeeAll={() => setView("budgets")} />
-              <Sources claims={data.doc.claims} today={data.today} />
-              <YearTotals claims={data.doc.claims} today={data.today} />
+              <Sources lang={lang} claims={data.doc.claims} today={data.today} />
+              <YearTotals lang={lang} claims={data.doc.claims} today={data.today} />
             </aside>
             <main class="main">
-              <ClaimList lang={lang} claims={data.doc.claims} today={data.today} actions={actions} onAdd={() => setDialog({ kind: "form" })} onDemo={opened.demo ? undefined : () => void startDemo().then((ok) => { if (!ok) toast(strings.demo.unavailable); })} />
+              <ClaimList lang={lang} claims={data.doc.claims} today={data.today} actions={actions} onAdd={addExpense} onDemo={opened.demo ? undefined : seeDemo} />
             </main>
           </div>
         )}

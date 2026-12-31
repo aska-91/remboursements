@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
 import { focusNeighbour } from "./focusNext";
 import { useSessionState } from "./useSessionState";
 import type { Category, Claim, Ymd } from "../domain/types";
@@ -6,7 +6,11 @@ import { CATEGORIES } from "../domain/types";
 import { LIST_FILTERS, listClaims, matchesFilter, type ListFilter } from "../domain/list";
 import type { ClaimActions } from "./claimActions";
 import { ClaimCard } from "./ClaimCard";
+import { memo } from "./memo";
 import { strings } from "./strings";
+
+/** Cards drawn at first, and at each "Show more". */
+export const PAGE = 50;
 
 const categoryLabel = (c: Category) => strings.categories[c];
 
@@ -21,10 +25,15 @@ interface Props {
   onDemo?: () => void;
 }
 
-export function ClaimList({ lang, claims, today, actions, onAdd, onDemo }: Props) {
-  const [filter, setFilter] = useSessionState<ListFilter>("list.filter", "in_progress");
-  const [search, setSearch] = useSessionState("list.search", "");
-  const [category, setCategory] = useSessionState<Category | "all">("list.category", "all");
+export const ClaimList = memo(function ClaimList({ lang, claims, today, actions, onAdd, onDemo }: Props) {
+  const [filter, setFilterState] = useSessionState<ListFilter>("list.filter", "in_progress");
+  const [search, setSearchState] = useSessionState("list.search", "");
+  const [category, setCategoryState] = useSessionState<Category | "all">("list.category", "all");
+  const [limit, setLimit] = useSessionState("list.limit", PAGE);
+  // Another question asked to the list: it starts from its top again.
+  const setFilter = (f: ListFilter) => { setFilterState(f); setLimit(PAGE); };
+  const setSearch = (s: string) => { setSearchState(s); setLimit(PAGE); };
+  const setCategory = (c: Category | "all") => { setCategoryState(c); setLimit(PAGE); };
 
   const rows = useMemo(
     () => listClaims(claims, { filter, search, category, categoryLabel }, today),
@@ -37,6 +46,17 @@ export function ClaimList({ lang, claims, today, actions, onAdd, onDemo }: Props
 
   const section = useRef<HTMLElement>(null);
   useEffect(() => focusNeighbour(section.current), [claims]);
+  // "Show more" may go away once everything is shown, and what it added is above it: the focus goes to the first card added.
+  const firstNew = useRef("");
+  useLayoutEffect(() => {
+    const title = firstNew.current && document.getElementById(`claim-${firstNew.current}`);
+    firstNew.current = "";
+    if (!title) return;
+    title.tabIndex = -1;
+    title.focus();
+  }, [limit]);
+  const shown = rows.slice(0, limit);
+  const more = Math.min(PAGE, rows.length - shown.length);
 
   return (
     <section class="list-section" ref={section} aria-label={strings.listLabel}>
@@ -57,9 +77,11 @@ export function ClaimList({ lang, claims, today, actions, onAdd, onDemo }: Props
         </select>
       </div>
 
-      <div class="list" aria-live="polite">
+      {/* The number only: the list itself would be read out whole at each change. */}
+      <p class="sr-only" role="status">{strings.listCount(shown.length, rows.length)}</p>
+      <div class="list">
         {rows.length ? (
-          rows.map((c) => <ClaimCard key={c.id} c={c} today={today} actions={actions} />)
+          shown.map((c) => <ClaimCard key={c.id} c={c} today={today} actions={actions} />)
         ) : (
           <div class="empty">
             <p>{claims.length ? strings.emptyView : strings.emptyAll}</p>
@@ -72,6 +94,12 @@ export function ClaimList({ lang, claims, today, actions, onAdd, onDemo }: Props
           </div>
         )}
       </div>
+      {more > 0 && (
+        <div class="list-more">
+          <span class="meta">{strings.listCount(shown.length, rows.length)}</span>
+          <button type="button" class="btn" onClick={() => { firstNew.current = rows[limit]!.id; setLimit(limit + PAGE); }}>{strings.showMore(more)}</button>
+        </div>
+      )}
     </section>
   );
-}
+});

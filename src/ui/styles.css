@@ -65,6 +65,8 @@ h1 { font-family: var(--font-display); font-size: 28px; line-height: 1.1; margin
 .filters input[type="search"] { flex: 1 1 200px; }
 @media (max-width: 520px) { .filters select { flex: 1 1 100%; } }
 
+.list-more { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: center; }
+
 /* ---------- cards ---------- */
 .list { display: flex; flex-direction: column; gap: 12px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -277,7 +279,8 @@ tbody th { font-weight: 600; }
 .breakdown tr.total-row th, .breakdown tr.total-row td { font-weight: 700; border-top: 2px solid var(--line); }
 
 .timeline-wrap { display: flex; flex-direction: column; gap: 18px; }
-.month { display: flex; flex-direction: column; gap: 8px; }
+/* Months far from the screen are neither laid out nor painted until they are scrolled to (or printed). */
+.month { display: flex; flex-direction: column; gap: 8px; content-visibility: auto; contain-intrinsic-size: auto 900px; }
 .month-head { display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline; justify-content: space-between; border-bottom: 2px solid var(--line); padding-bottom: 6px; }
 .month-head h4 { margin: 0; font-family: var(--font-display); font-size: 18px; text-transform: capitalize; }
 .timeline { position: relative; display: flex; flex-direction: column; gap: 10px; padding-left: 22px; }
@@ -368,6 +371,7 @@ svg.chart .live-dot { fill: var(--accent); stroke: var(--surface); stroke-width:
   svg.chart { max-width: 100%; height: auto; }
   /* Colours that are part of the meaning must print even when 'background graphics' is off (Chrome's default). */
   .swatch, .bar, .bar i, .pill, .tile.main { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .month { content-visibility: visible; }
   .month-head { break-after: avoid; }
   .tablewrap { overflow: visible; }
   a { color: inherit; }

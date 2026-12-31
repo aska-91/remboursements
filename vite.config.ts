@@ -9,8 +9,10 @@ export default defineConfig({
   plugins: [
     preact(),
     VitePWA({
-      registerType: "autoUpdate",
-      workbox: { globPatterns: ["**/*.{js,css,html,svg,png,woff2}"], importScripts: ["notify-sw.js"] },
+      // A new version waits until the person asks for it (src/ui/update.ts, which also registers the service worker).
+      registerType: "prompt",
+      injectRegister: false,
+      workbox: { clientsClaim: true, globPatterns: ["**/*.{js,css,html,svg,png,woff2}"], importScripts: ["notify-sw.js"] },
       includeAssets: ["icon.svg", "apple-touch-icon.png"],
       manifest: {
         id: "./",

@@ -1,10 +1,10 @@
 import type { Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { expect, saved, start, test } from "./fixtures";
+import { expect, saved, start, test, showWholeList } from "./fixtures";
 
 const openForm = (page: Page) => page.getByRole("button", { name: "+ New expense" }).click();
 const field = (f: ReturnType<Page["getByRole"]>, label: string) => f.locator("label.f", { hasText: label }).locator("select, input").first();
-const allView = (page: Page) => page.locator("button.chip", { hasText: /^All/ }).click();
+const allView = async (page: Page) => { await page.locator("button.chip", { hasText: /^All/ }).click(); await showWholeList(page); };
 
 async function fill(page: Page, opts: { family: string; label: string; amount: string; sub?: string; who?: string }) {
   await openForm(page);

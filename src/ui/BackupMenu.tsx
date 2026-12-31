@@ -33,8 +33,18 @@ interface Props {
   openLock: (mode: "set" | "change" | "remove") => void;
 }
 
+async function storageKept(): Promise<boolean | undefined> {
+  try {
+    return await navigator.storage?.persisted?.();
+  } catch {
+    return undefined;
+  }
+}
+
 export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, demo, lock, openLock }: Props) {
   const [withLabels, setWithLabels] = useState(false);
+  /** Did the browser promise to keep the data (asked at start-up, see openStorage)? undefined: it does not say. */
+  const [kept, setKept] = useState<boolean | undefined>();
   const menu = useRef<HTMLDetailsElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const close = () => { if (menu.current) menu.current.open = false; };
@@ -151,7 +161,7 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
   };
 
   return (
-    <details class="menu" ref={menu} onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) reminders.refresh(); }}>
+    <details class="menu" ref={menu} onToggle={(e) => { if ((e.currentTarget as HTMLDetailsElement).open) { reminders.refresh(); void storageKept().then(setKept); } }}>
       <summary class="btn">{strings.backup.menu}</summary>
       <div class="menu-pop" role="group" aria-label={strings.backup.menu}>
         <button type="button" onClick={exportCsv}>{strings.backup.exportCsv}</button>
@@ -159,6 +169,7 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
         <button type="button" onClick={exportJson}>{strings.backup.exportJson}</button>
         <button type="button" onClick={() => { close(); file.current?.click(); }}>{strings.backup.importJson}</button>
         <p class="hint">{strings.backup.hint}</p>
+        {!demo && kept !== undefined && <p class="hint" id="kept">{kept ? strings.backup.kept : strings.backup.notKept}</p>}
         {!demo && <p class="hint" id="last-backup">{strings.reminder.lastBackup(backup.lastBackupAt ? formatDate(toYmd(backup.lastBackupAt)) : null)}</p>}
         {demo ? (
           <div class="menu-section">

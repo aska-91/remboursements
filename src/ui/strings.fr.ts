@@ -20,6 +20,7 @@ export const fr: Strings = {
   startBlocked: "L'application a été mise à jour, mais une autre fenêtre est encore ouverte sur la version précédente. Terminez-y votre saisie, ou fermez cette fenêtre\u00a0: celle-ci continuera toute seule.",
   startNewer: "Les données de cet appareil ont été ouvertes avec une version de l'application plus récente que celle-ci. Rien n'a été effacé. Rechargez pour obtenir la nouvelle version\u00a0; si ce message revient, fermez toutes les fenêtres de l'application, puis rouvrez-la.",
   startReload: "Recharger",
+  update: { ready: "Une nouvelle version de l'application est prête.", reload: "Recharger" },
   clock: {
     past: (day) => `Cet appareil se croit le ${day}, ce qui n'est pas possible.`,
     future: (day) => `Cet appareil se croit le ${day}, ce qui est sans doute faux.`,
@@ -100,6 +101,8 @@ export const fr: Strings = {
   emptyView: "Aucune dépense dans cette vue.",
   emptyAll: "Aucune dépense suivie pour l'instant.",
   listLabel: "Dépenses",
+  listCount: (shown, total) => (shown < total ? `${plural(shown, "dépense affichée", "dépenses affichées")} sur ${total}` : plural(total, "dépense affichée", "dépenses affichées")),
+  showMore: (n) => `Afficher ${n} de plus`,
 
   live: {
     title: "En direct",
@@ -396,6 +399,8 @@ export const fr: Strings = {
     exportJson: "Exporter une sauvegarde complète",
     importJson: "Importer une sauvegarde",
     hint: "Les données restent sur cet appareil. Exportez régulièrement une sauvegarde pour en garder une copie ailleurs.",
+    kept: "Ce navigateur s'est engagé à garder les données, même si l'appareil manque de place.",
+    notKept: "Ce navigateur ne s'est pas engagé à garder les données\u00a0: il pourrait les effacer si l'appareil manque de place. Installer l'application y remédie en général\u00a0; une sauvegarde vous protège dans tous les cas.",
     csvFile: (date) => `mes-depenses-detail-${date}.csv`,
     jsonFile: (date) => `sauvegarde-mes-depenses-${date}.json`,
     exported: "Fichier enregistré",

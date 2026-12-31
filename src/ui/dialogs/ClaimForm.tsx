@@ -90,7 +90,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
   const shop = category === SHOP_CATEGORY;
   const group = groupOf(category);
   const labelSuggestions = useMemo(() => (editing || copyOf ? [] : labelChoices(claims)), [claims, editing, copyOf]);
-  const storeSuggestions = storeChoices(claims).filter((c) => c.key);
+  const storeSuggestions = useMemo(() => storeChoices(claims).filter((c) => c.key), [claims]);
   const practitionerSuggestions = useMemo(() => practitionerChoices(claims).filter((c) => c.key), [claims]);
   // Ready-made names of the chosen family, then the ones already used (without repeating a name).
   const subSuggestions = useMemo(() => {

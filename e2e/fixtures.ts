@@ -48,6 +48,19 @@ export async function start(page: Page, opts: { demo?: boolean; data?: unknown }
   await page.locator(opts.data ? ".chip" : opts.demo ? ".card" : ".empty").first().waitFor();
 }
 
+/** The list shows fifty expenses at a time: asks for the others until there are none left. */
+export async function showWholeList(page: Page) {
+  const more = page.locator(".list-more button");
+  const total = () => page.locator("button.chip[aria-pressed=true] .c").innerText();
+  const drawn = () => page.locator("article").count();
+  while (await more.count()) {
+    const before = await drawn();
+    await more.click();
+    await expect.poll(drawn).toBeGreaterThan(before);
+  }
+  expect(await drawn()).toBe(Number(await total()));
+}
+
 /** Waits until every change has been written to the device (before a reload). */
 export async function saved(page: Page) {
   await page.waitForFunction(() => !document.documentElement.hasAttribute("data-saving"));

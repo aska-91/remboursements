@@ -19,6 +19,7 @@ export const en = {
   startBlocked: "The app was updated, but another window still has the previous version open. Finish what you are entering there, or close that window: this one goes on by itself.",
   startNewer: "The data on this device was opened with a newer version of the app than this one. Nothing was erased. Reload to get the new version; if this message comes back, close every window of the app, then open it again.",
   startReload: "Reload",
+  update: { ready: "A new version of the app is ready.", reload: "Reload" },
   clock: {
     past: (day: string) => `This device believes it is ${day}, which is not possible.`,
     future: (day: string) => `This device believes it is ${day}, which is probably wrong.`,
@@ -102,6 +103,8 @@ export const en = {
   emptyView: "No expenses in this view.",
   emptyAll: "No expenses tracked yet.",
   listLabel: "Expenses",
+  listCount: (shown: number, total: number) => (shown < total ? `${shown} of ${plural(total, "expense")} shown` : `${plural(total, "expense")} shown`),
+  showMore: (n: number) => `Show ${n} more`,
 
   // ---------- budgets ----------
   live: {
@@ -405,6 +408,8 @@ export const en = {
     exportJson: "Export a full backup",
     importJson: "Import a backup",
     hint: "Data stays on this device. Export a backup regularly to keep a copy elsewhere.",
+    kept: "This browser has agreed to keep the data, even when the device runs short of space.",
+    notKept: "This browser has not promised to keep the data: it could delete it if the device runs short of space. Installing the app usually changes that; a backup protects you in any case.",
     csvFile: (date: string) => `my-expenses-detail-${date}.csv`,
     jsonFile: (date: string) => `my-expenses-backup-${date}.json`,
     exported: "File saved",
