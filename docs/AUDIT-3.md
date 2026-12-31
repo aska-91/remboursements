@@ -54,7 +54,38 @@ Relecteur indépendant (lecture seule, scripts jetables) + vérifications propre
 
 **Limites connues de la fusion** : une réception annulée d'un côté et un versement saisi de l'autre sur la même ligne : la dernière action gagne (dépense signalée) ; deux lignes de la même source modifiées des deux côtés : le changement le plus récent gagne, et dans des données anciennes une « Réception annulée » peut dater les deux lignes (dépense signalée) ; deux versements réellement distincts mais de même montant, saisis chacun sur un appareil, n'en font qu'un (dépense signalée) ; la même partie modifiée sur deux appareils ne garde qu'une valeur (l'historique garde les deux actions ; la dépense est signalée à l'import, mais pas lors de la fusion silencieuse du fichier automatique). Avec trois appareils, le résultat intermédiaire peut dépendre de l'ordre des échanges ; tous se rejoignent une fois que chacun a reçu le résultat des autres.
 
-**Reste à faire** : D5 (montée de version de la base, avant les pièces jointes), D6, D8, D9, D13 (l'effacement laisse le code et la langue ; le Guide le dit maintenant), D14, D15, P1 (liste 50 par 50), U5, S3, S4, S5, C2, C3.
+## Corrigé (branche `fix/audit-3-b`)
+| Constat | Correction | Tests |
+|---|---|---|
+| **D5** montée de version de la base | une étape par version, qui ne crée que ce qui manque ; messages quand une autre fenêtre bloque ou quand la base vient d'une version plus récente | `upgrade.test.ts`, `e2e/upgrade.spec.ts` |
+| **D6** horloge fausse | rien n'est enregistré tant que la date est impossible (avant la version de l'application, plus de 5 ans après la dernière date connue) ; les dates de plus d'un an en avance sont ramenées à la lecture (`src/domain/clock.ts`) | `clock.test.ts`, `e2e/clock.spec.ts` |
+| **D8** suppressions sans limite | gardées quel que soit leur âge (une vieille sauvegarde ne doit rien ressusciter) ; 20 000 au plus, les plus anciennes partent d'abord, jamais celles des récurrences existantes | `clock.test.ts` |
+| **D9, D10, D14** | budgets et récurrences comptés à l'import ; fichier d'une version plus récente expliqué ; dates de 1950 à 2100, celles d'un fichier corrigées et signalées | `clock.test.ts`, `e2e/clock.spec.ts`, `e2e/autosave.spec.ts` |
+| **D13** effacement | code et langue oubliés aussi ; continue si la copie automatique ne s'arrête pas, et le dit | `e2e/autosave.spec.ts` |
+| **D15** récurrence terminée | reprend à partir d'aujourd'hui | `recurring.test.ts` |
+| **P1** grandes listes | 50 dépenses, « Afficher 50 de plus », cartes redessinées seulement si elles changent, mois lointains de l'historique non mis en page | `e2e/list.spec.ts`, mesures ci-dessous |
+| **P2, P3** | la nouvelle version attend le bouton « Recharger » ; le menu dit si le navigateur s'est engagé à garder les données | `e2e/update.spec.ts` |
+| **U4, U5** | seul le nombre de dépenses est annoncé ; bords des champs et barres de famille à 3:1 au moins, clair et sombre | `e2e/list.spec.ts`, `contrast.test.ts` |
+| **S3** politique de sécurité | seuls les fichiers de l'application, aucun script en ligne, aucune connexion depuis la page | `e2e/csp.spec.ts` (tous les autres tests navigateur échouent aussi à la moindre infraction) |
+| **S4** | 600 000 tours pour les nouveaux codes, anciens renforcés au déverrouillage suivant | `lock.test.ts`, `e2e/lock.spec.ts` |
+| **S5** | la notification ne ramène qu'une fenêtre de cette application | `notifySw.test.ts` (simulé) |
+| **C2, C3, C4** | publication après tous les tests ; actions épinglées ; Dependabot ; plus d'attente fixe dans les tests ; campagne dans les CSV, en dernière colonne pour ne pas décaler les autres | `export.test.ts` |
+
+**Mesures P1** (ordinateur, processeur ralenti 4 fois, en ms ; `PERF=1 npx playwright test perf --workers=1 --project=desktop`) :
+
+| Action | 1 000 avant | 1 000 après | 5 000 avant | 5 000 après |
+|---|---|---|---|---|
+| Ouvrir l'application | 1 439 | 635 | 4 930 | 1 218 |
+| Vue « Tous » | 2 467 | 30 | 11 349 | 67 |
+| Rechercher | 240 | 73 | 929 | 116 |
+| Enregistrer une note | 1 178 | 108 | 4 159 | 238 |
+| Ouvrir le formulaire | 411 | 56 | 1 492 | 115 |
+| Ouvrir l'historique | 1 465 | 495 | 7 555 | 1 488 |
+| Filtrer l'historique | 241 | 135 | 754 | 250 |
+
+**Mesure S4** : 34 ms à 200 000 tours, 103 ms à 600 000 sur la machine de test. Le ralentissement simulé ne s'applique pas à ce calcul (fait hors du fil principal) : pour un téléphone 4 fois plus lent, environ 0,4 s est une estimation, non une mesure.
+
+**Reste** : 10 alertes `npm audit` (outils de construction seulement, aucune dans ce qui est livré), dont la correction imposerait de revenir à d'anciennes versions. D11 et D12, cités dans les demandes, ne sont décrits nulle part dans ce document ni dans l'historique. L'historique reste affiché en entier (non paginé). `frame-ancestors` ne peut pas être posé depuis la page (GitHub Pages ne permet pas d'en-têtes).
 **À vérifier par l'utilisateur** : les montants déjà enregistrés avec U1 ne peuvent pas être corrigés automatiquement ; relire les dépenses anormalement élevées (×100).
 
 ## Élevé
