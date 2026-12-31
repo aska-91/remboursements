@@ -14,6 +14,12 @@ const freshData = () => ({
   claims: historyData.claims.map((c) => ({ ...c, mod: Date.now(), log: [{ t: Date.now(), text: "created" }] })),
 });
 
+/** Moves the clock of the page forward, without waiting. */
+async function aSecondLater(page: Page) {
+  await page.clock.install();
+  await page.clock.fastForward(1000);
+}
+
 test.describe("backup reminder", () => {
   test("data that was never exported: a reminder; exporting from it removes it and is remembered", async ({ page }) => {
     await start(page, { data: historyData });
@@ -166,7 +172,7 @@ test.describe("modelling a new expense on a previous one", () => {
     await expect(f.getByRole("status")).toContainText("Filled in from your expense “Dr Petit, cardiologist” of 18/03/2026");
     // Everything can still be changed, and the copy is saved as a new expense.
     // (A Save within a fraction of a second of the prefill is held back; a person takes longer.)
-    await page.waitForTimeout(700);
+    await aSecondLater(page);
     await f.getByLabel("Amount paid (€)").fill("85");
     await f.getByRole("button", { name: "Save" }).click();
     await expect(page.locator("article", { hasText: "Paid €85.00" })).toHaveCount(1);
@@ -313,7 +319,7 @@ test.describe("review fixes: dates, prefill guard, restored backups", () => {
     await expect(f.getByRole("status")).toContainText("Filled in from your expense");
     expect(await page.locator(".card").count()).toBe(before);
     // The next Save goes through.
-    await page.waitForTimeout(700);
+    await aSecondLater(page);
     await f.getByRole("button", { name: "Save" }).click();
     await expect(f).toBeHidden();
     await expect(page.locator(".card")).toHaveCount(before + 1);
