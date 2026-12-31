@@ -24,6 +24,16 @@ export const fr: Strings = {
     typedTitle: "Recharger maintenant\u00a0?",
     typedMessage: "Ce que vous avez tapé dans la saisie rapide de la vue En direct n'est pas encore ajouté. Recharger le ferait perdre.",
     typedOk: "Recharger et le perdre",
+    menu: "Version",
+    version: (day, id) => `Version du ${day} (${id})`,
+    check: "Chercher une mise à jour",
+    checking: "Recherche…",
+    result: {
+      new: "Nouvelle version disponible\u00a0: appuyez sur Recharger en haut de la page.",
+      current: "À jour",
+      failed: "Vérification impossible. Regardez la connexion, puis réessayez.",
+      none: "Ce navigateur ne garde pas l'application sur l'appareil\u00a0: la dernière version est lue à chaque ouverture de la page.",
+    },
   },
   clock: {
     past: (day) => `Cet appareil se croit le ${day}, ce qui n'est pas possible.`,
@@ -768,6 +778,7 @@ export const fr: Strings = {
         "Verrouillage par code (menu Sauvegarde, Définir un code…)\u00a0: un code de 4 à 64 caractères est demandé à l'ouverture, après un délai sans utilisation ou avec Verrouiller. Il éloigne les curieux\u00a0; il ne chiffre pas vos données, donc les sauvegardes restent lisibles.",
         "Effacer toutes mes données… supprime de cet appareil toutes les dépenses, tous les budgets et toutes les récurrences, après confirmation\u00a0; le code et la langue choisie sont oubliés aussi. Code oublié\u00a0? sur l'écran verrouillé fait la même chose.",
         "Installez-la\u00a0: sur Android, menu > Installer l'application\u00a0; sur ordinateur, l'icône d'installation de la barre d'adresse.",
+        "Nouvelles versions\u00a0: un message apparaît en haut quand l'une est prête, avec le bouton «\u00a0Recharger\u00a0». Tout en bas du menu Sauvegarde se trouvent la version installée et «\u00a0Chercher une mise à jour\u00a0». Si rien ne change, fermez toutes les fenêtres de l'application, puis rouvrez-la.",
       ] },
       { id: "demo", title: "14. Mode démonstration", lead: "Une copie séparée remplie de dépenses inventées couvrant chaque statut, alerte et écran.", points: [
         "Ouvrez-la depuis le menu Sauvegarde (Essayer avec des données d'exemple), ou ajoutez\u00a0?demo à l'adresse. Rien de ce que vous y faites n'est enregistré, et vos propres données ne sont jamais touchées.",

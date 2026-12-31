@@ -88,7 +88,8 @@ async function readAll(db: Db): Promise<{ doc: Doc; repair: boolean }> {
     tx.done,
   ]);
   // Records written by earlier versions may lack newer fields: complete them on the way in.
-  const doc: Doc = { version: 3, claims: claims.map(upgradeClaim), budgets: normalizeBudgets(budgets), recurring: normalizeRecurring(recurring), deleted: normalizeDeleted(deleted) };
+  const now = Date.now();
+  const doc: Doc = { version: 3, claims: claims.map((c) => upgradeClaim(c, now)), budgets: normalizeBudgets(budgets, now), recurring: normalizeRecurring(recurring, now), deleted: normalizeDeleted(deleted, now) };
   return { doc, repair: timesBroughtBack(claims, budgets, recurring, deleted, doc) };
 }
 
@@ -103,7 +104,7 @@ export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): St
       return storage.save({ version: 3, claims: [], budgets: [], recurring: [], deleted: {} }).catch(() => doc);
     },
 
-    async save(doc) {
+    async save(doc, now = Date.now()) {
       // Read, merge and write in a single transaction so concurrent saves cannot interleave.
       const tx = db.transaction(["claims", "meta"], "readwrite");
       const claims = tx.objectStore("claims");
@@ -111,10 +112,10 @@ export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): St
       const raw = await claims.getAll();
       const stored: Doc = {
         version: 3,
-        claims: raw.map(upgradeClaim),
-        budgets: normalizeBudgets(await meta.get("budgets")),
-        recurring: normalizeRecurring(await meta.get("recurring")),
-        deleted: normalizeDeleted(await meta.get("deleted")),
+        claims: raw.map((c) => upgradeClaim(c, now)),
+        budgets: normalizeBudgets(await meta.get("budgets"), now),
+        recurring: normalizeRecurring(await meta.get("recurring"), now),
+        deleted: normalizeDeleted(await meta.get("deleted"), now),
       };
       const merged = mergeDocs(stored, doc);
       const keep = new Set(merged.claims.map((c) => c.id));

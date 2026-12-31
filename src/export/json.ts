@@ -40,13 +40,13 @@ export function backupOddDates(text: string): string[] {
   }
 }
 
-/** Parses a backup file (this app's or the prototype's). Throws if it is not one. */
-export function parseBackup(text: string, today: string): Doc {
+/** Parses a backup file (this app's or the prototype's). Throws if it is not one. `now`: when it is merged, if known (see domain/clock.ts). */
+export function parseBackup(text: string, today: string, now = Date.now()): Doc {
   let raw: unknown;
   try {
     raw = JSON.parse(text.replace(/^﻿/, ""));
   } catch {
     throw new Error("Not JSON");
   }
-  return readDoc(raw, today);
+  return readDoc(raw, today, now);
 }

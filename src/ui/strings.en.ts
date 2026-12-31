@@ -23,6 +23,16 @@ export const en = {
     typedTitle: "Reload now?",
     typedMessage: "What you typed in the quick entry of the Live view has not been added yet. Reloading would lose it.",
     typedOk: "Reload and lose it",
+    menu: "Version",
+    version: (day: string, id: string) => `Version of ${day} (${id})`,
+    check: "Check for an update",
+    checking: "Checking…",
+    result: {
+      new: "New version available: press Reload at the top of the page.",
+      current: "Up to date",
+      failed: "Could not check. Look at the connection, then try again.",
+      none: "This browser does not keep the app on the device: the latest version is read each time the page is opened.",
+    },
   },
   clock: {
     past: (day: string) => `This device believes it is ${day}, which is not possible.`,
@@ -779,6 +789,7 @@ export const en = {
         "Code lock (Backup menu, Set a code…): a code of 4 to 64 characters is asked for when the app is opened, after a delay without use, or when you press Lock now. It keeps curious eyes out; it does not encrypt your data, so backups remain readable.",
         "Erase all my data… removes every expense, budget and recurring expense from this device, after a confirmation; the code and the language you chose are forgotten too. Forgot your code? on the locked screen does the same.",
         "Install it: on Android, menu > Install app; on a computer, the install icon of the address bar.",
+        "New versions: a message appears at the top when one is ready, with the button “Reload”. The Backup menu, at the bottom, shows the installed version and “Check for an update”. If nothing changes, close every window of the app, then open it again.",
       ] },
       { id: "demo", title: "14. Demo mode", lead: "A separate copy filled with invented expenses covering every status, alert and screen.", points: [
         "Open it from the Backup menu (Try with sample data), or add ?demo to the address. Nothing you do there is saved, and your own data is never touched.",

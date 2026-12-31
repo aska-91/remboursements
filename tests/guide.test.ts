@@ -20,7 +20,7 @@ const labels = (): Record<string, string[]> => {
     budgets: [s.budgets.project, s.views.budgets],
     reminders: [s.backup.menu, s.reminders.menu, s.reminders.notify, s.reminders.calendar],
     backup: [s.backup.menu, s.backup.exportJson, s.backup.importJson, s.autosave.choose, s.backup.exportCsv, s.backup.exportList],
-    privacy: [s.lock.menu, s.backup.menu, s.lock.set, s.lock.lockNow, s.erase.menu, s.lock.forgot],
+    privacy: [s.lock.menu, s.backup.menu, s.lock.set, s.lock.lockNow, s.erase.menu, s.lock.forgot, s.update.reload, s.update.check],
     demo: [s.backup.menu, s.demo.try, s.demo.leave],
   };
 };

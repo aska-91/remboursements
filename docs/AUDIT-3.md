@@ -52,7 +52,7 @@ Relecteur indépendant (lecture seule, scripts jetables) + vérifications propre
 | Espaces insécables dans les montants du journal | acceptés à la lecture | `merge.test.ts` |
 | Arrêt de la copie automatique pendant une écriture lente : derniers changements absents, sans le dire | ils sont écrits aussi (10 s au plus) ; sinon le message le dit | `integrity.test.ts` |
 
-**Limites connues de la fusion** : une réception annulée d'un côté et un versement saisi de l'autre sur la même ligne : la dernière action gagne (dépense signalée) ; deux lignes de la même source modifiées des deux côtés : le changement le plus récent gagne, et dans des données anciennes une « Réception annulée » peut dater les deux lignes (dépense signalée) ; deux versements réellement distincts mais de même montant, saisis chacun sur un appareil, n'en font qu'un (dépense signalée) ; la même partie modifiée sur deux appareils ne garde qu'une valeur (l'historique garde les deux actions ; la dépense est signalée à l'import, mais pas lors de la fusion silencieuse du fichier automatique). Avec trois appareils, le résultat intermédiaire peut dépendre de l'ordre des échanges ; tous se rejoignent une fois que chacun a reçu le résultat des autres.
+**Limites connues de la fusion** (les annulations et les versements répétés ont été repris ensuite, voir `fix/audit-3-d`) : deux lignes de la même source modifiées des deux côtés : le changement le plus récent gagne, et dans des données anciennes une « Réception annulée » peut dater les deux lignes (dépense signalée) ; deux versements réellement distincts mais de même montant, saisis chacun sur un appareil, n'en font qu'un (dépense signalée) ; la même partie modifiée sur deux appareils ne garde qu'une valeur (l'historique garde les deux actions ; la dépense est signalée à l'import, mais pas lors de la fusion silencieuse du fichier automatique). Avec trois appareils, le résultat intermédiaire peut dépendre de l'ordre des échanges ; tous se rejoignent une fois que chacun a reçu le résultat des autres.
 
 ## Corrigé (branche `fix/audit-3-b`)
 | Constat | Correction | Tests |
@@ -85,7 +85,7 @@ Relecteur indépendant (lecture seule, scripts jetables) + vérifications propre
 
 **Mesure S4** : 34 ms à 200 000 tours, 103 ms à 600 000 sur la machine de test. Le ralentissement simulé ne s'applique pas à ce calcul (fait hors du fil principal) : pour un téléphone 4 fois plus lent, environ 0,4 s est une estimation, non une mesure.
 
-**Reste** : 10 alertes `npm audit` (outils de construction seulement, aucune dans ce qui est livré), dont la correction imposerait de revenir à d'anciennes versions. D11 et D12, cités dans les demandes, ne sont décrits nulle part dans ce document ni dans l'historique. L'historique reste affiché en entier (non paginé). `frame-ancestors` ne peut pas être posé depuis la page (GitHub Pages ne permet pas d'en-têtes).
+**Reste** : voir « Reste à faire, point par point » dans la partie `fix/audit-3-d`.
 **À vérifier par l'utilisateur** : les montants déjà enregistrés avec U1 ne peuvent pas être corrigés automatiquement ; relire les dépenses anormalement élevées (×100).
 
 ## Corrigé (branche `fix/audit-3-c`, après la relecture de la PR 19)
@@ -107,6 +107,59 @@ Relecteur indépendant (lecture seule, scripts jetables) + vérifications propre
 | Second refus identique non relu par un lecteur d'écran ; filtres remis à zéro sans le dire ; port écrit en dur dans un test | message recréé à chaque refus (tous les formulaires) ; « Filtres effacés pour l'afficher » ; adresse lue dans la configuration | `e2e/clock.spec.ts`, `e2e/list.spec.ts`, `e2e/csp.spec.ts` |
 
 **Limites restantes** : une date en avance de moins d'un an n'est pas touchée ; un vieux fichier gardé tel quel contenant une date en avance redevient crédible quand cette date approche à moins d'un an (l'appareil et le fichier automatique, eux, sont réécrits) ; une suppression faite avec une horloge en avance de plus d'un an l'emporte sur les copies d'avant mi-décembre 2026, mais la dépense, le budget ou la récurrence revient si une copie modifiée plus tard (2027…) existe. À l'inverse, un budget, une récurrence ou une suppression à date fausse, ramené entre le 14 et le 28 décembre 2026, l'emporte sur une modification juste faite avant ces jours-là sur un autre appareil. Les doublons de journal déjà enregistrés par une version précédente ne sont pas retirés. Une date fausse mais acceptée (moins de 5 ans d'avance, ou confirmée à tort) crée les récurrences jusqu'à cette date : à supprimer à la main. Une dépense modifiée qui ne correspond plus au filtre choisi quitte la vue, sans changer le filtre. Changer de vue ou de famille efface toujours ce qui est tapé dans la saisie rapide.
+
+## Corrigé (branche `fix/audit-3-d`)
+| Constat | Correction | Tests |
+|---|---|---|
+| **F1, F2** (relecture de la PR 21) horloge reculée ou un peu en avance sans que rien ne soit saisi : la mémoire et l'appareil n'avaient plus les mêmes dates, et l'enregistrement suivant doublait le journal | les dates ne sont corrigées que par une modification, en mémoire et sur l'appareil à la fois et vues du même instant ; ce qui est lu remplace la mémoire (`src/storage/openDoc.ts`) | `movingClock.test.ts` : cas décrits, et 260 suites au hasard (horloge, saisies, relectures, deux fenêtres) : aucune entrée en double, argent exact |
+| **F3** export juste après la correction de l'horloge : ancienne date | date et données du moment pour tous les exports | `e2e/clock.spec.ts` |
+| **F4** fichier lu avant la correction de l'horloge | relu quand l'import est confirmé | `e2e/clock.spec.ts` |
+| Reprise d'une récurrence après une pause, horloge corrigée | déjà juste ; le test manquait | `e2e/clock.spec.ts` |
+| Fusion : 7 saisi sur deux appareils et 5 sur un troisième donnaient 7 ; 10, 10 et 25 contre 25 puis 3 donnaient 45 au lieu de 48 | chaque total est expliqué par les versements du journal avant d'ajouter (`mergePayments.ts`) | `mergePayments.test.ts` |
+| Fusion : une réception annulée sur un appareil effaçait un autre versement saisi ailleurs | une annulation n'efface que ce que son auteur voyait | `mergePayments.test.ts`, `merge.test.ts` (deux attentes suivaient l'ancienne règle et ont changé) |
+| Fusion : une ligne gardée sans dates (anciennes données) perdait son versement à la fusion suivante, sans le dire | dates reprises du journal ; dépense signalée | `mergePayments.test.ts` |
+| Bandeau « nouvelle version » jamais vu | voir ci-dessous | `e2e/new-build.spec.ts` (deux vraies constructions) |
+
+**Relecture de la PR 23** :
+
+| Constat | Correction | Tests |
+|---|---|---|
+| **M1** 12, 12 et 5 d'un côté, 5 de l'autre, annulé là-bas : 17 au lieu de 29 | laisser de côté le double d'un versement connu des deux explique mieux que laisser son propre second versement | `mergePayments.test.ts`, dans les trois ordres de saisie |
+| **M2** 95 saisi par erreur ne laissait pas de place à 8 (100 attendus) ; 95 annulé, 8 restait perdu | un versement écarté par le plafond revient quand l'annulation lui rend la place | `mergePayments.test.ts` (8, puis 17 avec un versement de plus) |
+| **M3** limite écrite inexacte | simulation refaite (ci-dessous), limite réécrite | `mergePayments.test.ts` |
+| **Durée** : 100 lignes de 12 versements de chaque côté bloquaient l'écran 10 à 44 s | seules les explications les moins coûteuses de chaque reste sont comparées | `mergePayments.test.ts` (« time taken ») : de 15 ms à 1,1 s selon le cas |
+| **Recherche de mise à jour** sans réponse du serveur : « Recherche… » sans fin | « Vérification impossible » après 10 s, le bouton remarche, rien n'est relancé tout seul | `e2e/new-build.spec.ts` |
+
+**Simulation de la fusion** : deux, trois et quatre appareils, français et anglais, données nouvelles et anciennes, imports dans un sens ou dans les deux, attendu inconnu ou plafond. Deux versements égaux saisis sur le même appareil, ou l'un en voyant l'autre, doivent compter deux fois ; ceux saisis sans se voir, au moins une fois. Tous les appareils sont d'accord à la fin, dans tous les tirages. Totaux faux sur 1 500 tirages (trop petits / trop grands) :
+
+| | 2 appareils | 3 | 4 |
+|---|---|---|---|
+| Rien d'annulé, montants répétés, avec ou sans plafond | 0 / 0 | 0 / 0 | 0 / 0 |
+| Annulations, montants tous différents, sans plafond | 0 / 0 | 0 / 0 | 0 / 0 |
+| Annulations, montants tous différents, plafond | 0 / 0 | 4 / 0 | 9 / 0 |
+| Annulations, montants répétés, sans plafond | 0 / 3 | 3 / 2 | 3 / 8 |
+| Annulations, montants répétés, plafond | 1 / 2 | 3 / 2 | 0 / 8 |
+
+Ce sont des tirages au hasard, chargés exprès en cas difficiles : ils mesurent, ils ne prouvent pas. Quand la somme dépasse le plafond, seul est vérifié que le total est compris entre le plus grand versement et la somme.
+
+**Limites de la fusion** : le journal ne nomme pas le versement annulé.
+- Quand une réception est annulée **et** que des montants se répètent (ou que la somme dépasse l'attendu), le total peut être faux : trop grand, ou trop petit, jusqu'à la disparition d'un versement.
+- L'appareil dont l'import crée l'erreur nomme toujours la dépense « à vérifier ». **Celui qui importe ensuite ce résultat reçoit le mauvais total sans avertissement**, car son journal est contenu dans l'autre. Avant sa correction, l'exemple M1 donnait ainsi 17 au lieu de 29 sur le second appareil, sans rien dire.
+- Le journal reste complet dans tous les cas : chaque versement et chaque annulation s'y lisent, ce qui permet de corriger le total à la main.
+- Deux versements distincts de même montant, saisis chacun sur un appareil sans se voir, comptent pour un ; la dépense est signalée.
+- Au-dessus de l'attendu, le plus grand des deux totaux reste : il dépend de l'ordre des imports et peut baisser à celui d'un autre appareil, même sans annulation.
+
+**Bandeau de nouvelle version** : vérifié avec la version d'avant la PR 19. Elle ne contient pas le bandeau, et la nouvelle version attend que toutes les fenêtres soient fermées ; recharger la page ne suffit pas. Il faut donc, une seule fois, fermer toutes les fenêtres de l'application puis la rouvrir. Ensuite, la recherche se fait à l'ouverture, toutes les heures et au retour dans l'application, et la version installée se lit en bas du menu Sauvegarde. Chaque publication affiche le bandeau, même si seule la documentation a changé : le jour et le commit font partie de l'application (le jour sert à reconnaître une horloge fausse). Non testé : une application réellement installée sur un téléphone, où le système peut geler les fenêtres en arrière-plan, et GitHub Pages lui-même.
+
+**Limite de l'horloge** : si un enregistrement échoue (appareil plein) pendant que l'horloge est fausse, puis que l'horloge est corrigée, des entrées de journal peuvent encore être doublées.
+
+### Reste à faire, point par point
+- **D11, D12** : cités dans des demandes, mais décrits nulle part (ni dans ce document, ni dans l'historique). Rien à corriger ; ces numéros sont abandonnés.
+- **`npm audit`** : 10 alertes, outils de construction seulement, aucune dans ce qui est livré. `npm audit fix` ne propose que des changements forcés (`--force`) ; à reprendre quand les outils publieront une correction.
+- **Historique affiché en entier** : laissé ainsi. L'impression doit contenir toute la période, et les mois hors de l'écran ne sont déjà pas mis en page (495 ms pour 1 000 dépenses avec un processeur ralenti 4 fois).
+- **`frame-ancestors`** : impossible depuis la page, il faut un en-tête que GitHub Pages ne permet pas.
+- **Doublons de journal déjà enregistrés** : non retirés, car rien ne les distingue de deux actions identiques ; l'argent n'est pas touché.
+- **Mises à jour des outils** : TypeScript, Vite, fake-indexeddb et Preact appliquées. Non appliquées : polices 6 (fichiers différents et plus lourds, la version proposée oublie l'espace fine des montants français), types de Node 26 (les tests tournent avec Node 22), Playwright 1.66 (son navigateur n'a pas pu être téléchargé pour essayer), actions GitHub (empreintes non vérifiables d'ici).
 
 ## Élevé
 1. **U1 — Montant ×100 [V]** (`ClaimForm.tsx:287,340`, `ReceiptDialog.tsx:43`) : `<input type="number">` ; dans un Chromium en anglais, « 12,50 » est enregistré 1 250,00 €. La molette change aussi le montant. Le Guide promet que la virgule marche. Correctif : champ texte `inputMode="decimal"` + `parseAmount`, comme la saisie rapide. **À faire en premier**, et à relire dans vos données si le navigateur est en anglais.

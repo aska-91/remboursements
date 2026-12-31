@@ -1,4 +1,4 @@
-import type { Doc } from "../domain/types";
+import type { Doc, Timestamp } from "../domain/types";
 
 /**
  * Where the data lives. The app only talks to this interface, so the
@@ -12,8 +12,9 @@ export interface Storage {
    * Saves `doc` merged with what is already stored, and returns the result.
    * Merging (newest version of each expense wins, deletions tracked) means
    * two open windows never erase each other's changes.
+   * `now`: the instant `doc` was changed, from which times that cannot be true are judged on the device too (see openDoc.ts).
    */
-  save(doc: Doc): Promise<Doc>;
+  save(doc: Doc, now?: Timestamp): Promise<Doc>;
   /**
    * Deletes every expense and the deletion records. Settings kept by the app
    * (such as the flag that the prototype's data was already taken over) stay.

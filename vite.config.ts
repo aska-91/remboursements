@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import { defineConfig } from "vitest/config";
 import type { Plugin } from "vite";
 import preact from "@preact/preset-vite";
@@ -18,10 +19,20 @@ const csp: Plugin = {
   transformIndexHtml: () => [{ tag: "meta", attrs: { "http-equiv": "Content-Security-Policy", content: CSP }, injectTo: "head-prepend" }],
 };
 
+/** Which version this is, shown in the Backup menu: the commit it is built from (BUILD_ID replaces it in the tests of the updates). */
+function buildId(): string {
+  if (process.env.BUILD_ID) return process.env.BUILD_ID;
+  try {
+    return execSync("git rev-parse --short=7 HEAD", { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+  } catch {
+    return "?";
+  }
+}
+
 export default defineConfig({
   base: "./",
   // The day of the build (not the minute: two builds of the same day are the same): a clock before it is wrong.
-  define: { __BUILT_AT__: Math.floor(Date.now() / 86_400_000) * 86_400_000 },
+  define: { __BUILT_AT__: Math.floor(Date.now() / 86_400_000) * 86_400_000, __BUILD_ID__: JSON.stringify(buildId()) },
   plugins: [
     preact(),
     csp,
