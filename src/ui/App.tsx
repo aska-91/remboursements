@@ -3,6 +3,8 @@ import * as A from "../domain/actions";
 import { openStorage, type OpenedStorage } from "../storage/startup";
 import { NewerDatabaseError } from "../storage/indexedDb";
 import { formInProgress } from "./dirty";
+import { ClockRefused } from "./clockRefused";
+import { bringIntoView } from "./focusNext";
 import { leaveNotice, takeNotice } from "./notice";
 import { isDemo, leaveDemo, startDemo } from "../demo/mode";
 import { makeClaimActions, type DialogSpec } from "./claimActions";
@@ -81,6 +83,7 @@ function useStepAside(opened: OpenedStorage, letGo: (() => void) | undefined) {
       leaving = true;
       await flushSaves();
       await opened.mirror?.flush().catch(() => false);
+      if (formInProgress()) return void (leaving = false); // something was typed while the last changes were being written
       letGo();
       leaveNotice("updated");
       window.location.reload();
@@ -151,7 +154,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
     // The date is read now, not when the screen was drawn: an entry just after midnight is dated today.
     const input = { ...q, date: todayNow() };
     quickClaim(input, 0); // checked first, so that a refusal reaches the form
-    if (!data.updateDoc((d, now) => ({ ...d, claims: [quickClaim(input, now), ...d.claims] }))) throw new Error("wrong clock");
+    if (!data.updateDoc((d, now) => ({ ...d, claims: [quickClaim(input, now), ...d.claims] }))) throw new ClockRefused();
     toast(strings.live.quickAdded(formatMoney(q.amount), strings.groups[q.group]));
   };
   const budgets = data.doc.budgets ?? [];
@@ -166,7 +169,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
   const saveRecurringInput = (input: RecurringInput) => {
     // Checked first, so that a refusal reaches the dialog instead of being lost inside the save.
     saveRecurring(data.doc, input, data.today, 0);
-    if (!data.updateDoc((d, now) => saveRecurring(d, input, data.today, now))) return;
+    if (!data.updateDoc((d, now) => saveRecurring(d, input, data.today, now))) throw new ClockRefused();
     toast(strings.recurring.saved);
   };
   const askDeleteRecurring = (r: Recurring) =>
@@ -185,8 +188,18 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
   const saveBudgetInput = (input: BudgetInput) => {
     // Checked first, so that a refusal (another budget covers that campaign) reaches the dialog instead of being lost inside the save.
     saveBudget(data.doc, input, 0);
-    if (data.updateDoc((d, now) => saveBudget(d, input, now))) toast(strings.budgets.saved);
+    if (!data.updateDoc((d, now) => saveBudget(d, input, now))) throw new ClockRefused();
+    toast(strings.budgets.saved);
   };
+  // The new version reloads the page: what is typed in the quick entry would be lost, so this is asked first.
+  const switchVersion = () => {
+    if (!update) return;
+    if (!formInProgress()) return void update();
+    const U = strings.update;
+    showDialog({ kind: "confirm", anyClock: true, cfg: { title: U.typedTitle, message: U.typedMessage, okLabel: U.typedOk, danger: true, onOk: () => void update(true) } });
+  };
+  const askTrustClock = () =>
+    showDialog({ kind: "confirm", anyClock: true, cfg: { title: strings.clock.trustTitle, message: strings.clock.trustMessage(formatDate(todayNow())), okLabel: strings.clock.trustOk, onOk: data.trustClock } });
   const askDeleteBudget = (b: Budget) =>
     setDialog({
       kind: "confirm",
@@ -238,7 +251,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
         {update && !letGo && (
           <div class="banner no-print" role="status">
             <span>{strings.update.ready}</span>
-            <button type="button" class="btn small" onClick={() => void update()}>{strings.update.reload}</button>
+            <button type="button" class="btn small" onClick={switchVersion}>{strings.update.reload}</button>
           </div>
         )}
         {letGo && <p class="banner warn" role="alert">{strings.superseded}</p>}
@@ -251,6 +264,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
         {data.clock && (
           <div class="banner bad no-print" role="alert">
             <span>{strings.clock[data.clock](formatDate(data.today))} {strings.clock.fix}</span>
+            {data.canTrustClock && <button type="button" class="btn small" onClick={askTrustClock}>{strings.clock.trust}</button>}
           </div>
         )}
         {!data.persistent && <p class="banner bad" role="alert">{strings.storageNotPersistent}</p>}
@@ -318,7 +332,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
         />
       )}
       {dialog?.kind === "recurring" && (!dialog.recurringId || recurring.some((x) => x.id === dialog.recurringId)) && (
-        <RecurringDialog recurring={dialog.recurringId ? recurring.find((x) => x.id === dialog.recurringId) : undefined} today={data.today} onSave={saveRecurringInput} preview={(input) => dueOccurrences(saveRecurring(data.doc, input, data.today, 0), data.today).length} onClose={close} />
+        <RecurringDialog recurring={dialog.recurringId ? recurring.find((x) => x.id === dialog.recurringId) : undefined} today={data.today} onSave={saveRecurringInput} preview={(input) => data.clock ? 0 : dueOccurrences(saveRecurring(data.doc, input, data.today, 0), data.today).length} onClose={close} />
       )}
       {dialog?.kind === "receipt" && (() => {
         const c = data.doc.claims.find((x) => x.id === dialog.claimId);
@@ -327,7 +341,9 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
         return (
           <ReceiptDialog claim={c} item={i} today={data.today} onClose={close}
             onOk={(amount, date, writeOff) => {
-              if (data.updateClaim(c.id, (x, now) => A.recordReceipt(x, i.id, amount, date, writeOff, now))) toast(strings.toast.received);
+              if (!data.updateClaim(c.id, (x, now) => A.recordReceipt(x, i.id, amount, date, writeOff, now))) return false;
+              toast(strings.toast.received);
+              return true;
             }} />
         );
       })()}
@@ -339,10 +355,16 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
           <ClaimForm claim={editing} copyOf={copy} claims={data.doc.claims} today={data.today} onClose={close}
             onSave={(input) => {
               // New expenses go first, as in the prototype. Refused: the form stays open.
+              let id = editing?.id ?? "";
               const done = editing
-                ? data.updateClaim(editing.id, (x, now) => A.editClaim(x, input, now))
-                : data.updateDoc((d, now) => ({ ...d, claims: [A.createClaim(input, now), ...d.claims] }));
-              if (!done) throw new Error(strings.clock.refused);
+                ? data.updateClaim(id, (x, now) => A.editClaim(x, input, now))
+                : data.updateDoc((d, now) => {
+                  const made = A.createClaim(input, now);
+                  id = made.id;
+                  return { ...d, claims: [made, ...d.claims] };
+                });
+              if (!done) throw new ClockRefused();
+              if (view === "tracking") bringIntoView(id, !editing);
               toast(editing ? strings.toast.edited : strings.toast.added);
             }} />
         );

@@ -4,6 +4,7 @@ import type { RecurringInput } from "../../domain/recurring";
 import { SHOP_CATEGORY, FREQUENCIES, GROUPS, categoriesOf, groupOf, type Frequency, type Group, type Recurring, type Ymd } from "../../domain/types";
 import { isValidYmd, MAX_DATE, MIN_DATE } from "../../domain/dates";
 import { Dialog } from "../components/Dialog";
+import { ClockRefused } from "../clockRefused";
 import { strings } from "../strings";
 import { AmountRead, ambiguity } from "../components/AmountRead";
 
@@ -36,7 +37,7 @@ export function RecurringDialog({ recurring, today, onSave, preview, onClose }: 
   const [error, setError] = useState("");
   const [errorField, setErrorField] = useState<"label" | "amount" | "dates" | "">("");
   const [confirmed, setConfirmed] = useState(false);
-  const fail = (field: "label" | "amount" | "dates", message: string) => { setErrorField(field); setError(message); };
+  const fail = (field: typeof errorField, message: string) => { setErrorField(field); setError(message); };
   const val = (f: (v: string) => void) => (e: Event) => { f((e.target as HTMLInputElement).value); setError(""); setErrorField(""); setConfirmed(false); };
   const cents = parseAmount(amount);
   const draft: RecurringInput | null =
@@ -64,8 +65,8 @@ export function RecurringDialog({ recurring, today, onSave, preview, onClose }: 
     if (willCreate > MANY && !confirmed) return fail("dates", R.preview(willCreate));
     try {
       onSave(draft);
-    } catch {
-      return fail("dates", R.invalidDates);
+    } catch (e) {
+      return e instanceof ClockRefused ? fail("", strings.clock.refused) : fail("dates", R.invalidDates);
     }
     onClose();
   };

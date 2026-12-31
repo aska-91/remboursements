@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { formatMoney, parseTypedAmount } from "../domain/money";
 import { liveSummary, type LiveScope, type LiveSummary, type QuickInput } from "../domain/live";
 import { normKey, subcategoryChoices } from "../domain/report";
@@ -6,6 +6,7 @@ import { compactMoney, niceMax } from "./chartScale";
 import { GROUPS, type Budget, type Claim, type Group, type Ymd } from "../domain/types";
 import { formatDate } from "../domain/dates";
 import { kindLabel } from "./labels";
+import { whyRefused } from "./clockRefused";
 import { getLang, strings } from "./strings";
 import { AmountRead, ambiguity } from "./components/AmountRead";
 
@@ -87,6 +88,7 @@ interface QuickProps {
   claims: Claim[];
   /** Paid so far this month, for the confirmation. */
   paid: number;
+  /** Throws when the entry is refused. */
   onAdd: (q: QuickInput) => void;
 }
 
@@ -101,6 +103,14 @@ function QuickEntry({ group, claims, paid, onAdd }: QuickProps) {
   /** What was just added: stays on screen (the toast goes away, and a phone keyboard may hide it). */
   const [added, setAdded] = useState("");
   const amountRef = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  /** The sub-category and the person stay for the next entry: once recorded, they are no longer something to lose. */
+  const kept = useRef({ sub: "", who: "" });
+  // Something is typed: nothing may reload the page by itself. Written straight on the element (see dirty.ts).
+  useLayoutEffect(() => {
+    const typed = (v: string, saved = "") => !!v.trim() && v !== saved;
+    form.current?.toggleAttribute("data-dirty", typed(amount) || typed(label) || typed(sub, kept.current.sub) || typed(who, kept.current.who));
+  }, [amount, label, sub, who]);
   const used = subcategoryChoices(claims, [group]).filter((c) => c.key).sort((a, b) => b.count - a.count).slice(0, 6).map((c) => c.label);
   const ready = strings.form.suggestions[group];
   const seen = new Set<string>();
@@ -115,20 +125,21 @@ function QuickEntry({ group, claims, paid, onAdd }: QuickProps) {
     }
     try {
       onAdd({ group, amount: cents, subcategory: sub.trim(), label: label.trim() || sub.trim() || strings.groups[group], beneficiary: who.trim(), date: "" });
-    } catch {
-      setError(V.quickInvalid);
+    } catch (e) {
+      setError(whyRefused(e, V.quickInvalid));
       return;
     }
+    kept.current = { sub, who };
     setAmount(""); setLabel(""); setError(""); setAdded(formatMoney(cents));
     amountRef.current?.focus();
   };
   return (
     <section class="panel quick no-print" aria-labelledby="quick-title">
       <h3 class="section-title" id="quick-title">{V.quickTitle}</h3>
-      <form onSubmit={submit} noValidate>
+      <form ref={form} onSubmit={submit} noValidate>
         <label class="f">
           {V.quickAmount}
-          <input ref={amountRef} type="text" inputMode="decimal" required autoComplete="off" value={amount} aria-invalid={error ? true : undefined} aria-describedby={error ? "quick-error" : undefined}
+          <input ref={amountRef} type="text" inputMode="decimal" required autoComplete="off" value={amount} aria-invalid={error && error !== strings.clock.refused ? true : undefined} aria-describedby={error ? "quick-error" : undefined}
             onInput={(e) => { setAmount((e.target as HTMLInputElement).value); setError(""); setAdded(""); }} />
         </label>
         <AmountRead value={amount} />

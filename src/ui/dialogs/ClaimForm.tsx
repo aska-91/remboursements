@@ -8,6 +8,7 @@ import { addDays, MAX_DATE, MIN_DATE } from "../../domain/dates";
 import { parseTypedAmount, toEuros } from "../../domain/money";
 import { AmountField, amountError } from "../components/AmountField";
 import { Dialog } from "../components/Dialog";
+import { whyRefused } from "../clockRefused";
 import { strings } from "../strings";
 
 
@@ -230,7 +231,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
       });
     } catch (e) {
       // Nothing was saved: keep the form open so that the entry is not lost.
-      return setError((e as Error).message === strings.clock.refused ? strings.clock.refused : strings.form.saveFailed);
+      return setError(whyRefused(e, strings.form.saveFailed));
     }
     onClose();
   };

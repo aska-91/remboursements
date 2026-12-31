@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { Claim, Doc, Timestamp, Ymd } from "../domain/types";
 import { holdsAll, mergeDocs } from "../domain/data";
 import { today as computeToday } from "../domain/dates";
-import { clockProblem, type ClockProblem } from "../domain/clock";
+import { clockProblem, mayBeRight, trustClock, type ClockProblem } from "../domain/clock";
 import type { Storage } from "../storage/Storage";
 import type { OpenedStorage } from "../storage/startup";
 
@@ -16,6 +16,10 @@ export interface AppData {
   clock: ClockProblem | null;
   /** The same, checked again this very moment. */
   clockWrong: () => boolean;
+  /** The clock found wrong could be right after all: the app was only left alone for years. */
+  canTrustClock: boolean;
+  /** The person says that it is right: recorded changes are accepted again, until the app is closed. */
+  trustClock: () => void;
   /**
    * Applies an action to one expense. `now` is always later than the expense's last change. False when nothing was
    * recorded because of the clock (already said on screen).
@@ -78,6 +82,7 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
     setClock(problem);
     return !!problem;
   }, []);
+  const trust = useCallback(() => { trustClock(Date.now()); clockWrong(); }, []);
   const today = useToday(clockWrong);
   const refused = useRef(onRefused);
   refused.current = onRefused;
@@ -164,5 +169,5 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
     window.location.reload();
   }, [storage]);
 
-  return { doc, today, clock, clockWrong, erase, persistent: opened.persistent, migrated: opened.migrated, saveError, updateClaim, updateDoc };
+  return { doc, today, clock, clockWrong, canTrustClock: clock === "future" && mayBeRight(Date.now()), trustClock: trust, erase, persistent: opened.persistent, migrated: opened.migrated, saveError, updateClaim, updateDoc };
 }

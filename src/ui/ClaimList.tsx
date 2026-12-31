@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "preact/hooks";
-import { focusNeighbour } from "./focusNext";
+import { focusNeighbour, showCard, takeShown } from "./focusNext";
 import { useSessionState } from "./useSessionState";
 import type { Category, Claim, Ymd } from "../domain/types";
 import { CATEGORIES } from "../domain/types";
@@ -45,16 +45,32 @@ export const ClaimList = memo(function ClaimList({ lang, claims, today, actions,
   );
 
   const section = useRef<HTMLElement>(null);
-  useEffect(() => focusNeighbour(section.current), [claims]);
-  // "Show more" may go away once everything is shown, and what it added is above it: the focus goes to the first card added.
+  /** The card to go to once it is drawn: the first one added by "Show more", or an expense just added or changed. */
   const firstNew = useRef("");
+  useEffect(() => {
+    focusNeighbour(section.current);
+    const target = takeShown();
+    const claim = target && claims.find((c) => c.id === target.id);
+    if (!target || !claim) return;
+    const place = (list: Claim[]) => list.findIndex((c) => c.id === target.id);
+    let at = place(rows);
+    if (at < 0) {
+      // Changed, and no longer of this view: the view is left as it was chosen. Just added, it must be seen: the search and
+      // the filters that hide it are put back.
+      if (!target.added) return;
+      const f = matchesFilter(claim, filter, today) ? filter : matchesFilter(claim, "in_progress", today) ? "in_progress" : "all";
+      setFilterState(f); setSearchState(""); setCategoryState("all");
+      at = place(listClaims(claims, { filter: f, search: "", category: "all", categoryLabel }, today));
+    } else if (at < limit) return showCard(target.id);
+    firstNew.current = target.id;
+    setLimit(Math.max(limit, Math.ceil((at + 1) / PAGE) * PAGE));
+  }, [claims]);
+  // "Show more" may go away once everything is shown, and what it added is above it: the focus goes to the first card added.
   useLayoutEffect(() => {
-    const title = firstNew.current && document.getElementById(`claim-${firstNew.current}`);
+    const id = firstNew.current;
     firstNew.current = "";
-    if (!title) return;
-    title.tabIndex = -1;
-    title.focus();
-  }, [limit]);
+    if (id) showCard(id);
+  }, [limit, filter, search, category]);
   const shown = rows.slice(0, limit);
   const more = Math.min(PAGE, rows.length - shown.length);
 

@@ -63,6 +63,45 @@ test("a new version waits for the person: a discreet message, no reload by itsel
   expect(loads).toBe(1);
 });
 
+test("the Reload button asks first when the quick entry holds something, and only then", async ({ page }) => {
+  await page.goto(url);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  version = 2;
+  await page.evaluate(() => navigator.serviceWorker.ready.then((r) => r.update()));
+  const reload = page.getByRole("button", { name: "Reload", exact: true });
+  await expect(reload).toBeVisible();
+  await page.getByRole("button", { name: "Live", exact: true }).click();
+  const q = page.locator(".quick");
+  const dirty = page.locator(".quick form[data-dirty]");
+  let loads = 0;
+  page.on("load", () => loads++);
+
+  // Once added, the sub-category stays for the next entry: that is nothing to lose. A new word is.
+  await q.getByLabel("Amount (€)").fill("5");
+  await expect(dirty).toHaveCount(1);
+  await q.getByRole("button", { name: "Food", exact: true }).click();
+  await q.getByRole("button", { name: "Add expense" }).click();
+  await saved(page);
+  await expect(dirty).toHaveCount(0);
+  await q.getByLabel(/^Description/).fill("Market");
+  await expect(dirty).toHaveCount(1);
+  await q.getByLabel(/^Description/).fill("");
+  await expect(dirty).toHaveCount(0);
+
+  await q.getByLabel("Amount (€)").fill("7");
+  await reload.click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toContainText("Reloading would lose it");
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(q.getByLabel("Amount (€)")).toHaveValue("7");
+  expect(loads).toBe(0);
+  await reload.click();
+  await dialog.getByRole("button", { name: "Reload and lose it" }).click();
+  await expect.poll(() => loads).toBe(1);
+  await expect(reload).toHaveCount(0);
+});
+
 for (const kept of [true, false]) {
   test(`the backup menu says whether the browser promised to keep the data (${kept})`, async ({ page }) => {
     await page.addInitScript((k) => { StorageManager.prototype.persisted = async () => k; }, kept);

@@ -38,11 +38,16 @@ export function watchForUpdates(): void {
   else window.addEventListener("load", register);
 }
 
-/** Switches to the new version and reloads. Only ever from a press on the button, and never over a form being filled in. */
-async function reload(): Promise<void> {
-  if (formInProgress()) return;
+/**
+ * Switches to the new version and reloads. Only ever from a press on the button, and never over something being typed,
+ * unless the person has just accepted to lose it (`force`).
+ */
+async function reload(force = false): Promise<void> {
+  const typing = () => !force && formInProgress();
+  if (typing()) return;
   await flushSaves();
-  const go = () => window.location.reload();
+  // Checked again: something may have been typed while waiting. The button is still there for later.
+  const go = () => { if (!typing()) window.location.reload(); };
   if (!waiting || waiting.state === "activated") return go();
   navigator.serviceWorker.addEventListener("controllerchange", go, { once: true });
   setTimeout(go, 3000); // the switch did not happen: reload all the same
@@ -50,7 +55,7 @@ async function reload(): Promise<void> {
 }
 
 /** The function that reloads into the new version, or null while there is none. */
-export function useUpdate(): (() => Promise<void>) | null {
+export function useUpdate(): ((force?: boolean) => Promise<void>) | null {
   const [now, setNow] = useState(ready);
   useEffect(() => {
     const l = () => setNow(true);

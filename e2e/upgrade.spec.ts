@@ -49,3 +49,24 @@ test("a window without anything typed reloads by itself, and says why", async ({
   await page.getByRole("button", { name: "OK", exact: true }).click();
   await expect(page.getByText("This window was reloaded")).toHaveCount(0);
 });
+
+test("an amount typed in the quick entry is not lost either: the window waits until it is added or cleared", async ({ page, context }) => {
+  await start(page, { demo: true });
+  await page.getByRole("button", { name: "Live", exact: true }).click();
+  const amount = page.locator(".quick").getByLabel("Amount (€)");
+  await amount.fill("42");
+  let loads = 0;
+  page.on("load", () => loads++);
+  const later = await context.newPage();
+  await asLaterVersion(later);
+  await later.goto("/");
+  await expect(page.locator(".banner[role=alert]")).toContainText("in the quick entry: added or cleared");
+  await expect(later.getByRole("alert")).toContainText("another window still has the previous version open");
+  await page.waitForFunction((t) => performance.now() > t, (await page.evaluate(() => performance.now())) + 900); // it looks every 300 ms
+  expect(loads).toBe(0);
+  await expect(amount).toHaveValue("42");
+  await page.locator(".quick").getByRole("button", { name: "Add expense" }).click();
+  await expect(later.locator("article").first()).toBeVisible();
+  await later.getByRole("searchbox").fill("Groceries");
+  await expect(later.locator("article", { hasText: "€42.00" })).toHaveCount(1);
+});

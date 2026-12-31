@@ -4,6 +4,7 @@ import { parseAmount, toEuros } from "../../domain/money";
 import { MAX_BUDGET } from "../../domain/money";
 import { GROUPS, type Budget } from "../../domain/types";
 import { Dialog } from "../components/Dialog";
+import { whyRefused } from "../clockRefused";
 import { strings } from "../strings";
 import { AmountRead, ambiguity } from "../components/AmountRead";
 
@@ -34,8 +35,8 @@ export function BudgetDialog({ budget, projects, onSave, onClose }: Props) {
     if (amount == null || amount <= 0 || amount > MAX_BUDGET) return setError(ambiguity(limit) || B.invalidLimit);
     try {
       onSave({ id: budget?.id, kind, scope, amount });
-    } catch {
-      return setError(B.duplicate);
+    } catch (e) {
+      return setError(whyRefused(e, B.duplicate));
     }
     onClose();
   };
@@ -61,13 +62,13 @@ export function BudgetDialog({ budget, projects, onSave, onClose }: Props) {
         ) : (
           <label class="f">
             {B.project}
-            <input type="text" maxLength={60} list="budget-projects" placeholder={B.projectPlaceholder} autoComplete="off" required value={project} onInput={val(setProject)} aria-invalid={error ? true : undefined} />
+            <input type="text" maxLength={60} list="budget-projects" placeholder={B.projectPlaceholder} autoComplete="off" required value={project} onInput={val(setProject)} aria-invalid={error && error !== strings.clock.refused ? true : undefined} />
             <datalist id="budget-projects">{projects.map((p) => <option key={p} value={p} />)}</datalist>
           </label>
         )}
         <label class="f">
           {B.limit}
-          <input type="text" inputMode="decimal" required value={limit} data-autofocus={budget ? "" : undefined} aria-invalid={error ? true : undefined} onInput={val(setLimit)} />
+          <input type="text" inputMode="decimal" required value={limit} data-autofocus={budget ? "" : undefined} aria-invalid={error && error !== strings.clock.refused ? true : undefined} onInput={val(setLimit)} />
         </label>
         <AmountRead value={limit} />
         <p class="hint">{B.limitHint}</p>

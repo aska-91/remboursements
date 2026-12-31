@@ -18,18 +18,21 @@ export interface ActionConfig {
   /** `follows`: recompute this date from the first one until the user edits it. */
   date2?: { label: string; value: string; follows?: (date: string) => string };
   okLabel: string;
-  onOk: (v: ActionValues) => void;
+  /** False when nothing was recorded because the clock is wrong: the window stays open with what was typed. */
+  onOk: (v: ActionValues) => boolean;
 }
 
 export function ActionDialog({ cfg, onClose }: { cfg: ActionConfig; onClose: () => void }) {
   const [v, setV] = useState<ActionValues>({ date: cfg.date?.value ?? "", text: "", date2: cfg.date2?.value ?? "" });
   const [date2Touched, setDate2Touched] = useState(false);
+  const [error, setError] = useState("");
   const set = (k: keyof ActionValues) => (e: Event) => {
     const value = (e.target as HTMLInputElement).value;
     const next = { ...v, [k]: value };
     if (k === "date2") setDate2Touched(true);
     if (k === "date" && value && !date2Touched && cfg.date2?.follows) next.date2 = cfg.date2.follows(value);
     setV(next);
+    setError("");
   };
   // Focus the field the user has to fill, otherwise the OK button.
   const focusText = !!cfg.text?.required;
@@ -39,8 +42,12 @@ export function ActionDialog({ cfg, onClose }: { cfg: ActionConfig; onClose: () 
         class="stack"
         onSubmit={(e) => {
           e.preventDefault();
+          try {
+            if (!cfg.onOk({ ...v, text: v.text.trim() })) return setError(strings.clock.refused);
+          } catch {
+            return setError(strings.form.saveFailed);
+          }
           onClose();
-          cfg.onOk({ ...v, text: v.text.trim() });
         }}
       >
         {cfg.date && (
@@ -61,6 +68,7 @@ export function ActionDialog({ cfg, onClose }: { cfg: ActionConfig; onClose: () 
             <input type="date" min={MIN_DATE} max={MAX_DATE} value={v.date2} onInput={set("date2")} />
           </label>
         )}
+        {error && <p class="form-error" role="alert">{error}</p>}
         <div class="row end">
           <button type="button" class="btn" onClick={onClose}>{strings.dialog.cancel}</button>
           <button type="submit" class="btn primary" data-autofocus={!focusText || undefined}>{cfg.okLabel}</button>
