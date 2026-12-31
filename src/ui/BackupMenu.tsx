@@ -9,7 +9,7 @@ import { formatDate, toYmd } from "../domain/dates";
 import { holdsAll, importBackup, type ImportResult } from "../domain/data";
 import type { AppData } from "./useAppData";
 import type { ConfirmConfig } from "./dialogs/ConfirmDialog";
-import type { AutoSave } from "./useAutoSave";
+import { checkNote, type AutoSave } from "./useAutoSave";
 import { download } from "./download";
 import { startDemo, leaveDemo } from "../demo/mode";
 import type { LockState } from "./useLock";
@@ -124,9 +124,7 @@ export function BackupMenu({ data, toast, confirm, autosave, backup, reminders, 
             result = r;
             return r.doc;
           });
-          const { toCheck } = result;
-          const labels = toCheck.slice(0, 3).map((c) => c.label).join(", ") + (toCheck.length > 3 ? "…" : "");
-          toast(strings.backup.imported(result.added, result.updated, result.removed) + (toCheck.length ? strings.backup.toCheck(toCheck.length, labels) : ""));
+          toast(strings.backup.imported(result.added, result.updated, result.removed) + checkNote(result.toCheck));
           const at = backupExportedAt(text);
           if (at && covered) backup.importedBackup(at);
         },

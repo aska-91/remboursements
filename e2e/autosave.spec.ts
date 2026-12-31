@@ -167,3 +167,19 @@ test("what another computer adds to the linked file appears here without doing a
   await expect.poll(() => readFile(page)).toContain("A change here");
   expect(await readFile(page)).toContain("Added on the other computer");
 });
+
+test("choosing an existing file says which expense was changed on both sides", async ({ page }) => {
+  await fakePicker(page);
+  const day = "2026-01-05";
+  await start(page, { data: { v: 2, deleted: {}, claims: [{ id: "a", date: day, label: "Dr Martin", cat: "Pharmacie", amount: 10, log: [], mod: 1, items: [] }] } });
+  await writeFile(page, JSON.stringify({ version: 3, deleted: {}, claims: [{ id: "a", date: day, label: "Dr Martin", category: "pharmacy", amount: 1200, items: [], mod: 5000, log: [{ t: 5000, text: "Expense edited" }] }] }));
+  await page.getByRole("button", { name: /^All/ }).click();
+  await page.locator("article").getByRole("button", { name: "Edit" }).click();
+  await page.getByRole("dialog").getByLabel("Amount paid (€)").fill("15");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await openMenu(page);
+  await page.getByRole("button", { name: "Use an existing file…" }).click();
+  await expect(page.locator(".toast")).toHaveText("Automatic saving to “autosave.json” started. 1 expense was edited on both devices, please check: Dr Martin");
+  await expect(page.locator("article")).toContainText("Paid €15.00");
+  await expect.poll(async () => JSON.parse(await readFile(page)).claims[0].amount).toBe(1500);
+});

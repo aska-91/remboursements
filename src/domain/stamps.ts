@@ -6,7 +6,7 @@
  * without updating them), get theirs from the journal: its entries say what kind of change was made, and when.
  */
 import type { Claim, InfoPart, Item, LinePart, Timestamp } from "./types";
-import { entryTouches } from "./messages";
+import { entryTouches, type Touched } from "./messages";
 import { isClosed } from "./status";
 
 export const INFO_PARTS: Record<InfoPart, readonly (keyof Claim)[]> = {
@@ -39,26 +39,43 @@ export const sameFields = <T extends object>(a: T, b: T, fields: readonly (keyof
 
 export interface Stamps {
   info: Record<InfoPart, Timestamp>;
-  /** Read in the journal only: which line an entry is about is not recorded, so it stands for every line. */
-  lines: Record<LinePart, Timestamp>;
+  /** Read in the journal only, by line. */
+  lines: Map<string, Record<LinePart, Timestamp>>;
+}
+
+/**
+ * The lines an entry is about: the journal names the source, not the line. When several lines share it, the ones that
+ * still show what the entry did (paid, refused, chased), else all of them. When none has it any more (the line was
+ * removed, or its source changed), only a line that shows it.
+ */
+function linesOf(items: Item[], t: Touched): Item[] {
+  if (!t.source) return items;
+  const same = items.filter((i) => i.source === t.source);
+  if (same.length === 1) return same;
+  const shows = (i: Item) => (t.leaves === "money" ? i.received != null : t.leaves === "refusal" ? i.refused : t.leaves === "chase" && !!i.lastChase);
+  const showing = (same.length ? same : items).filter(shows);
+  return showing.length ? showing : same;
 }
 
 /** The time of the last change of each part; 0 = not known to have changed since the expense was created or stored. */
 export function stampsOf(c: Claim): Stamps {
   const info = Object.fromEntries(infoParts.map((p) => [p, c.at?.[p] ?? 0])) as Stamps["info"];
-  const lines: Stamps["lines"] = { plan: 0, money: 0, refusal: 0, chase: 0 };
+  const lines: Stamps["lines"] = new Map(c.items.map((i) => [i.id, { plan: 0, money: 0, refusal: 0, chase: 0 }]));
   const seen = c.at?.seen ?? 0;
   for (const l of c.log) {
     if (l.t <= seen) continue;
     const touched = entryTouches(l.text);
     for (const p of touched.info === "all" ? infoParts : touched.info) info[p] = Math.max(info[p], l.t);
-    for (const p of touched.lines === "all" ? lineParts : touched.lines) lines[p] = Math.max(lines[p], l.t);
+    for (const i of linesOf(c.items, touched)) {
+      const times = lines.get(i.id)!;
+      for (const p of touched.lines === "all" ? lineParts : touched.lines) times[p] = Math.max(times[p], l.t);
+    }
   }
   return { info, lines };
 }
 
 export function lineStamps(i: Item, s: Stamps): Record<LinePart, Timestamp> {
-  return Object.fromEntries(lineParts.map((p) => [p, Math.max(i.at?.[p] ?? 0, s.lines[p])])) as Record<LinePart, Timestamp>;
+  return Object.fromEntries(lineParts.map((p) => [p, Math.max(i.at?.[p] ?? 0, s.lines.get(i.id)?.[p] ?? 0)])) as Record<LinePart, Timestamp>;
 }
 
 const known = <K extends string>(times: Record<K, Timestamp>) => Object.fromEntries(Object.entries(times).filter(([, t]) => t)) as Partial<Record<K, Timestamp>>;
@@ -77,7 +94,7 @@ export function commit(before: Claim, after: Claim, text: string, now: Timestamp
     const times = lineStamps(o, s);
     for (const p of lineParts) if (!sameFields(o, i, LINE_PARTS[p])) times[p] = now;
     const mod = Math.max(o.mod ?? 0, ...Object.values(times));
-    return mod ? { ...i, mod, at: known(times) } : i;
+    return mod ? { ...i, mod, at: { ...o.at, ...known(times) } } : i; // a time only a newer version knows is kept
   });
-  return { ...next, items, log: [...before.log, { t: now, text }], mod: now, at: { ...known(info), seen: now } };
+  return { ...next, items, log: [...before.log, { t: now, text }], mod: now, at: { ...before.at, ...known(info), seen: now } };
 }

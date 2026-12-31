@@ -8,13 +8,16 @@
  *
  * Known limits:
  * - The same part changed on both sides keeps one value. The journal keeps both actions and `needsCheck` says so.
- * - Two payments on the same line add up only when the journals prove that they are two; otherwise the latest one stays.
+ * - Two payments on the same line add up only when the journals show two different amounts whose total is not more than
+ *   what is expected; otherwise (the same payment entered on both devices, perhaps on another day) the latest one stays.
+ *   Either way `needsCheck` says so.
+ * - A field this version does not know is kept from whichever copy has it, the later copy's when both do.
  * - Merging is commutative and idempotent but not associative: with three devices that all changed the same part, the
  *   value kept can depend on who met whom first. The devices agree again once each has received the others' result.
  */
 import type { Claim, Item, JournalEntry, Timestamp } from "./types";
 import { SHOP_CATEGORY, groupOf } from "./types";
-import { readPayment, sourceNames, undoesPayment } from "./messages";
+import { readPayment, undoesPayment } from "./messages";
 import { isClosed } from "./status";
 import { INFO_PARTS, LINE_PARTS, infoParts, lineParts, lineStamps, sameFields, stampsOf, type Stamps } from "./stamps";
 
@@ -75,32 +78,37 @@ function choose(w: Side, tw: Timestamp, l: Side, tl: Timestamp): { from: "w" | "
 
 const copyFields = <T extends object>(to: T, from: T, fields: readonly (keyof T)[]) => { for (const f of fields) to[f] = from[f]; };
 
+/** Amounts received on a line according to the entries only this side has. */
+const paymentsOn = (side: Side, i: Item): number[] => side.only.flatMap((l) => { const p = readPayment(l.text); return p?.source === i.source ? [p.amount] : []; });
+
 /** Payments recorded on one line by one side only, and the total before them; undefined when its journal does not tell. */
-function separatePayments(side: Side, i: Item): { before: number; paid: { amount: number; date: string }[] } | undefined {
+function separatePayments(side: Side, i: Item): { before: number; paid: number[] } | undefined {
   // The journal names the source, not the line: two lines of the same source cannot be told apart.
   if (i.received == null || side.claim.items.filter((x) => x.source === i.source).length !== 1) return undefined;
   if (side.only.some((l) => undoesPayment(l.text))) return undefined;
-  const names = [sourceNames("en")[i.source], sourceNames("fr")[i.source]];
-  const paid = side.only.map((l) => readPayment(l.text)).filter((p) => p !== undefined).filter((p) => names.includes(p.source));
-  const before = i.received - paid.reduce((s, p) => s + p.amount, 0);
+  const paid = paymentsOn(side, i);
+  const before = i.received - paid.reduce((s, p) => s + p, 0);
   return paid.length && before >= 0 ? { before, paid } : undefined;
 }
 
-/** The total when the journals prove that each side recorded different payments on top of the same earlier total. */
-function addedPayments(w: Side, a: Item, l: Side, b: Item): number | undefined {
+/** The total when each side recorded different payments on top of the same earlier total, and both fit in what is expected. */
+function addedPayments(w: Side, a: Item, l: Side, b: Item, expected: number): number | undefined {
   const x = separatePayments(w, a), y = separatePayments(l, b);
   if (!x || !y || x.before !== y.before) return undefined;
-  // The same amount on the same day on both sides is one payment entered twice.
-  if (x.paid.some((p) => y.paid.some((q) => p.amount === q.amount && p.date === q.date))) return undefined;
-  return a.received! + b.received! - x.before;
+  // The same amount on both sides is one payment entered twice, even on two dates (the form suggests the day it is entered).
+  if (x.paid.some((p) => y.paid.includes(p))) return undefined;
+  const total = a.received! + b.received! - x.before;
+  return total <= expected ? total : undefined;
 }
 
 function mergeLine(w: Side, a: Item, l: Side, b: Item): { line: Item; check: boolean } {
-  if (sameContent(a, b)) return { line: a, check: false };
+  // The same payment entered on both devices, or two payments that happen to be equal: one is kept, someone should look.
+  const twice = paymentsOn(w, a).length > 0 && paymentsOn(l, b).length > 0;
+  if (sameContent(a, b)) return { line: a, check: twice };
   const ta = lineStamps(a, w.stamps), tb = lineStamps(b, l.stamps);
-  const line: Item = { ...a };
-  const at: Item["at"] = {};
-  let check = false;
+  const line: Item = withUnknown({ ...a }, b);
+  const at: Item["at"] = { ...b.at, ...a.at };
+  let check = twice;
   for (const p of lineParts) {
     const fields = LINE_PARTS[p];
     const differ = !sameFields(a, b, fields);
@@ -113,9 +121,10 @@ function mergeLine(w: Side, a: Item, l: Side, b: Item): { line: Item; check: boo
     if (!both || !differ) continue;
     check = true;
     if (p !== "money") continue;
-    const total = addedPayments(w, a, l, b);
+    const total = addedPayments(w, a, l, b, line.expected);
     if (total === undefined) continue;
     line.received = total;
+    if (total === line.expected) line.writeOff = false; // nothing is missing any more
     line.receivedDate = a.receivedDate > b.receivedDate ? a.receivedDate : b.receivedDate;
   }
   // A payment on one side, a refusal on the other: the money is a fact.
@@ -161,8 +170,8 @@ function combine(w: Side, l: Side): { claim: Claim; check: boolean } {
   const { items, check: checkLines } = mergeLines(w, l);
   let check = checkLines;
   const log = mergeJournals(w.claim.log, l.claim.log);
-  const merged: Claim = { ...w.claim, items, log };
-  const at: NonNullable<Claim["at"]> = { seen: Math.max(lastEntry(merged), w.claim.at?.seen ?? 0, l.claim.at?.seen ?? 0) };
+  const merged: Claim = withUnknown({ ...w.claim, items, log }, l.claim);
+  const at: NonNullable<Claim["at"]> = { ...l.claim.at, ...w.claim.at, seen: Math.max(lastEntry(merged), w.claim.at?.seen ?? 0, l.claim.at?.seen ?? 0) };
   for (const p of infoParts) {
     const { from, both } = choose(w, w.stamps.info[p], l, l.stamps.info[p]);
     if (from === "l") copyFields(merged, l.claim, INFO_PARTS[p]);
@@ -171,6 +180,9 @@ function combine(w: Side, l: Side): { claim: Claim; check: boolean } {
     if (both && !sameFields(w.claim, l.claim, INFO_PARTS[p])) check = true;
   }
   merged.at = at;
+  // "To send myself" unticked on one side, sent on the other.
+  const odd = (c: Claim) => !!c.sentDate && !c.needsRequest;
+  if (odd(merged) && !odd(w.claim) && !odd(l.claim)) check = true;
   // The kind of expense from one side and the steps from the other: only what this kind has is kept, as in the form.
   const clear = (fields: readonly ("returnBy" | "returnedDate" | "tracking" | "claimBy" | "sentDate" | "project")[]) => {
     for (const f of fields) if (merged[f]) { merged[f] = ""; check = true; }
@@ -189,19 +201,35 @@ function combine(w: Side, l: Side): { claim: Claim; check: boolean } {
   return { claim: merged, check };
 }
 
+/** Adds to `to` what only `from` has: fields written by a newer version of the app. */
+function withUnknown<T extends object>(to: T, from: T): T {
+  for (const k of Object.keys(from) as (keyof T)[]) if (k !== "at" && k !== "mod" && !Object.hasOwn(to, k)) to[k] = from[k];
+  return to;
+}
+
+/** The later copy as it is, with the unknown fields (of the expense and of its lines) that only the other one has. */
+function later(w: Claim, l: Claim): Claim {
+  const missing = <T extends { at?: object }>(x: T, y: T) =>
+    Object.keys(y).some((k) => k !== "at" && k !== "mod" && !Object.hasOwn(x, k));
+  const inL = new Map(l.items.map((i) => [i.id, i]));
+  const items = w.items.map((i) => { const o = inL.get(i.id); return o && missing(i, o) ? withUnknown({ ...i }, o) : i; });
+  if (!missing(w, l) && items.every((i, k) => i === w.items[k])) return w;
+  return withUnknown({ ...w, items }, l);
+}
+
 function resolve(a: Claim, b: Claim): { claim: Claim; check: boolean } {
   const as = (claim: Claim) => ({ claim, check: false });
   if (a === b || (a.mod === b.mod && sameContent(a, b))) return as(a);
-  if (untouched(a) !== untouched(b)) return as(untouched(a) ? b : a);
+  if (untouched(a) !== untouched(b)) return as(untouched(a) ? later(b, a) : later(a, b));
   const inA = new Set(a.log.map(entryKey));
   const inB = new Set(b.log.map(entryKey));
   const onlyA = a.log.filter((l) => !inB.has(entryKey(l)));
   const onlyB = b.log.filter((l) => !inA.has(entryKey(l)));
   const [w, l] = order(a, b, onlyA, onlyB);
-  if (untouched(w)) return as(w);
+  if (untouched(w)) return as(later(w, l));
   const [onlyW, onlyL] = w === a ? [onlyA, onlyB] : [onlyB, onlyA];
-  if (!onlyL.length) return as(w);
-  if (!onlyW.length) return as({ ...w, log: mergeJournals(w.log, l.log) });
+  if (!onlyL.length) return as(later(w, l));
+  if (!onlyW.length) return as({ ...later(w, l), log: mergeJournals(w.log, l.log) });
   const side = (claim: Claim, only: JournalEntry[]): Side => ({ claim, only, times: new Set(only.map((e) => e.t)), stamps: stampsOf(claim) });
   return combine(side(w, onlyW), side(l, onlyL));
 }

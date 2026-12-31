@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import * as A from "../src/domain/actions";
 import { holdsAll, importBackup, mergeDocs, readDoc } from "../src/domain/data";
 import { setLang } from "../src/domain/locale";
-import { entryTouches, journal, readPayment, sourceNames } from "../src/domain/messages";
+import { entryTouches, journal, readPayment } from "../src/domain/messages";
 import { INFO_PARTS, sameFields } from "../src/domain/stamps";
 import { generateDue } from "../src/domain/recurring";
-import { claimStatus } from "../src/domain/status";
-import type { Budget, Claim, Doc, Recurring } from "../src/domain/types";
+import { claimStatus, outOfPocket } from "../src/domain/status";
+import type { Budget, Claim, Doc, Item, Recurring } from "../src/domain/types";
 import { memoryStorage } from "../src/storage/memory";
 import { claim, item, NOW, shop, TODAY } from "./fixtures";
 
@@ -120,6 +120,81 @@ describe.each(VERSIONS)("each part of an expense comes from the side that change
   });
 });
 
+describe.each([...VERSIONS, ["one updated", (c: Claim) => c, undefined] as const])("each line keeps its own actions (%s)", (_name, before, after) => {
+  // Reimbursement of 30 €: 20 € and 9 € expected, 1 € out-of-pocket.
+  const start = (items = [item({ id: "ss", expected: 2000 }), item({ id: "mu", source: "mutuelle", expected: 900 })]) =>
+    before(A.addNote(claim({ id: "c", amount: 3000, needsRequest: true, items }), TODAY, "start", NOW));
+  const cases = (a: Claim, b: Claim) => (after ? [one(after(a), after(b))] : [one(old(a), b), one(a, old(b))]);
+  it("a payment on one line and a later one on the other line are both kept", () => {
+    const s = start();
+    for (const m of cases(A.recordReceipt(s, "ss", 2000, TODAY, false, NOW + 10), A.recordReceipt(s, "mu", 900, TODAY, false, NOW + 20))) {
+      expect(m.items.map((i) => i.received)).toEqual([2000, 900]);
+      expect(outOfPocket(m, TODAY)).toBe(100);
+    }
+  });
+  it("two refusals on two lines are both kept", () => {
+    const s = start();
+    for (const m of cases(A.refuseItem(s, "ss", "no", NOW + 10), A.refuseItem(s, "mu", "late", NOW + 20))) {
+      expect(m.items.map((i) => [i.refused, i.refusedReason])).toEqual([[true, "no"], [true, "late"]]);
+      expect(claimStatus(m, TODAY)).toBe("refused");
+      expect(outOfPocket(m, TODAY)).toBe(3000);
+    }
+  });
+  it("a reminder on one line and one on the other are both kept", () => {
+    const s = start();
+    for (const m of cases(A.recordChase(s, "ss", "2026-06-10", "", "2026-07-01", NOW + 10), A.recordChase(s, "mu", "2026-06-12", "", "2026-07-05", NOW + 20)))
+      expect(m.items.map((i) => [i.lastChase, i.due])).toEqual([["2026-06-10", "2026-07-01"], ["2026-06-12", "2026-07-05"]]);
+  });
+  it("a payment undone on one line does not undo the payment of the other", () => {
+    const p = before(A.recordReceipt(start(), "ss", 2000, TODAY, false, NOW + 1));
+    for (const m of cases(A.undoReceipt(p, "ss", NOW + 20), A.recordReceipt(p, "mu", 900, TODAY, false, NOW + 10))) expect(m.items.map((i) => i.received)).toEqual([null, 900]);
+  });
+  it("two lines of the same source, one paid on each side: both kept", () => {
+    const s = start([item({ id: "m1", source: "mutuelle", expected: 2000 }), item({ id: "m2", source: "mutuelle", expected: 900 })]);
+    for (const m of cases(A.recordReceipt(s, "m1", 2000, TODAY, false, NOW + 10), A.recordReceipt(s, "m2", 900, TODAY, false, NOW + 20))) expect(m.items.map((i) => i.received)).toEqual([2000, 900]);
+  });
+  it("the same payment entered on two days counts once, as do payments that would exceed what is expected", () => {
+    const s = start();
+    const a = A.recordReceipt(s, "ss", 2000, "2026-06-10", false, NOW + 10);
+    for (const m of cases(a, A.recordReceipt(s, "ss", 2000, "2026-06-12", false, NOW + 20))) {
+      expect(m.items[0]!).toMatchObject({ received: 2000, receivedDate: "2026-06-12" });
+      expect(outOfPocket(m, TODAY)).toBe(100);
+    }
+    for (const m of cases(a, A.recordReceipt(s, "ss", 1950, "2026-06-12", false, NOW + 20))) expect(m.items[0]!.received).toBe(1950); // one of the two was mistyped
+    for (const m of cases(A.recordReceipt(s, "ss", 500, "2026-06-10", false, NOW + 10), A.recordReceipt(s, "ss", 500, "2026-06-12", false, NOW + 20))) expect(m.items[0]!.received).toBe(500);
+    // Exactly what is expected: nothing is missing any more.
+    for (const m of cases(A.recordReceipt(s, "ss", 1200, "2026-06-10", false, NOW + 10), A.recordReceipt(s, "ss", 800, "2026-06-12", true, NOW + 20))) expect(m.items[0]!).toMatchObject({ received: 2000, writeOff: false });
+  });
+});
+
+describe("what a newer version adds (attachments…)", () => {
+  type Any = Claim & Record<string, unknown>;
+  const plus = (c: Claim, files: string[], proofs?: number) => ({ ...c, attachments: files, items: c.items.map((i, k) => (k || proofs == null ? i : { ...i, proofs })) }) as Any;
+  it("is not lost when only one copy has it, whichever is later, nor by an action done here", () => {
+    const s = base();
+    const withFiles = plus(s, ["a.pdf"], 2);
+    const kept = (m: Claim) => { expect(m).toMatchObject({ attachments: ["a.pdf"] }); expect(m.items[0]).toMatchObject({ proofs: 2 }); };
+    kept(one(withFiles, A.addNote(s, TODAY, "x", NOW + 9))); // the other copy is simply later
+    kept(one(A.addNote(withFiles, TODAY, "x", NOW + 9), A.recordReceipt(s, "ss", 5, TODAY, false, NOW + 20))); // both changed
+    kept(one(A.recordReceipt(withFiles, "ss", 5, TODAY, false, NOW + 20), A.addNote(s, TODAY, "x", NOW + 9)));
+    kept(A.editClaim(withFiles, form(withFiles, { label: "New" }), NOW + 9));
+    const m = one(withFiles, A.addNote(s, TODAY, "x", NOW + 9));
+    expect(one(m, withFiles)).toEqual(m);
+  });
+  it("comes from the later copy when both have it", () => {
+    const s = base();
+    expect(one(A.addNote(plus(s, ["a.pdf"]), TODAY, "x", NOW + 9), A.addNote(plus(s, ["b.pdf"]), TODAY, "y", NOW + 20))).toMatchObject({ attachments: ["b.pdf"] });
+  });
+  it("keeps its times too, through an action, a merge and a file", () => {
+    const s = A.recordReceipt(base(), "ss", 5, TODAY, false, NOW + 1);
+    const t = { ...s, at: { ...s.at!, attachments: NOW + 1 }, items: s.items.map((i, k) => (k ? i : { ...i, at: { ...i.at, proofs: NOW + 1 } })) } as Claim;
+    for (const c of [A.recordReceipt(t, "ss", 5, TODAY, false, NOW + 9), one(A.addNote(t, TODAY, "x", NOW + 9), A.recordReceipt(s, "ss", 5, TODAY, false, NOW + 20)), readDoc(JSON.parse(JSON.stringify(doc([t]))), TODAY).claims[0]!]) {
+      expect(c.at).toMatchObject({ attachments: NOW + 1 });
+      expect(c.items[0]!.at).toMatchObject({ proofs: NOW + 1 });
+    }
+  });
+});
+
 describe("parts of the same form", () => {
   it("two devices correcting different fields keep both; the same field keeps the latest", () => {
     const s = base();
@@ -153,6 +228,16 @@ describe("what someone should look at after an import", () => {
     expect(check(a, A.markSent(s, TODAY, "", NOW + 20))).toEqual([]);
     expect(check(a, A.editClaim(s, form(s, { amount: 300 }), NOW + 20))).toEqual([]); // the same correction twice
     expect(check(A.recordReceipt(s, "ss", 500, TODAY, false, NOW + 10), A.recordReceipt(s, "ss", 700, TODAY, false, NOW + 20))).toEqual(["c"]);
+    // Equal payments: one is kept, but they may have been two.
+    const twenty = (date: string, t: number) => A.recordReceipt(s, "ss", 1000, date, false, t);
+    expect(check(twenty(TODAY, NOW + 10), twenty(TODAY, NOW + 20))).toEqual(["c"]);
+    expect(check(twenty("2026-06-10", NOW + 10), twenty("2026-06-12", NOW + 20))).toEqual(["c"]);
+    expect(check(old(twenty(TODAY, NOW + 10)), old(twenty(TODAY, NOW + 20)))).toEqual(["c"]);
+    expect(check(twenty(TODAY, NOW + 10), A.recordReceipt(s, "mu", 900, TODAY, false, NOW + 20))).toEqual([]);
+    // "To send myself" unticked on one side, the claim sent on the other.
+    const care = A.addNote(claim({ id: "c", needsRequest: true }), TODAY, "start", NOW);
+    expect(check(A.editClaim(care, form(care, { needsRequest: false }), NOW + 10), A.markSent(care, TODAY, "", NOW + 20))).toEqual(["c"]);
+    expect(check(A.addNote(care, TODAY, "x", NOW + 10), A.markSent(care, TODAY, "", NOW + 20))).toEqual([]);
     // Removed on one side, changed on the other: kept, and said.
     const removed = A.editClaim(s, form(s, { items: [s.items[0]!] }), NOW + 10);
     const paid = A.recordReceipt(s, "mu", 900, TODAY, false, NOW + 20);
@@ -170,7 +255,12 @@ describe("the journal of records without times", () => {
         j.refusalUndone("mutuelle"), j.writtenOff(5, "mutuelle"), j.gapReopened("mutuelle"), j.sent(TODAY, ""), j.returned(TODAY, "", ""), j.cancelled("x"), j.restored(), j.archived(), j.unarchived(), j.note(TODAY, "Archived"), j.recurringCreated("x")];
       expect(texts.filter((t) => entryTouches(t).info === "all")).toEqual([]);
       expect(entryTouches(j.note(TODAY, "Received"))).toEqual({ info: [], lines: [] });
-      expect(readPayment(j.received(123456, "retailer", "2026-06-10", 5, true))).toEqual({ amount: 123456, source: sourceNames(lang).retailer, date: "10/06/2026" });
+      for (const src of ["social_security", "mutuelle", "retailer", "grant", "other"] as const) {
+        const about = [j.received(1250, src, TODAY, 5, true), j.receiptUndone(src), j.chased(src, TODAY, "from Mutuelle on", "2026-07-01"), j.refused(src, "asked by Other: no"), j.refusalUndone(src), j.writtenOff(5, src), j.gapReopened(src)];
+        expect(about.map((t) => entryTouches(t).source), lang).toEqual(about.map(() => src));
+      }
+      expect([j.edited([{ source: "mutuelle", expected: 5 }]), j.returned(TODAY, "", ""), j.sent(TODAY, "by Other: x"), j.cancelled("by Other: x")].map((t) => entryTouches(t).source)).toEqual([undefined, undefined, undefined, undefined]);
+      expect(readPayment(j.received(123456, "retailer", "2026-06-10", 5, true))).toEqual({ amount: 123456, source: "retailer", date: "10/06/2026" });
     }
     setLang("en");
     expect(entryTouches("something else")).toEqual({ info: "all", lines: "all" });
@@ -244,10 +334,11 @@ function live(start: Claim, r: () => number, n: number): Claim {
     const steps: (() => Claim)[] = [
       () => A.addNote(c, TODAY, `note ${Math.floor(r() * 4)}`, now),
       () => A.recordReceipt(c, i!.id, 1 + Math.floor(r() * 900), TODAY, r() < 0.3, now),
-      () => A.undoReceipt(c, i!.id, now),
+      // The screen only offers to undo what was done.
+      () => { if (i!.received == null) throw new Error(); return A.undoReceipt(c, i!.id, now); },
       () => A.recordChase(c, i!.id, TODAY, "", "2026-07-01", now),
       () => A.refuseItem(c, i!.id, "no", now),
-      () => A.undoRefusal(c, i!.id, now),
+      () => { if (!i!.refused) throw new Error(); return A.undoRefusal(c, i!.id, now); },
       () => A.cancelClaim(c, "why", now),
       () => A.restoreClaim(c, now),
       () => A.markSent(c, TODAY, "", now),
@@ -257,6 +348,27 @@ function live(start: Claim, r: () => number, n: number): Claim {
     try { c = steps[Math.floor(r() * steps.length)]!(); } catch { /* not possible in this state */ }
   }
   return c;
+}
+
+/**
+ * What a line must have received after a merge, worked out from the journals alone: the side that did something to its money
+ * since the split; when both did, the sum of different payments that fit in what is expected, else the latest action.
+ */
+function expectedTotal(a: Claim, x: Item, b: Claim, y: Item, expected: number): number | null {
+  const name = x.source === "mutuelle" ? "Mutuelle" : x.source === "retailer" ? "Retailer" : x.source === "other" ? "Other" : "Sécurité sociale";
+  const own = (c: Claim, o: Claim) => c.log.filter((l) => !o.log.some((k) => k.t === l.t && k.text === l.text))
+    .filter((l) => l.text.startsWith("Receipt cancelled (" + name) || (l.text.startsWith("Received ") && l.text.includes(` from ${name} on`)));
+  const p = own(a, b), q = own(b, a);
+  if (!p.length || !q.length) return p.length ? x.received : y.received;
+  const paid = (l: Claim["log"]) => l.map((e) => (e.text.startsWith("Received") ? Math.round(Number(/€([\d.]+)/.exec(e.text)![1]) * 100) : NaN));
+  const [u, v] = [paid(p), paid(q)];
+  const sum = (n: number[]) => n.reduce((s, k) => s + k, 0);
+  const shared = (x.received ?? 0) - sum(u);
+  // Nothing undone (NaN), the same total before, no amount entered on both sides.
+  if (shared >= 0 && shared === (y.received ?? 0) - sum(v) && !u.some((k) => v.includes(k)) && shared + sum(u) + sum(v) <= expected) return shared + sum(u) + sum(v);
+  const last = (l: Claim["log"]) => Math.max(...l.map((e) => e.t));
+  if (last(p) === last(q)) return Math.max(x.received ?? -1, y.received ?? -1) < 0 ? null : Math.max(x.received ?? 0, y.received ?? 0);
+  return last(p) > last(q) ? x.received : y.received;
 }
 
 const sorted = (d: Doc) => ({
@@ -269,13 +381,14 @@ const sorted = (d: Doc) => ({
 describe("merging any two copies", () => {
   it("does not depend on the order, changes nothing the second time, and never loses a journal entry", () => {
     const model: Recurring = { id: "r", label: "Sub", category: "other", subcategory: "", beneficiary: "", project: "", amount: 500, frequency: "monthly", start: "2026-04-10", end: "", from: "2026-04-10", paused: false, mod: 1 };
-    let combined = 0, onlyNotes = 0;
+    let combined = 0, onlyNotes = 0, added = 0;
     for (let seed = 1; seed <= 1500; seed++) {
       const r = rng(seed);
       const starts = [claim({ id: "a", mod: NOW, amount: 5000, needsRequest: r() < 0.3, items: [item({ id: "1" }), item({ id: "2", source: "mutuelle" })] }), shop({ id: "b", mod: NOW, amount: 3000 })]
         .map((c) => live(c, r, Math.floor(r() * 4)));
       const side = (): Doc => {
-        const claims = starts.filter(() => r() < 0.9).map((c) => live(c, r, Math.floor(r() * 5)));
+        const stored = seed % 3 === 0 || (seed % 3 === 1 && r() < 0.5); // both, one or neither from the version without times
+        const claims = starts.filter(() => r() < 0.9).map((c) => live(c, r, Math.floor(r() * 5))).map((c) => (stored ? old(c) : c));
         const deleted: Doc["deleted"] = r() < 0.2 ? { a: NOW + Math.floor(r() * 30) } : {};
         const budget: Budget = { id: r() < 0.5 ? "x" : "y", kind: "monthly", scope: "all", amount: 1 + Math.floor(r() * 3), mod: Math.floor(r() * 3) };
         const d = doc(claims, deleted, r() < 0.7 ? [budget] : [], r() < 0.7 ? [{ ...model, amount: 500 + Math.floor(r() * 2), mod: Math.floor(r() * 2) }] : []);
@@ -306,9 +419,10 @@ describe("merging any two copies", () => {
           for (const i of c.items) {
             expect(known.has(i.id)).toBe(true);
             const [x, y] = [mine, theirs].map((s) => s.items.find((o) => o.id === i.id));
-            const totals = [x?.received, y?.received].filter((v) => v !== undefined);
-            if (!totals.includes(i.received)) expect(i.received, `seed ${seed}`).toBeLessThanOrEqual((x!.received ?? 0) + (y!.received ?? 0));
-            if (x && y && x.received === y.received) expect(i.received).toBe(x.received);
+            if (!x || !y) { expect(i.received).toBe((x ?? y)!.received); continue; }
+            const want = expectedTotal(mine, x, theirs, y, i.expected);
+            expect(i.received, `seed ${seed} line ${i.id}`).toBe(want);
+            if (want !== x.received && want !== y.received) added++;
           }
           // A line both sides still have is never dropped.
           for (const i of mine.items) if (theirs.items.some((o) => o.id === i.id)) expect(c.items.some((o) => o.id === i.id)).toBe(true);
@@ -327,6 +441,7 @@ describe("merging any two copies", () => {
     }
     expect(combined).toBeGreaterThan(500); // the interesting case really happens
     expect(onlyNotes).toBeGreaterThan(50);
+    expect(added).toBeGreaterThan(10);
   });
 
   it("three devices: each part changed by one of them only is kept, whoever meets whom first", () => {

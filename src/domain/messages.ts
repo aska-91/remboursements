@@ -102,6 +102,10 @@ export const CANCEL_PREFIXES = [en.cancelled(""), fr.cancelled("")];
 export interface Touched {
   info: readonly InfoPart[] | "all";
   lines: readonly LinePart[] | "all";
+  /** The refund line the entry is about is of this source. Absent: every line. */
+  source?: Source;
+  /** The entry gave the line something still visible on it (a payment, a refusal, a reminder), as opposed to an undo. */
+  leaves?: "money" | "refusal" | "chase";
 }
 const FORM: readonly InfoPart[] = ["amount", "date", "label", "kind", "project", "beneficiary", "ref", "notes", "refundMode", "returnBy", "returned", "request", "sent"];
 const ENTRIES: [RegExp, Touched][] = [
@@ -119,14 +123,30 @@ const ENTRIES: [RegExp, Touched][] = [
 
 /** What an entry was about, for records without their own times (see stamps.ts). An entry not recognised may have changed anything. */
 export function entryTouches(text: string): Touched {
-  return ENTRIES.find(([r]) => r.test(text))?.[1] ?? { info: "all", lines: "all" };
+  const found = ENTRIES.find(([r]) => r.test(text))?.[1];
+  if (!found) return { info: "all", lines: "all" };
+  const name = SOURCE_NAMED.exec(found.info.length || !found.lines.length ? "" : text)?.[1];
+  if (!name) return found;
+  const leaves = LEAVES.find(([r]) => r.test(text))?.[1];
+  return { ...found, source: SOURCE_OF.get(name)!, ...(leaves ? { leaves } : {}) };
 }
 
+/** Name of a source, in either language, to its code. */
+const SOURCE_OF = new Map(Object.values(SOURCES_BY_LANG).flatMap((names) => Object.entries(names).map(([code, name]) => [name, code as Source] as const)));
+/** The source an entry about one line names: always before anything typed by hand (a reason, a comment). */
+const SOURCE_NAMED = new RegExp(String.raw`(?:from |de |d'|by |Chased |Relance |Refus |\()(${[...SOURCE_OF.keys()].join("|")})(?: on | le | ?:|\))`);
+const LEAVES: [RegExp, NonNullable<Touched["leaves"]>][] = [
+  [/^(Received|Reçu) /, "money"],
+  [/^(Refused by|Refus) /, "refusal"],
+  [/^(Chased|Relance) /, "chase"],
+];
+
 /** The payment an entry records, in either language. */
-export function readPayment(text: string): { amount: number; source: string; date: string } | undefined {
+export function readPayment(text: string): { amount: number; source: Source; date: string } | undefined {
   const x = /^Received (\S+) from (.+?) on (\d\d\/\d\d\/\d{4})/.exec(text) ?? /^Reçu ([\d ,]+ €) (?:de |d')(.+?) le (\d\d\/\d\d\/\d{4})/.exec(text);
   const amount = x && parseAmount(x[1]!);
-  return x && amount ? { amount, source: x[2]!, date: x[3]! } : undefined;
+  const source = x && SOURCE_OF.get(x[2]!);
+  return x && amount && source ? { amount, source, date: x[3]! } : undefined;
 }
 
 /** An entry after which the total of a line is no longer the sum of its payments. */
