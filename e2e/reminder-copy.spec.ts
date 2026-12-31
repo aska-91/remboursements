@@ -249,6 +249,19 @@ test.describe("review fixes: dates, prefill guard, restored backups", () => {
     expect(await f.getByLabel("Send before").inputValue()).toBe("2031-06-30");
   });
 
+  test("the first choice made in a new form is kept, with the mouse as with the keyboard", async ({ page }) => {
+    await start(page, { data: freshData() });
+    const f = await newExpense(page);
+    await f.getByRole("combobox", { name: "Family", exact: true }).focus();
+    await page.keyboard.type("Tr"); // real keys: the browser sends "input" then "change"
+    await expect(f.getByRole("combobox", { name: "Family", exact: true })).toHaveValue("travel");
+    await f.getByRole("button", { name: "Cancel" }).click();
+    const g = await newExpense(page);
+    await g.getByRole("checkbox").click();
+    await expect(g.getByRole("checkbox")).toBeChecked();
+    await expect(g.getByLabel("Send before")).toBeVisible();
+  });
+
   test("a copy's dates follow its date too", async ({ page }) => {
     await start(page, { data: freshData() });
     await allView(page);
