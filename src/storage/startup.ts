@@ -115,6 +115,6 @@ export async function openStorage(opts: { demo?: boolean } = {}): Promise<Opened
   // A linked file is read and merged before the start (so the app shows it), but never for more than a few seconds:
   // an offline drive must not keep the app on "Loading". The merge then finishes in the background, writes held back until it is done.
   await Promise.race([mirror.init(doc).catch(() => undefined), new Promise<void>((r) => setTimeout(r, FILE_WAIT_MS))]);
-  const merged = mirror.status.state === "active" || mirror.status.state === "paused";
+  const merged = mirror.status.state !== "off" && mirror.status.state !== "error";
   return { storage, doc: merged ? await storage.load() : doc, persistent: true, migrated, mirror };
 }
