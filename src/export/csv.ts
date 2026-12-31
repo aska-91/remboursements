@@ -3,21 +3,7 @@ import { groupOf } from "../domain/types";
 import { claimStatus, gap, itemState } from "../domain/status";
 import { formatDate, formatDateTime } from "../domain/dates";
 import { strings } from "../ui/strings";
-
-/** Semicolon-separated with comma decimals, so it opens directly in a French Excel. */
-const SEP = ";";
-
-/** Amount in cents → "12,50" */
-function num(cents: number): string {
-  return (cents / 100).toFixed(2).replace(".", ",");
-}
-
-/** Quotes when needed; neutralises text that a spreadsheet would run as a formula. */
-function cell(v: string, isText = false): string {
-  let s = v;
-  if (isText && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-}
+import { cell, num, SEP } from "./cells";
 
 /** One row per refund line (one row with empty line columns for an expense without lines). */
 export function buildCsv(claims: Claim[], today: Ymd): string {
@@ -27,7 +13,7 @@ export function buildCsv(claims: Claim[], today: Ymd): string {
     const history = [...c.log].sort((a, b) => a.t - b.t).map((l) => `${formatDateTime(l.t)} ${l.text}`).join(" | ");
     const head = [
       cell(formatDate(c.date)), cell(c.label, true), cell(S.categories[c.category]), cell(S.groups[groupOf(c.category)]),
-      cell(c.store, true), cell(c.practitioner, true), cell(c.subcategory, true), cell(c.beneficiary, true), cell(c.ref, true), num(c.amount),
+      cell(c.store, true), cell(c.practitioner, true), cell(c.subcategory, true), cell(c.beneficiary, true), cell(c.project, true), cell(c.ref, true), num(c.amount),
       cell(S.status[claimStatus(c, today)]), c.archived ? S.csv.yes : S.csv.no,
     ];
     const tail = [

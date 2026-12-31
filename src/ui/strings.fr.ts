@@ -512,12 +512,12 @@ export const fr: Strings = {
     printTitle: (what, period) => `Historique · ${what}${period ? ` · ${period}` : ""}`,
     periodText: (from, to) => (from && to ? `${fd(from)} – ${fd(to)}` : from ? `à partir du ${fd(from)}` : to ? `jusqu'au ${fd(to)}` : "Depuis toujours"),
     csvFile: (what, date) => `historique-${what}-${date}.csv`,
-    csvHeaders: ["Date", "Famille", "Catégorie", "Type / Enseigne", "Praticien", "Sous-catégorie", "Pour", "Libellé", "Référence", "Payé", "Remboursé", "À recevoir", "Reste à charge", "Statut"],
+    csvHeaders: ["Date", "Famille", "Catégorie", "Type / Enseigne", "Praticien", "Sous-catégorie", "Pour", "Campagne ou voyage", "Libellé", "Référence", "Payé", "Remboursé", "À recevoir", "Reste à charge", "Statut"],
     printedOn: (date) => `Imprimé le ${date}`,
   },
   csv: {
     headers: [
-      "Date", "Libellé", "Catégorie", "Famille", "Enseigne", "Praticien", "Sous-catégorie", "Pour", "Référence", "Montant payé", "Statut dépense", "Archivée",
+      "Date", "Libellé", "Catégorie", "Famille", "Enseigne", "Praticien", "Sous-catégorie", "Pour", "Campagne ou voyage", "Référence", "Montant payé", "Statut dépense", "Archivée",
       "Source", "Montant attendu", "Date prévue", "Montant reçu", "Manque", "Date de réception", "Statut ligne",
       "Motif de refus", "À retourner avant", "Retourné le", "N° de suivi", "Demande à envoyer avant", "Demande envoyée le", "Notes", "Historique",
     ],
@@ -552,7 +552,6 @@ export const fr: Strings = {
     labelRequired: "Indiquez un libellé.",
     saveFailed: "La dépense n'a pas pu être enregistrée. Vérifiez les champs et réessayez.",
     subcategory: "Sous-catégorie (facultatif)",
-    subcategoryPlaceholder: "Ex. Vêtements, Électronique…",
     subcategoryPlaceholders: {
       shopping: "Ex. Vêtements, Électronique…", travel: "Ex. Transport, Hébergement…", family: "Ex. Cadeau, Invitation…",
       groceries: "Ex. Alimentation, Ménage…", other: "Ex. Animaux…",

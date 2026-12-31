@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildCsv } from "../src/export/csv";
+import { buildReportCsv } from "../src/export/reportCsv";
+import { ALL_FILTER, buildReport } from "../src/domain/report";
 import { backupExportedAt, buildBackup, isDemoBackup, parseBackup } from "../src/export/json";
 import { importBackup } from "../src/domain/data";
 import type { Doc } from "../src/domain/types";
@@ -8,6 +10,14 @@ import { claim, item, NOW, TODAY } from "./fixtures";
 const rows = (csv: string) => csv.replace(/^﻿/, "").trimEnd().split("\r\n");
 
 describe("CSV export", () => {
+  it("both exports have the campaign or trip, under its own title", () => {
+    const c = claim({ project: "=Rome 2026", category: "travel" });
+    for (const csv of [buildCsv([c], TODAY), buildReportCsv(buildReport([c], ALL_FILTER, TODAY), TODAY)]) {
+      const [head, row] = rows(csv).map((r) => r.split(";"));
+      expect(row![head!.indexOf("Campaign or trip")]).toBe("'=Rome 2026");
+      expect(row).toHaveLength(head!.length);
+    }
+  });
   it("one row per refund line, with header, BOM, ; separator and comma decimals", () => {
     const c = claim({
       date: "2026-06-01", label: "Dr Martin", amount: 3000, ref: "FS-1",
@@ -18,10 +28,10 @@ describe("CSV export", () => {
     expect(csv.startsWith("﻿")).toBe(true);
     const r = rows(csv);
     expect(r).toHaveLength(3);
-    expect(r[0]!.split(";")).toHaveLength(27);
+    expect(r[0]!.split(";")).toHaveLength(28);
     const line2 = r[2]!.split(";");
-    expect(line2.slice(0, 12)).toEqual(["01/06/2026", "Dr Martin", "General practitioner", "Health", "", "", "", "", "FS-1", "30,00", "Gap to chase", "no"]);
-    expect(line2.slice(12, 19)).toEqual(["Mutuelle", "9,50", "30/06/2026", "5,00", "4,50", "", "Gap"]);
+    expect(line2.slice(0, 13)).toEqual(["01/06/2026", "Dr Martin", "General practitioner", "Health", "", "", "", "", "", "FS-1", "30,00", "Gap to chase", "no"]);
+    expect(line2.slice(13, 20)).toEqual(["Mutuelle", "9,50", "30/06/2026", "5,00", "4,50", "", "Gap"]);
     expect(line2.at(-1)).toBe("15/06/2026 12:00 Expense created");
   });
   it("keeps an expense without lines", () => {

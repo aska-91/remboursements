@@ -521,12 +521,12 @@ export const en = {
     printTitle: (what: string, period: string) => `History · ${what}${period ? ` · ${period}` : ""}`,
     periodText: (from: string, to: string) => (from && to ? `${formatDate(from)} – ${formatDate(to)}` : from ? `from ${formatDate(from)}` : to ? `until ${formatDate(to)}` : "All time"),
     csvFile: (what: string, date: string) => `history-${what}-${date}.csv`,
-    csvHeaders: ["Date", "Family", "Category", "Type / Store", "Practitioner", "Sub-category", "For", "Description", "Reference", "Paid", "Refunded", "To receive", "Out-of-pocket", "Status"],
+    csvHeaders: ["Date", "Family", "Category", "Type / Store", "Practitioner", "Sub-category", "For", "Campaign or trip", "Description", "Reference", "Paid", "Refunded", "To receive", "Out-of-pocket", "Status"],
     printedOn: (date: string) => `Printed on ${date}`,
   },
   csv: {
     headers: [
-      "Date", "Description", "Category", "Family", "Store", "Practitioner", "Sub-category", "For", "Reference", "Amount paid", "Expense status", "Archived",
+      "Date", "Description", "Category", "Family", "Store", "Practitioner", "Sub-category", "For", "Campaign or trip", "Reference", "Amount paid", "Expense status", "Archived",
       "Source", "Expected amount", "Expected date", "Amount received", "Missing", "Date received", "Line status",
       "Refusal reason", "Return before", "Returned on", "Tracking number", "Send claim before", "Claim sent on", "Notes", "History",
     ],
@@ -562,7 +562,6 @@ export const en = {
     labelRequired: "Enter a description.",
     saveFailed: "The expense could not be saved. Check the fields and try again.",
     subcategory: "Sub-category (optional)",
-    subcategoryPlaceholder: "E.g. Clothes, Electronics…",
     subcategoryPlaceholders: {
       shopping: "E.g. Clothes, Electronics…", travel: "E.g. Transport, Accommodation…", family: "E.g. Gift, Invitation…",
       groceries: "E.g. Food, Household…", other: "E.g. Pets…",
