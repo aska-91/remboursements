@@ -297,6 +297,91 @@ describe("a disk that never answers (review of PR 18)", () => {
   });
 });
 
+describe("a slow disk (second review of PR 18)", () => {
+  const mine = docOf(claim({ id: "mine", mod: 5 }));
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  type Step = "read" | "open" | "write" | "close";
+  /** A real file (what is written only shows once closed) whose chosen steps take `ms`, counting each of them. */
+  function slowFile(text: string, slow: Step[], ms: number) {
+    const did: Record<Step, number> = { read: 0, open: 0, write: 0, close: 0 };
+    const go = async (s: Step) => { did[s]++; if (slow.includes(s)) await wait(ms); };
+    const h = {
+      name: "backup.json", text, did,
+      getFile: async () => ({ text: async () => { await go("read"); return h.text; } }),
+      createWritable: async () => {
+        await go("open");
+        let buf = "";
+        return { write: async (d: string) => { await go("write"); buf = d; }, close: async () => { await go("close"); h.text = buf; }, abort: async () => {} };
+      },
+    };
+    return h as typeof h & FileHandleLike;
+  }
+  /** Like the app: what is read in the file is merged into the data, which `change` modifies. */
+  let app: Doc = mine;
+  const mirror = (h: FileHandleLike) => { app = mine; return new FileMirror(store(h), (d) => buildBackup(d, 2), 0, () => 7, async (t) => (app = mergeDocs(app, parseBackup(t, TODAY))), 20); };
+  const change = (m: FileMirror, d: Doc) => { app = mergeDocs(app, d); m.schedule(app); };
+  const ids = (f: { text: string }) => parseBackup(f.text, TODAY).claims.map((c) => c.id);
+
+  it.each<[string, Step[]]>([["read", ["read"]], ["open", ["open"]], ["write", ["write"]], ["close", ["close"]], ["every step", ["read", "open", "write", "close"]]])(
+    "%s slower than the limit: said, then written once, and active", async (_name, slow) => {
+      const file = slowFile(buildBackup(mine, 1), slow, 60);
+      const m = mirror(file);
+      const seen: string[] = [];
+      m.subscribe((s) => { if (seen.at(-1) !== s.state) seen.push(s.state); });
+      await m.init(mine);
+      expect(m.initialized).toBe(true); // the start is not held
+      expect(m.status.state).toBe("error");
+      await wait(400);
+      expect(m.status).toEqual({ state: "active", fileName: "backup.json", lastSaved: 7 });
+      expect(file.did).toEqual({ read: 1, open: 1, write: 1, close: 1 }); // never started again
+      expect(seen.at(-1)).toBe("active");
+      expect(ids(file)).toEqual(["mine"]);
+    });
+  it("what is changed while waiting is written once the disk has answered", async () => {
+    const file = slowFile("", ["close"], 60);
+    const m = mirror(file);
+    await m.init(mine);
+    expect(m.status.state).toBe("error");
+    change(m, docOf(claim({ id: "two" })));
+    change(m, docOf(claim({ id: "three" })));
+    await wait(300);
+    expect(ids(file).sort()).toEqual(["mine", "three", "two"]);
+    expect(file.did.close).toBe(2);
+    expect(m.status.state).toBe("active");
+  });
+  it("a late failure stays an error, without trying again", async () => {
+    const file = slowFile("", [], 0);
+    let opened = 0;
+    file.createWritable = async () => { opened++; await wait(50); throw new DOMException("gone", "NotFoundError"); };
+    const m = mirror(file);
+    await m.init(mine);
+    await wait(200);
+    expect([m.status.state, opened]).toEqual(["error", 1]);
+  });
+  it("the same file chosen again while an older write is closing: the older content does not stay", async () => {
+    const file = slowFile("", [], 0);
+    const m = mirror(file);
+    await m.enable(file);
+    let finish!: () => void;
+    const open = file.createWritable;
+    file.createWritable = async () => { let buf = ""; return { write: async (d: string) => { buf = d; }, close: () => new Promise<void>((r) => { finish = () => { file.text = buf; r(); }; }), abort: async () => {} }; };
+    change(m, docOf(claim({ id: "c", label: "old", mod: 5 })));
+    await wait(40);
+    expect(m.status.state).toBe("error");
+    file.createWritable = open;
+    const again = Object.assign(Object.create(file) as typeof file, { name: "backup.json" }); // another handle to the same file
+    await m.enable(again);
+    change(m, docOf(claim({ id: "c", label: "new", mod: 9 })));
+    await m.flush();
+    expect(parseBackup(file.text, TODAY).claims.find((c) => c.id === "c")!.label).toBe("new");
+    finish();
+    expect(parseBackup(file.text, TODAY).claims.find((c) => c.id === "c")!.label).toBe("old"); // really replaced, as a disk would
+    await wait(60);
+    expect(parseBackup(file.text, TODAY).claims.find((c) => c.id === "c")!.label).toBe("new");
+    expect(m.status.state).toBe("active");
+  });
+});
+
 describe("no IndexedDB (D7)", () => {
   it("the automatic copy to a file still works, and brings back what the file holds", async () => {
     const { openStorage } = await import("../src/storage/startup");

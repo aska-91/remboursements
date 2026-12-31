@@ -35,7 +35,7 @@ const RW = { mode: "readwrite" } as const;
 
 /** How long `flush` waits for the file. */
 export const FLUSH_MS = 2500;
-/** How long one step on the file (read, open, write, close) may take before the file is reported in error. */
+/** How long one step on the file (read, open, write, close) may take before the file is reported in error (it goes on meanwhile). */
 export const STEP_MS = 3000;
 
 /** Rejects when `p` has not settled after `ms`. */
@@ -62,6 +62,9 @@ export class FileMirror {
   private writing: Promise<void> = Promise.resolve();
   /** Changes each time a file is linked or unlinked: work started for an earlier link stops at its next step. */
   private link = 0;
+  /** The last data meant for the linked file, to put it back if a late write to the same file, started before it was linked again, replaces it. */
+  private latest: Doc | undefined;
+  private waiting = new Set<() => void>();
   private ready = false;
   private absorbListeners = new Set<(d: Doc) => void>();
   private absorbed: Doc | undefined;
@@ -115,22 +118,38 @@ export class FileMirror {
   }
 
   /**
-   * One step on the file, never waited for more than `stepMs`. A drive that was only slow (a cloud file being
-   * downloaded) is tried again by itself when the step ends at last; one that never answers stays in error.
+   * One step on the file. After `stepMs` without an answer the file is reported in error, but the step is not given up:
+   * a drive that was only slow (a cloud file being downloaded) goes on where it was once it answers, and the end of the
+   * write says it is active again. So nothing is ever tried again in a loop, and one that never answers stays in error.
    */
   private async step<T>(p: Promise<T>): Promise<T> {
     const link = this.link;
-    let over = false;
-    const settled = () => {
-      if (over && link === this.link && this.current.state === "error" && this.pending) void this.writeNow(this.pending);
-    };
-    p.then(settled, () => undefined);
+    const slow = setTimeout(() => {
+      if (link !== this.link || !this.handle) return;
+      this.ready = true;
+      this.set({ state: "error", fileName: this.handle.name });
+      this.noAnswer();
+    }, this.stepMs);
     try {
-      return await withTimeout(p, this.stepMs);
-    } catch (e) {
-      over = true;
-      throw e;
+      return await p;
+    } finally {
+      clearTimeout(slow);
     }
+  }
+
+  /** Waits for `work`, but not past the moment the file is reported as not answering: the work then goes on by itself. */
+  private async untilNoAnswer(work: Promise<void>): Promise<void> {
+    let stop!: () => void;
+    const late = new Promise<void>((r) => { stop = r; });
+    this.waiting.add(stop);
+    try {
+      await Promise.race([work, late]);
+    } finally {
+      this.waiting.delete(stop);
+    }
+  }
+  private noAnswer() {
+    for (const stop of this.waiting) stop();
   }
 
   /** Another file, or none, is linked from now on: what was going on with the previous one no longer counts. */
@@ -139,7 +158,16 @@ export class FileMirror {
     clearTimeout(this.timer);
     this.handle = handle;
     this.pending = undefined;
+    this.latest = undefined;
     this.writing = Promise.resolve();
+    this.noAnswer(); // nobody waits for the previous file any more
+  }
+
+  /** A write started before the current link has just replaced the file: if it is the same file, its older content must not stay. */
+  private replacedLate(h: FileHandleLike) {
+    if (!this.latest || this.handle?.name !== h.name) return;
+    if (this.writable) void this.writeNow(this.pending ?? this.latest); // reads what was put there, merges and writes again
+    else this.pending ??= this.latest;
   }
 
   /**
@@ -154,7 +182,7 @@ export class FileMirror {
     try {
       text = await this.step(h.getFile().then((f) => f.text()));
     } catch {
-      this.setFor(h, { state: "error", fileName: h.name });
+      if (this.link === link) this.set({ state: "error", fileName: h.name });
       return undefined;
     }
     if (this.link !== link) return undefined; // unlinked while a slow drive was being read: nothing more to do with this file
@@ -165,34 +193,40 @@ export class FileMirror {
       else this.absorbed = merged;
       return this.link === link ? merged : undefined;
     } catch {
-      this.setFor(h, { state: "error", fileName: h.name });
+      if (this.link === link) this.set({ state: "error", fileName: h.name });
       return undefined;
     }
-  }
-
-  /** The status of `h`, unless another file (or none) was linked meanwhile. */
-  private setFor(h: FileHandleLike, s: MirrorStatus) {
-    if (this.handle === h) this.set(s);
   }
 
   /** The file has been read: writes the merged data, then what was changed while it was being read. */
   private async startWriting(h: FileHandleLike, merged: Doc | null, waiting: Doc | undefined): Promise<void> {
     const newer = this.pending !== waiting ? this.pending : undefined;
     this.pending = undefined;
-    this.setFor(h, { state: "starting", fileName: h.name });
+    this.set({ state: "starting", fileName: h.name });
     if (merged) await this.writeNow(merged, true);
     if (newer && !this.pending) this.schedule(newer);
   }
 
-  /** On startup: picks up the remembered file, merges what it holds, then brings it up to date. */
-  async init(doc: Doc): Promise<void> {
+  /**
+   * On startup: picks up the remembered file, merges what it holds, then brings it up to date. A file that does not
+   * answer does not hold the start: the rest is done when it does.
+   */
+  init(doc: Doc): Promise<void> {
+    return this.untilNoAnswer(this.start(doc));
+  }
+
+  private async start(doc: Doc): Promise<void> {
+    const link = this.link;
     try {
-      this.handle = await this.store.get();
+      const handle = await this.store.get();
+      if (this.link !== link) return; // a file was chosen meanwhile
+      this.handle = handle;
       if (!this.handle) return this.set({ state: "off" });
       if (await hasPermission(this.handle)) {
         // Active only once the file has been read: until then nothing may write to it.
         const waiting = this.pending;
         const merged = await this.reconcile(this.handle, doc);
+        if (this.link !== link) return;
         if (merged) await this.startWriting(this.handle, merged, waiting);
         else this.pending ??= doc; // the file is in error: nothing is written until it is chosen again
       } else {
@@ -201,7 +235,7 @@ export class FileMirror {
       }
     } catch {
       // The link or the file cannot be used right now (offline drive, moved file): say so, leave the file alone.
-      if (this.handle) this.set({ state: "error", fileName: this.handle.name });
+      if (this.link === link && this.handle) this.set({ state: "error", fileName: this.handle.name });
     } finally {
       this.ready = true;
       this.set({ ...this.current }); // tell the listeners: the real status is known now
@@ -232,6 +266,7 @@ export class FileMirror {
    */
   async resume(): Promise<void> {
     const h = this.handle;
+    const link = this.link;
     if (!h) return;
     let state: PermissionState;
     try {
@@ -239,11 +274,12 @@ export class FileMirror {
     } catch {
       return; // no answer from the browser: still paused
     }
-    if (state !== "granted") return;
+    if (state !== "granted" || this.link !== link) return;
     // Still paused while the file is read, so that no write can slip in before the merge.
     const waiting = this.pending;
-    const merged = await this.reconcile(h, waiting ?? null);
-    if (merged !== undefined) await this.startWriting(h, merged, waiting);
+    await this.untilNoAnswer(this.reconcile(h, waiting ?? null).then(async (merged) => {
+      if (merged !== undefined && this.link === link) await this.startWriting(h, merged, waiting);
+    }));
   }
 
   async disable(): Promise<void> {
@@ -255,6 +291,7 @@ export class FileMirror {
   /** Called after every save: writes the file shortly after the last change. */
   schedule(doc: Doc): void {
     this.pending = doc;
+    this.latest = doc;
     if (!this.writable) return;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.writeNow(doc), this.delayMs);
@@ -281,9 +318,9 @@ export class FileMirror {
     const current = () => this.link === link;
     // One write at a time, in order.
     const original = doc;
+    this.latest = doc;
     this.writing = this.writing.then(async () => {
       if (!current()) return;
-      let dropped = false;
       let w: Awaited<ReturnType<FileHandleLike["createWritable"]>> | undefined;
       try {
         // Another computer may have written the file since we last did: read it and keep what it added.
@@ -293,17 +330,17 @@ export class FileMirror {
           doc = merged;
         }
         // Nothing reaches the file before `close`: a write given up or overtaken is dropped.
-        const opening = h.createWritable();
-        const out = await this.step(opening.then((x) => { if (dropped || !current()) void x.abort?.().catch(() => undefined); return x; }));
-        w = out;
+        const out = w = await this.step(h.createWritable());
         if (current()) await this.step(out.write(this.serialize(doc)));
         if (!current()) return void out.abort?.().catch(() => undefined);
+        // Closing can no longer be stopped: if another link is made meanwhile, it is told when the file is replaced.
         await this.step(out.close());
-        if (!current()) return;
+        if (!current()) return this.replacedLate(h);
+        const wasLate = !this.writable;
         if (this.pending === original) this.pending = undefined;
         this.set({ state: "active", fileName: h.name, lastSaved: this.now() });
+        if (wasLate && this.pending) this.schedule(this.pending); // what was changed while waiting
       } catch (e) {
-        dropped = true;
         void w?.abort?.().catch(() => undefined);
         if (!current()) return;
         // Permission withdrawn: ask again. Anything else (disk full, file moved, no answer…): show an error.
