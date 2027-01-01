@@ -20,6 +20,7 @@ export function Dialog({ title, info, size = "small", onClose, children }: Props
   onCloseRef.current = onClose;
   useEffect(() => {
     const d = ref.current!;
+    const opener = document.activeElement;
     d.showModal();
     // Start on the element marked data-autofocus (e.g. Cancel in a delete confirmation).
     d.querySelector<HTMLElement>("[data-autofocus]")?.focus();
@@ -29,6 +30,8 @@ export function Dialog({ title, info, size = "small", onClose, children }: Props
     return () => {
       d.removeEventListener("close", closed);
       if (d.open) d.close();
+      // Closed by one of its buttons: it is already out of the page here, so the browser does not give the focus back itself.
+      if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
   }, []);
   return (
