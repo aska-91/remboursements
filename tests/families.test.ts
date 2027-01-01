@@ -157,6 +157,6 @@ describe("audit fixes", () => {
     expect(matchesSearch(claim({ label: "Vétérinaire" }), "VETERINAIRE")).toBe(true);
   });
   it("refuses a backup written by a newer version instead of misreading it", () => {
-    expect(() => readDoc({ version: 4, claims: [] }, TODAY)).toThrow(/newer/);
+    expect(() => readDoc({ version: 5, claims: [] }, TODAY)).toThrow(/newer/);
   });
 });

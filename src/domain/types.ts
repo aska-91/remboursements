@@ -191,6 +191,7 @@ export interface Recurring {
 
 /** Whole data set as stored and exported. */
 export interface Doc {
+  /** Of the data in memory, always 3; the one written in files depends on what they hold (`formatVersion`, data.ts). */
   version: 3;
   claims: Claim[];
   /** Spending limits. Absent in data written before budgets existed. */

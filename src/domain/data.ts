@@ -205,12 +205,22 @@ export function oddDates(raw: unknown): string[] {
   ).map((c) => str(c.label));
 }
 
-/** Accepts the current format (version 3) and the prototype's (v1/v2). Throws if it is not a backup. */
+/**
+ * The version written in every file (backup, automatic copy, emergency copy). 3, or 4 as soon as an expense has documents or
+ * files, even all removed: a version of the app that does not know them would join the journals of two copies but keep its own
+ * lists, and the next merge would take what it left out for something removed, and delete it. It refuses a version 4 instead,
+ * without touching anything. Without any document the files stay readable by every version.
+ */
+export function formatVersion(claims: readonly object[]): 3 | 4 {
+  return claims.some((c) => c && ("docs" in c || "attachments" in c)) ? 4 : 3;
+}
+
+/** Accepts the current formats (versions 3 and 4, read alike) and the prototype's (v1/v2). Throws if it is not a backup. */
 export function readDoc(raw: unknown, fallbackDate: string, now = Date.now()): Doc {
   const r = obj(raw);
   if (!Array.isArray(r.claims)) throw new Error("Not a backup file: no expense list found");
-  if (typeof r.version === "number" && r.version > 3) throw new NewerFileError("This file comes from a newer version of the app");
-  const legacy = r.version !== 3;
+  if (typeof r.version === "number" && r.version > 4) throw new NewerFileError("This file comes from a newer version of the app");
+  const legacy = r.version !== 3 && r.version !== 4;
   // Entries that are not expenses with an id are skipped: without an id they could not be
   // matched on a later import and would come back as duplicates.
   const valid = r.claims.filter((c) => c && typeof c === "object" && str((c as Raw).id).trim());
