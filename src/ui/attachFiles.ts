@@ -28,8 +28,8 @@ export function attachFiles(data: AppData, claimId: string, docId: string, chose
     try {
       return await addAll(data, claimId, docId, chosen);
     } finally {
-      // Stopped by the lock: what was noted stays, to be said after the reload.
-      if (!--progress.groups && !addingStopped()) {
+      // Stopped by the lock before all were added: what was noted stays, to be said after the reload.
+      if (!--progress.groups && (!addingStopped() || progress.added === progress.of)) {
         progress = { added: 0, of: 0, groups: 0 };
         noteAdding(null);
       }

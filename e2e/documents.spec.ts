@@ -167,7 +167,7 @@ test("what cannot be kept is refused with the reason, and nothing changes", asyn
   await expect(toast(page)).toContainText("cannot read it");
   await attach(docs, { name: "big.pdf", mimeType: "application/pdf", buffer: Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]) });
   await expect(toast(page)).toContainText("a PDF can be 10 MB at most");
-  // Made in the page: sending 40 MB to it can take longer, when the test is being recorded, than the message stays on screen.
+  // Made in the page, rather than sending it 40 MB.
   await docs.locator(".docs-picker").evaluate((input: HTMLInputElement) => {
     const chosen = new DataTransfer();
     chosen.items.add(new File([new Uint8Array(40 * 1024 * 1024 + 1)], "big.jpg", { type: "image/jpeg" }));
@@ -401,6 +401,52 @@ test("locked while several photos are being added: it waits a little, then says 
   await unlock(page);
   await expect((await open(page)).locator(".docs-toggle")).toHaveText("Documents (7 files)");
   await expect(said).toHaveCount(0);
+});
+
+test("locked while the last photo is being added, which still ends in time: nothing is said to be missing", async ({ page }) => {
+  await page.clock.install();
+  await start(page, { demo: true });
+  await withCode(page);
+  const docs = await open(page);
+  const one = await photo(page, 40, 20);
+  await page.evaluate(() => {
+    const real = window.createImageBitmap;
+    window.createImageBitmap = (async (...a: unknown[]) => { await new Promise((r) => setTimeout(r, 16_500)); return (real as (...x: unknown[]) => unknown)(...a); }) as typeof real;
+  });
+  await attach(docs, one);
+  await expect(docs.getByText("Adding the file…")).toBeVisible();
+  await page.getByRole("button", { name: "Lock now" }).click();
+  for (let t = 0; t < 19; t++) await page.clock.runFor(1000);
+  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await unlock(page);
+  expect(await stored(page)).toHaveLength(1);
+  await expect((await open(page)).locator(".docs-toggle")).toHaveText("Documents (1 file)");
+  await expect(page.getByText("were being attached")).toHaveCount(0);
+});
+
+test("the end of a message never erases the one that has just replaced it, even the same one again", async ({ page }) => {
+  await page.clock.install();
+  await start(page, { demo: true });
+  const docs = await open(page);
+  await page.clock.pauseAt(Date.now() + 60_000);
+  const wrong = (name: string) => attach(docs, { name, mimeType: "text/html", buffer: Buffer.from("x") });
+  for (const [first, second] of [["a.html", "b.html"], ["c.html", "c.html"]] as const) {
+    await wrong(first);
+    await expect(toast(page)).toContainText(`“${first}” was not added`);
+    await page.clock.runFor(100); // what follows the drawing of the message
+    const shown = Math.min(12_000, Math.max(2800, (await toast(page).innerText()).length * 60));
+    await page.clock.runFor(shown - 110);
+    await expect(toast(page)).not.toBeEmpty();
+    // The next message comes just before the first one ends, and the page has no time to draw in between.
+    await wrong(second);
+    await expect(toast(page)).toContainText(`“${second}” was not added`);
+    for (const ms of [12, 100, shown - 200]) {
+      await page.clock.runFor(ms);
+      await expect(toast(page)).toContainText(`“${second}” was not added`);
+    }
+    await page.clock.runFor(300);
+    await expect(toast(page)).toBeEmpty();
+  }
 });
 
 /** Puts a file on the device as if it had been attached `days` ago; `size` is only what its description says. */

@@ -36,12 +36,12 @@ export function noteAdding(p: { added: number; of: number } | null): void {
   }
 }
 
-/** Files whose addition was cut short by the last reload, given once. */
+/** Files whose addition was cut short by the last reload, given once. Null when all of them had been added. */
 export function takeInterrupted(): { added: number; of: number } | null {
   try {
     const p = JSON.parse(sessionStorage.getItem(FILES_KEY) ?? "null") as { added?: unknown; of?: unknown } | null;
     sessionStorage.removeItem(FILES_KEY);
-    return p && Number.isInteger(p.added) && Number.isInteger(p.of) ? (p as { added: number; of: number }) : null;
+    return p && Number.isInteger(p.added) && Number.isInteger(p.of) && Number(p.added) < Number(p.of) ? (p as { added: number; of: number }) : null;
   } catch {
     return null;
   }
