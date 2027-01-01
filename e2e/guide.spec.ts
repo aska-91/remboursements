@@ -11,7 +11,7 @@ test.describe("guide", () => {
     const dialog = page.getByRole("dialog", { name: "How to use My expenses" });
     await expect(dialog).toBeVisible();
     await expect(dialog.locator("details[open]")).toHaveCount(1);
-    await dialog.getByText("7. Insights: charts and statistics").click();
+    await dialog.getByText("8. Insights: charts and statistics").click();
     await expect(dialog.locator("details[open]")).toHaveCount(1);
     await dialog.getByRole("button", { name: "Open the insights" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);

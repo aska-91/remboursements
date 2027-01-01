@@ -4,6 +4,7 @@ import { daysBetween, formatDateTime } from "../domain/dates";
 import { formatMoney } from "../domain/money";
 import { lastCancelReason } from "../domain/actions";
 import type { ClaimActions } from "./claimActions";
+import { DocsSection } from "./DocsSection";
 import { kindLabel } from "./labels";
 import { memo } from "./memo";
 import { strings } from "./strings";
@@ -207,6 +208,7 @@ export const ClaimCard = memo(function ClaimCard({ c, today, actions }: { c: Cla
         ))}
       {c.notes && <p class="meta">{strings.card.note(c.notes)}</p>}
 
+      <DocsSection c={c} actions={actions.docs} />
       <History c={c} />
 
       <div class="card-actions">

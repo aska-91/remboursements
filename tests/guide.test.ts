@@ -13,6 +13,7 @@ const labels = (): Record<string, string[]> => {
       s.actions.delete, s.actions.cancelClaim, s.actions.archive, s.actions.unarchive,
       s.status.pending, s.status.partial, s.status.late, s.status.gap, s.status.received, s.status.refused],
     returns: [s.form.returnBy, s.actions.markReturned],
+    documents: [s.docs.title, s.docs.other, s.docs.formAdd, s.docs.attach, s.docs.takePhoto, s.backup.menu, s.backup.withFiles("").replace(/ \([^)]*\)$/, ""), s.backup.exportJson, s.erase.menu],
     todo: [s.overview.toDo, s.views.tracking, s.yearly.title, ...Object.values(s.filters)],
     live: [s.live.quickTitle, s.live.quickAdd],
     insights: [s.insights.highlights],

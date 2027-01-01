@@ -43,6 +43,14 @@ const en = {
   unarchived: () => "Restored from archive",
   note: (date: string, text: string) => `${fd(date)}: ${text}`,
   recurringCreated: (label: string) => `Created automatically by the recurring expense "${label}"`,
+  docAdded: (label: string) => `Document added to the checklist: ${label}`,
+  docRemoved: (label: string) => `Document removed from the checklist: ${label}`,
+  docRenamed: (from: string, to: string) => `Document renamed: ${from} → ${to}`,
+  docSent: (label: string, date: string) => `Document sent on ${fd(date)}: ${label}`,
+  docUnsent: (label: string) => `Document no longer marked as sent: ${label}`,
+  fileAdded: (name: string) => `File attached: ${name}`,
+  fileRemoved: (name: string) => `File deleted: ${name}`,
+  fileLinked: (name: string, label: string) => (label ? `File filed under ${label}: ${name}` : `File no longer filed under a document: ${name}`),
 };
 
 /** Same wording as the prototype where it existed. */
@@ -68,6 +76,14 @@ const fr: typeof en = {
   unarchived: () => "Restaurée depuis les archives",
   note: (date, text) => `${fd(date)} : ${text}`,
   recurringCreated: (label) => `Créée automatiquement par la dépense récurrente « ${label} »`,
+  docAdded: (label) => `Document ajouté à la liste : ${label}`,
+  docRemoved: (label) => `Document retiré de la liste : ${label}`,
+  docRenamed: (from, to) => `Document renommé : ${from} → ${to}`,
+  docSent: (label, date) => `Document envoyé le ${fd(date)} : ${label}`,
+  docUnsent: (label) => `Document plus marqué comme envoyé : ${label}`,
+  fileAdded: (name) => `Fichier joint : ${name}`,
+  fileRemoved: (name) => `Fichier supprimé : ${name}`,
+  fileLinked: (name, label) => (label ? `Fichier classé sous ${label} : ${name}` : `Fichier classé sous aucun document : ${name}`),
 };
 
 const BY_LANG: Record<Lang, typeof en> = { en, fr };
@@ -93,6 +109,14 @@ export const journal = {
   unarchived: () => BY_LANG[getLang()].unarchived(),
   note: (date: string, text: string) => BY_LANG[getLang()].note(date, text),
   recurringCreated: (label: string) => BY_LANG[getLang()].recurringCreated(label),
+  docAdded: (label: string) => BY_LANG[getLang()].docAdded(label),
+  docRemoved: (label: string) => BY_LANG[getLang()].docRemoved(label),
+  docRenamed: (from: string, to: string) => BY_LANG[getLang()].docRenamed(from, to),
+  docSent: (label: string, date: string) => BY_LANG[getLang()].docSent(label, date),
+  docUnsent: (label: string) => BY_LANG[getLang()].docUnsent(label),
+  fileAdded: (name: string) => BY_LANG[getLang()].fileAdded(name),
+  fileRemoved: (name: string) => BY_LANG[getLang()].fileRemoved(name),
+  fileLinked: (name: string, label: string) => BY_LANG[getLang()].fileLinked(name, label),
 };
 
 /** Prefixes of a cancellation entry in every language, to find the reason again. */
@@ -120,6 +144,8 @@ const ENTRIES: [RegExp, Touched][] = [
   [/^(Request sent|Demande envoyée) /, { info: ["sent"], lines: [] }],
   [/^(Item returned|Article retourné) /, { info: ["returned"], lines: ["plan"] }],
   [/^(Expense cancelled:|Dépense annulée :|Expense restored|Dépense rétablie)/, { info: ["cancelled"], lines: [] }],
+  // Documents and files carry their own times (see DocEntry): nothing else of the expense is concerned.
+  [/^(Document|File|Fichier) /, { info: [], lines: [] }],
   [/^(Archived|Archivée|Restored from archive|Restaurée depuis les archives)$/, { info: ["archived"], lines: [] }],
 ];
 

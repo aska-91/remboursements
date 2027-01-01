@@ -124,7 +124,10 @@ describe("demo data", () => {
   });
 
   it("is the same data set for the same day, except for generated ids", () => {
-    const strip = (d: typeof doc) => d.claims.map(({ id: _i, items, ...rest }) => ({ ...rest, items: items.map(({ id: _x, ...it }) => it) }));
+    const strip = (d: typeof doc) => d.claims.map(({ id: _i, items, docs, attachments, ...rest }) => ({
+      ...rest, items: items.map(({ id: _x, ...it }) => it),
+      docs: docs?.map(({ id: _d, ...x }) => x), attachments: attachments?.map(({ id: _f, docId, ...x }) => ({ ...x, under: docs?.find((y) => y.id === docId)?.label })),
+    }));
     expect(strip(buildDemoDoc(TODAY))).toEqual(strip(doc));
   });
 });

@@ -44,14 +44,15 @@ export function matchesFilter(c: Claim, f: ListFilter, today: Ymd): boolean {
   }
 }
 
-/** Free-text search over label, notes, reference, tracking number and journal. */
+/** Free-text search over label, notes, reference, tracking number, documents, names of files and journal. */
 /** Lower case without accents, so "lea" finds "Léa". */
 const fold = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[\u2018\u2019\u02bc]/g, "'").replace(/\s+/g, " ").toLowerCase().trim();
 
 export function matchesSearch(c: Claim, query: string, categoryLabel = ""): boolean {
   const q = fold(query);
   if (!q) return true;
-  const hay = [c.label, c.notes, c.ref, categoryLabel, c.store, c.practitioner, c.subcategory, c.beneficiary, c.project, c.tracking, ...c.log.map((l) => l.text)].join(" ");
+  const hay = [c.label, c.notes, c.ref, categoryLabel, c.store, c.practitioner, c.subcategory, c.beneficiary, c.project, c.tracking,
+    ...(c.docs ?? []).map((d) => d.label), ...(c.attachments ?? []).map((f) => f.name), ...c.log.map((l) => l.text)].join(" ");
   return fold(hay).includes(q);
 }
 

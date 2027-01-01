@@ -76,6 +76,35 @@ export interface Item {
   at?: Partial<Record<LinePart, Timestamp>>;
 }
 
+/** The parts of a checklist entry that two devices can change separately. */
+export type DocPart = "label" | "sent";
+
+/** One entry of the optional checklist of documents (care sheet, invoice…). Purely informative: no status, alert or total looks at it. */
+export interface DocEntry {
+  id: string;
+  /** Free text, as typed or as suggested at that moment. */
+  label: string;
+  /** Sent or handed over. */
+  sent: boolean;
+  sentDate: Ymd;
+  /** When it was added or last changed (the time of the journal entry), to merge two devices entry by entry. Absent: part of the expense since its creation. */
+  mod?: Timestamp;
+  at?: Partial<Record<DocPart, Timestamp>>;
+}
+
+/** A photo or a PDF attached to an expense. Only its description: the bytes are in their own store (see storage/Storage.ts). */
+export interface Attachment {
+  id: string;
+  name: string;
+  mime: string;
+  /** Bytes, as kept on the device. */
+  size: number;
+  addedAt: Timestamp;
+  /** The checklist entry it goes with, or "". An entry that no longer exists counts as none. */
+  docId: string;
+  mod?: Timestamp;
+}
+
 export interface Claim {
   id: string;
   date: Ymd;
@@ -110,6 +139,10 @@ export interface Claim {
   /** When each part of the expense last changed, and up to when the journal is reflected in it (see stamps.ts). Absent in older data. */
   at?: Partial<Record<InfoPart, Timestamp>> & { seen: Timestamp };
   items: Item[];
+  /** Optional checklist of documents. Absent: none was ever made; an empty list: everything was removed (so that a merge does not bring it back). */
+  docs?: DocEntry[];
+  /** Optional files. Absent or empty: as for `docs`. */
+  attachments?: Attachment[];
 }
 
 /** A spending limit: per month for a family (or for everything), or for a whole campaign / trip. */

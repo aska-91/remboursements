@@ -39,7 +39,7 @@ test("a window without anything typed reloads by itself, and says why", async ({
   await other.goto("/icon.svg");
   const reloaded = page.waitForEvent("load");
   await other.evaluate(() => new Promise<void>((done) => {
-    const q = indexedDB.open("refund-tracker", 2);
+    const q = indexedDB.open("refund-tracker", 3);
     q.onupgradeneeded = () => q.transaction!.abort();
     q.onerror = (e) => { e.preventDefault(); done(); };
   }));

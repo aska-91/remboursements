@@ -28,6 +28,7 @@ import { Sources, Tiles, ToDo, YearTotals } from "./Overview";
 import { ActionDialog } from "./dialogs/ActionDialog";
 import { ClaimForm } from "./dialogs/ClaimForm";
 import { ConfirmDialog } from "./dialogs/ConfirmDialog";
+import { FileDialog } from "./dialogs/FileDialog";
 import { ReceiptDialog } from "./dialogs/ReceiptDialog";
 import { Toast, useToast } from "./components/Toast";
 import { flushSaves, useAppData } from "./useAppData";
@@ -101,6 +102,7 @@ function stillThere(d: DialogSpec, doc: Doc): boolean {
     case "action": return !!claim(d.claimId);
     case "confirm": return !d.claimId || !!claim(d.claimId);
     case "receipt": return !!claim(d.claimId)?.items.some((i) => i.id === d.itemId);
+    case "file": return !!claim(d.claimId)?.attachments?.some((f) => f.id === d.fileId);
     case "form": return (!d.claimId || !!claim(d.claimId)) && (!d.copyOfId || !!claim(d.copyOfId));
     case "budget": return !d.budgetId || !!doc.budgets?.some((b) => b.id === d.budgetId);
     case "recurring": return !d.recurringId || !!doc.recurring?.some((r) => r.id === d.recurringId);
@@ -127,7 +129,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
   const [dialog, showDialog] = useState<DialogSpec | null>(null);
   // Said before anything is typed, not when it is too late.
   const setDialog = (d: DialogSpec | null) => {
-    if (d && d.kind !== "guide" && d.kind !== "lock" && !(d.kind === "confirm" && d.anyClock) && data.clockWrong()) return toast(strings.clock.refused);
+    if (d && d.kind !== "guide" && d.kind !== "lock" && d.kind !== "file" && !(d.kind === "confirm" && d.anyClock) && data.clockWrong()) return toast(strings.clock.refused);
     showDialog(d);
   };
   const [view, setView] = useState<"tracking" | "live" | "insights" | "history" | "budgets" | "recurring">("tracking");
@@ -287,7 +289,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
           <div class="banner warn no-print" role="status">
             <span>{backup.reminder.kind === "never" ? strings.reminder.never(backup.reminder.days) : strings.reminder.old(backup.reminder.days)}</span>
             <span class="row">
-              <button type="button" class="btn small primary" onClick={() => { exportFullBackup(data.atThisMoment(), !!opened.demo); backup.backedUp(); toast(strings.backup.exported); }}>{strings.reminder.exportNow}</button>
+              <button type="button" class="btn small primary" onClick={() => { const now = data.atThisMoment(); exportFullBackup(now, !!opened.demo); backup.backedUp(); toast(now.doc.claims.some((c) => c.attachments?.length) ? strings.backup.exportedWithout : strings.backup.exported); }}>{strings.reminder.exportNow}</button>
               <button type="button" class="btn small" onClick={backup.snooze}>{strings.reminder.later}</button>
             </span>
           </div>
@@ -348,6 +350,10 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
               return true;
             }} />
         );
+      })()}
+      {dialog?.kind === "file" && (() => {
+        const f = data.doc.claims.find((x) => x.id === dialog.claimId)?.attachments?.find((x) => x.id === dialog.fileId);
+        return f ? <FileDialog key={f.id} file={f} files={data.files} onClose={close} /> : null;
       })()}
       {dialog?.kind === "form" && (() => {
         const editing = dialog.claimId ? data.doc.claims.find((x) => x.id === dialog.claimId) : undefined;

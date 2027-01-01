@@ -7,10 +7,11 @@ import { VitePWA } from "vite-plugin-pwa";
 /**
  * What the page may load or run: its own files, nothing else, and no connection at all from the page (the service worker, which
  * keeps the app usable offline, fetches the files of the app by itself). Only in the build: the development server needs inline scripts.
+ * `blob:` for pictures only: an attached photo is shown from the device's own memory (src/ui/dialogs/FileDialog.tsx).
  * `style` objects in the code go through the DOM, which style-src does not concern.
  */
 const CSP = [
-  "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data:", "font-src 'self'", "manifest-src 'self'",
+  "default-src 'none'", "script-src 'self'", "style-src 'self'", "img-src 'self' data: blob:", "font-src 'self'", "manifest-src 'self'",
   "worker-src 'self'", "connect-src 'none'", "object-src 'none'", "base-uri 'none'", "form-action 'none'",
 ].join("; ");
 const csp: Plugin = {

@@ -18,16 +18,18 @@
  *   simulations of tests/mergePayments.test.ts. The journal itself is always complete.
  * - Above what is expected, which total stays depends on who met whom; it can go down to that of another device.
  * - Two lines of the same source cannot be told apart in the journal: there the latest change of the money wins.
+ * - The checklist of documents and the files are merged entry by entry, like the lines. Only the description of a file is
+ *   merged: its content stays on the device where it was added, unless a backup that includes the files is imported.
  * - A field this version does not know is kept from whichever copy has it, the later copy's when both do.
  * - Merging is commutative and idempotent but not associative: with three devices that all changed the same part, the
  *   value kept can depend on who met whom first. The devices agree again once each has received the others' result.
  */
-import type { Claim, Item, JournalEntry, LinePart, Timestamp } from "./types";
+import type { Attachment, Claim, DocEntry, Item, JournalEntry, LinePart, Timestamp } from "./types";
 import { SHOP_CATEGORY, groupOf } from "./types";
 import { entryTouches, readPayment, undoesPayment } from "./messages";
 import { combineMoney, type MoneyEvent } from "./mergePayments";
 import { isClosed } from "./status";
-import { INFO_PARTS, LINE_PARTS, infoParts, lineParts, lineStamps, sameFields, stampsOf, type Stamps } from "./stamps";
+import { DOC_PARTS, INFO_PARTS, LINE_PARTS, docParts, infoParts, lineParts, lineStamps, sameFields, stampsOf, type Stamps } from "./stamps";
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object";
 
@@ -195,6 +197,56 @@ function mergeLines(w: Side, l: Side): { items: Item[]; check: boolean } {
   return { items, check };
 }
 
+/**
+ * The checklist or the files of both, by id. What only one side has was added or changed there since (kept), or removed by
+ * the other (it stays removed), exactly as for the refund lines.
+ */
+function mergeOwn<T extends { id: string; mod?: Timestamp; at?: object }>(w: Side, a: T[], l: Side, b: T[], both: (a: T, b: T) => { x: T; check: boolean }): { list: T[]; check: boolean } {
+  let check = false;
+  const only = (side: Side, x: T): T[] => {
+    const edited = Object.values(x.at ?? {}).some((t) => side.times.has(t as Timestamp));
+    if (edited) check = true; // removed there, changed here
+    return edited || side.times.has(x.mod ?? 0) ? [x] : [];
+  };
+  const inB = new Map(b.map((x) => [x.id, x]));
+  const inA = new Set(a.map((x) => x.id));
+  const list = a.flatMap((x) => {
+    const o = inB.get(x.id);
+    if (!o) return only(w, x);
+    const m = both(x, o);
+    check ||= m.check;
+    return [m.x];
+  });
+  for (const x of b) if (!inA.has(x.id)) list.push(...only(l, x));
+  return { list, check };
+}
+
+function mergeDocs(w: Side, l: Side): { list: DocEntry[]; check: boolean } {
+  return mergeOwn<DocEntry>(w, w.claim.docs ?? [], l, l.claim.docs ?? [], (a, b) => {
+    const x = withUnknown({ ...a }, b);
+    const at: NonNullable<DocEntry["at"]> = { ...b.at, ...a.at };
+    let check = false;
+    for (const p of docParts) {
+      const ta = a.at?.[p] ?? 0, tb = b.at?.[p] ?? 0;
+      const { from, both } = choose(w, ta, l, tb);
+      if (from === "l") copyFields(x, b, DOC_PARTS[p]);
+      const t = from === "l" ? tb : ta;
+      if (t) at[p] = t;
+      if (both && !sameFields(a, b, DOC_PARTS[p])) check = true;
+    }
+    const mod = Math.max(a.mod ?? 0, b.mod ?? 0);
+    return { x: { ...x, ...(mod ? { mod } : {}), ...(Object.keys(at).length ? { at } : {}) }, check };
+  });
+}
+
+function mergeFiles(w: Side, l: Side): { list: Attachment[]; check: boolean } {
+  return mergeOwn<Attachment>(w, w.claim.attachments ?? [], l, l.claim.attachments ?? [], (a, b) => {
+    // Only the document it is filed under can change.
+    const { from } = choose(w, a.mod ?? 0, l, b.mod ?? 0);
+    return { x: from === "l" ? withUnknown({ ...b }, a) : withUnknown({ ...a }, b), check: false };
+  });
+}
+
 /** The journals of both, each entry once, oldest first. */
 function mergeJournals(a: JournalEntry[], b: JournalEntry[]): JournalEntry[] {
   const seen = new Map<string, JournalEntry>();
@@ -216,6 +268,16 @@ function combine(w: Side, l: Side): { claim: Claim; check: boolean } {
     if (both && !sameFields(w.claim, l.claim, INFO_PARTS[p])) check = true;
   }
   merged.at = at;
+  if (w.claim.docs || l.claim.docs) {
+    const docs = mergeDocs(w, l);
+    merged.docs = docs.list;
+    check ||= docs.check;
+  }
+  if (w.claim.attachments || l.claim.attachments) {
+    const files = mergeFiles(w, l);
+    merged.attachments = files.list;
+    check ||= files.check;
+  }
   // "To send myself" unticked on one side, sent on the other.
   const odd = (c: Claim) => !!c.sentDate && !c.needsRequest;
   if (odd(merged) && !odd(w.claim) && !odd(l.claim)) check = true;
@@ -247,10 +309,16 @@ function withUnknown<T extends object>(to: T, from: T): T {
 function later(w: Claim, l: Claim): Claim {
   const missing = <T extends { at?: object }>(x: T, y: T) =>
     Object.keys(y).some((k) => k !== "at" && k !== "mod" && !Object.hasOwn(x, k));
-  const inL = new Map(l.items.map((i) => [i.id, i]));
-  const items = w.items.map((i) => { const o = inL.get(i.id); return o && missing(i, o) ? withUnknown({ ...i }, o) : i; });
-  if (!missing(w, l) && items.every((i, k) => i === w.items[k])) return w;
-  return withUnknown({ ...w, items }, l);
+  const each = <T extends { id: string; at?: object }>(list: T[], other: T[] = []): T[] => {
+    const inL = new Map(other.map((x) => [x.id, x]));
+    const out = list.map((x) => { const o = inL.get(x.id); return o && missing(x, o) ? withUnknown({ ...x }, o) : x; });
+    return out.every((x, k) => x === list[k]) ? list : out;
+  };
+  const items = each(w.items, l.items);
+  const docs = w.docs && each(w.docs, l.docs);
+  const attachments = w.attachments && each(w.attachments, l.attachments);
+  if (!missing(w, l) && items === w.items && docs === w.docs && attachments === w.attachments) return w;
+  return withUnknown({ ...w, items, ...(docs ? { docs } : {}), ...(attachments ? { attachments } : {}) }, l);
 }
 
 function resolve(a: Claim, b: Claim): { claim: Claim; check: boolean } {

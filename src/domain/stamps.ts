@@ -5,7 +5,7 @@
  * Records written before these times existed, or changed since by an older version of the app (which carries them along
  * without updating them), get theirs from the journal: its entries say what kind of change was made, and when.
  */
-import type { Claim, InfoPart, Item, LinePart, Timestamp } from "./types";
+import type { Attachment, Claim, DocEntry, DocPart, InfoPart, Item, LinePart, Timestamp } from "./types";
 import { entryTouches, type Touched } from "./messages";
 import { isClosed } from "./status";
 
@@ -32,6 +32,9 @@ export const LINE_PARTS: Record<LinePart, readonly (keyof Item)[]> = {
   refusal: ["refused", "refusedReason"],
   chase: ["lastChase"],
 };
+/** The same for a checklist entry. Checklists and files always carry their own times: no older data without them exists. */
+export const DOC_PARTS: Record<DocPart, readonly (keyof DocEntry)[]> = { label: ["label"], sent: ["sent", "sentDate"] };
+export const docParts = Object.keys(DOC_PARTS) as DocPart[];
 export const infoParts = Object.keys(INFO_PARTS) as InfoPart[];
 export const lineParts = Object.keys(LINE_PARTS) as LinePart[];
 
@@ -80,6 +83,24 @@ export function lineStamps(i: Item, s: Stamps): Record<LinePart, Timestamp> {
 
 const known = <K extends string>(times: Record<K, Timestamp>) => Object.fromEntries(Object.entries(times).filter(([, t]) => t)) as Partial<Record<K, Timestamp>>;
 
+const byId = <T extends { id: string }>(list: readonly T[] = []) => new Map(list.map((x) => [x.id, x]));
+
+/** The checklist after an action, each entry added or changed with the time of the action. */
+function datedDocs(before: DocEntry[] | undefined, after: DocEntry[], now: Timestamp): DocEntry[] {
+  const old = byId(before);
+  return after.map((d) => {
+    const o = old.get(d.id);
+    if (!o) return { ...d, mod: now };
+    const changed = docParts.filter((p) => !sameFields(o, d, DOC_PARTS[p]));
+    return changed.length ? { ...d, mod: now, at: { ...o.at, ...Object.fromEntries(changed.map((p) => [p, now])) } } : d;
+  });
+}
+
+function datedFiles(before: Attachment[] | undefined, after: Attachment[], now: Timestamp): Attachment[] {
+  const old = byId(before);
+  return after.map((f) => { const o = old.get(f.id); return o && o.docId === f.docId ? f : { ...f, mod: now }; });
+}
+
 /** An action done: adds its journal entry and records what it changed, by comparing the expense before and after. */
 export function commit(before: Claim, after: Claim, text: string, now: Timestamp): Claim {
   // An archived expense that has something to follow again (a payment undone, a refusal reopened, a line added) leaves the archive.
@@ -96,5 +117,7 @@ export function commit(before: Claim, after: Claim, text: string, now: Timestamp
     const mod = Math.max(o.mod ?? 0, ...Object.values(times));
     return mod ? { ...i, mod, at: { ...o.at, ...known(times) } } : i; // a time only a newer version knows is kept
   });
-  return { ...next, items, log: [...before.log, { t: now, text }], mod: now, at: { ...before.at, ...known(info), seen: now } };
+  const docs = next.docs && { docs: datedDocs(before.docs, next.docs, now) };
+  const attachments = next.attachments && { attachments: datedFiles(before.attachments, next.attachments, now) };
+  return { ...next, items, ...docs, ...attachments, log: [...before.log, { t: now, text }], mod: now, at: { ...before.at, ...known(info), seen: now } };
 }

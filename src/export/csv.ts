@@ -3,7 +3,11 @@ import { groupOf } from "../domain/types";
 import { claimStatus, gap, itemState } from "../domain/status";
 import { formatDate, formatDateTime } from "../domain/dates";
 import { strings } from "../ui/strings";
+import { docCounts } from "../domain/documents";
 import { cell, num, SEP } from "./cells";
+
+/** Documents to provide, sent, and attached files: numbers only. */
+export const documentCells = (c: Claim): string[] => Object.values(docCounts(c)).map(String);
 
 /** One row per refund line (one row with empty line columns for an expense without lines). */
 export function buildCsv(claims: Claim[], today: Ymd): string {
@@ -19,7 +23,7 @@ export function buildCsv(claims: Claim[], today: Ymd): string {
     const tail = [
       cell(formatDate(c.returnBy)), cell(formatDate(c.returnedDate)), cell(c.tracking, true),
       cell(formatDate(c.claimBy)), cell(formatDate(c.sentDate)), cell(c.notes, true), cell(history, true),
-      cell(c.project, true), // last: added later, the other columns keep their place
+      cell(c.project, true), ...documentCells(c), // last: added later, the other columns keep their place
     ];
     const items = c.items.length ? c.items : [null];
     for (const i of items) {

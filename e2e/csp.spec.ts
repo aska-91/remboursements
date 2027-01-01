@@ -48,6 +48,24 @@ test("nothing the app does on any screen or in any dialog is refused by its own 
     await expect(dialog, label).toBeVisible();
     await close();
   }
+  // The documents of an expense: a picture and a PDF are shown, and another one can be added.
+  for (const [name, shown] of [["example-care-sheet", "img"], ["example-return-proof", "a[target=_blank]"]] as const) {
+    await page.getByRole("searchbox").fill(name);
+    await expect(page.locator("article")).toHaveCount(1);
+    await page.locator(".docs-toggle").click();
+    await page.getByRole("button", { name: /^View/ }).click();
+    await expect(dialog.locator(shown)).toBeVisible();
+    await close();
+    for (const label of ["Another document…", /^Rename/, /^Delete file/]) {
+      await page.locator(".docs").getByRole("button", { name: label }).first().click();
+      await expect(dialog).toBeVisible();
+      await close();
+    }
+  }
+  const picture = await page.screenshot();
+  await page.locator(".docs-picker").setInputFiles({ name: "p.png", mimeType: "image/png", buffer: picture });
+  await expect(page.locator(".docs").getByText("p.jpg")).toBeVisible();
+  await page.getByRole("searchbox").fill("");
   await page.getByRole("button", { name: "Guide", exact: true }).click();
   await expect(dialog).toBeVisible();
   await close();

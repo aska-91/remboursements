@@ -9,11 +9,11 @@ const docOf = (...claims: ReturnType<typeof claim>[]): Doc => ({ version: 3, cla
 
 describe("fields this version does not know (E1)", () => {
   it("are carried through reading, so an older window never wipes a newer field", () => {
-    const stored = { ...claim({ id: "a" }), attachments: [{ name: "x.pdf" }], items: [{ ...item(), proofs: 2 }] };
+    const stored = { ...claim({ id: "a" }), receipts: [{ name: "x.pdf" }], items: [{ ...item(), proofs: 2 }] };
     const back = upgradeClaim(stored) as unknown as Record<string, unknown>;
-    expect(back.attachments).toEqual([{ name: "x.pdf" }]);
+    expect(back.receipts).toEqual([{ name: "x.pdf" }]);
     expect((back.items as Record<string, unknown>[])[0]!.proofs).toBe(2);
-    expect(readDoc({ version: 3, claims: [stored] }, TODAY).claims[0]).toMatchObject({ attachments: [{ name: "x.pdf" }] });
+    expect(readDoc({ version: 3, claims: [stored] }, TODAY).claims[0]).toMatchObject({ receipts: [{ name: "x.pdf" }] });
   });
   it("never lets a key like __proto__ through", () => {
     const polluted = JSON.parse('{"id":"p","__proto__":{"evil":1},"constructor":"x"}');

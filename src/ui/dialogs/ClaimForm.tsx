@@ -5,6 +5,8 @@ import { beneficiaryChoices, practitionerChoices, projectChoices, storeChoices, 
 import { blankItem, copyInput, defaultClaimBy, defaultDue, defaultItems, defaultSource, isLocked, newId, type ClaimInput } from "../../domain/actions";
 import { labelChoices, latestByLabel } from "../../domain/list";
 import { addDays, MAX_DATE, MIN_DATE } from "../../domain/dates";
+import { cleanLabel, MAX_DOCS, MAX_LABEL, suggestionKind } from "../../domain/documents";
+import { normKey } from "../../domain/normKey";
 import { parseTypedAmount, toEuros } from "../../domain/money";
 import { AmountField, amountError } from "../components/AmountField";
 import { Dialog } from "../components/Dialog";
@@ -171,6 +173,16 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
     setRows([...rows, { id: newId(), source: i.source, expected: "", due: i.due, dueTouched: false, hasReceipt: false, locked: false }]);
   };
 
+  /** The optional checklist of documents of a new expense; null until it is asked for. Afterwards it lives on the card. */
+  const [docLabels, setDocLabels] = useState<string[] | null>(null);
+  const [docTyped, setDocTyped] = useState("");
+  const withDoc = (label: string): string[] => {
+    const text = cleanLabel(label), list = docLabels ?? [];
+    return !text || list.length >= MAX_DOCS || list.some((x) => normKey(x) === normKey(text)) ? list : [...list, text];
+  };
+  const docInput = useRef<HTMLInputElement>(null);
+  const addTypedDoc = () => { setDocLabels(withDoc(docTyped)); setDocTyped(""); };
+
   const [error, setError, tries] = useFormError();
   /** Lines added or removed with a button count as something entered too (typing is noticed by the dialog itself). */
   const form = useRef<HTMLFormElement>(null);
@@ -229,6 +241,8 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
         date, label, category, store, practitioner, subcategory, beneficiary, project, amount: centsOf(amount), ref, notes, returnBy, returnedDate, tracking, refundMode,
         needsRequest: request, claimBy: request ? claimBy : "", sentDate: request ? sentDate : "",
         items: rows.map((r) => ({ id: r.id, source: r.source, expected: centsOf(r.expected), due: r.due })),
+        // A name typed without pressing Add counts too.
+        ...(docLabels ? { docLabels: withDoc(docTyped) } : {}),
       });
     } catch (e) {
       // Nothing was saved: keep the form open so that the entry is not lost.
@@ -370,6 +384,38 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
           ))}
           <p class="hint">{strings.form.refundsHint}</p>
         </fieldset>
+
+        {!editing && (docLabels ? (
+          <fieldset class="block docs-form">
+            <legend>{strings.docs.formLegend}</legend>
+            {docLabels.length > 0 && (
+              <ul class="docs-list" aria-label={strings.docs.checklist}>
+                {docLabels.map((l) => (
+                  <li key={l} class="docs-row">
+                    <span>{l}</span>
+                    <button type="button" class="btn small" aria-label={strings.docs.removeAria(l)} onClick={() => { markDirty(); setDocLabels(docLabels.filter((x) => x !== l)); docInput.current?.focus(); }}>{strings.docs.remove}</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div class="row" role="group" aria-label={strings.docs.suggestionsLabel}>
+              {strings.docs.suggestions[suggestionKind(category)].filter((s) => !docLabels.some((x) => normKey(x) === normKey(s))).map((s) => (
+                <button key={s} type="button" class="btn small" onClick={() => { markDirty(); setDocLabels(withDoc(s)); docInput.current?.focus(); }}>+ {s}</button>
+              ))}
+            </div>
+            <div class="docs-add">
+              <label class="f">{strings.docs.name}
+                {/* Enter adds the name; it must not save the expense. */}
+                <input ref={docInput} type="text" maxLength={MAX_LABEL} autoComplete="off" value={docTyped} onInput={val(setDocTyped)}
+                  onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addTypedDoc(); } }} />
+              </label>
+              <button type="button" class="btn" onClick={() => { addTypedDoc(); docInput.current?.focus(); }}>{strings.docs.add}</button>
+            </div>
+            <p class="hint">{strings.docs.formHint}</p>
+          </fieldset>
+        ) : (
+          <div class="row"><button type="button" class="btn small" onClick={() => { setDocLabels([]); requestAnimationFrame(() => docInput.current?.focus()); }}>{strings.docs.formAdd}</button></div>
+        ))}
 
         <label class="f">{strings.form.notes}<textarea rows={2} maxLength={400} value={notes} onInput={val(setNotes)} /></label>
         {error && <p key={tries} class="hint warn" role="alert">{error}</p>}
