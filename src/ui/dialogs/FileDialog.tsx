@@ -38,9 +38,9 @@ export function FileDialog({ file, files, onClose }: { file: Attachment; files: 
       {url && picture && <img class="file-picture" src={url} alt={file.name} />}
       {url && file.mime === "application/pdf" && <p class="hint">{S.pdfNote}</p>}
       <div class="row end">
-        {url && file.mime === "application/pdf" && <a class="btn" href={url} target="_blank" rel="noopener">{S.openPdf}</a>}
-        {url && <a class="btn" href={url} download={(isDemo() ? "demo-" : "") + downloadName(file.name, file.mime)}>{S.download}</a>}
-        <button type="button" class="btn primary" data-autofocus onClick={onClose}>{S.close}</button>
+        {url && file.mime === "application/pdf" && <a class="btn small" href={url} target="_blank" rel="noopener">{S.openPdf}</a>}
+        {url && <a class={`btn${picture ? "" : " primary"}`} href={url} download={(isDemo() ? "demo-" : "") + downloadName(file.name, file.mime)}>{S.download}</a>}
+        <button type="button" class={`btn${picture ? " primary" : ""}`} data-autofocus onClick={onClose}>{S.close}</button>
       </div>
     </Dialog>
   );

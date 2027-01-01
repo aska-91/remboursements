@@ -4,6 +4,7 @@ import { docCounts, suggestionKind } from "../domain/documents";
 import { formatDate, toYmd } from "../domain/dates";
 import { normKey } from "../domain/normKey";
 import type { DocActions, FilesState } from "./claimActions";
+import { pickingOver, pickingStarted } from "./dirty";
 import { strings } from "./strings";
 
 /**
@@ -15,14 +16,18 @@ export function DocsSection({ c, actions }: { c: Claim; actions: DocActions }) {
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const n = docCounts(c);
-  // The button of what was just removed is gone, and the focus with it: it goes back to the title of the section.
-  const before = useRef(n.docs + n.files);
+  const id = `docs-${c.id}`;
+  // The button just pressed is gone (what it was about was removed, or its suggestion is taken), and the focus with it: it
+  // goes to the document added, else back to the title of the section.
+  const before = useRef(n);
   useEffect(() => {
-    if (open && n.docs + n.files < before.current && (!document.activeElement || document.activeElement === document.body)) toggle.current?.focus();
-    before.current = n.docs + n.files;
+    const was = before.current;
+    before.current = n;
+    if (!open || (document.activeElement && document.activeElement !== document.body)) return;
+    if (n.docs > was.docs) document.querySelector<HTMLElement>(`#${CSS.escape(id)} .docs-row:last-child input`)?.focus();
+    else if (n.docs < was.docs || n.files < was.files) toggle.current?.focus();
   }, [n.docs, n.files]);
   const badge = S.badge(n.docs, n.sent, n.files);
-  const id = `docs-${c.id}`;
   return (
     <div class="docs">
       <button type="button" class="docs-toggle" ref={toggle} aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => setOpen(!open)}>
@@ -41,21 +46,35 @@ function Body({ id, c, actions }: { id: string; c: Claim; actions: DocActions })
   const [working, setWorking] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const camera = useRef<HTMLInputElement>(null);
+  // The browser says when nothing was chosen. Not an event that the types of the page know on this element.
+  useEffect(() => {
+    const inputs = [picker.current, camera.current];
+    for (const i of inputs) i?.addEventListener("cancel", pickingOver);
+    return () => { for (const i of inputs) i?.removeEventListener("cancel", pickingOver); };
+  }, []);
+  const choose = (input: HTMLInputElement | null) => {
+    if (working || !input) return;
+    pickingStarted();
+    input.click();
+  };
+  // `actions` changes when files arrived by another way (a backup was imported).
   useEffect(() => {
     let here = true;
     void actions.state(c).then((s) => { if (here) setState(s); });
     return () => { here = false; };
-  }, [c.attachments, working]);
+  }, [c.attachments, working, actions]);
 
   const taken = new Set(docs.map((d) => normKey(d.label)));
   const offered = S.suggestions[suggestionKind(c.category)].filter((s) => !taken.has(normKey(s)));
   const chosen = async (input: HTMLInputElement) => {
     const list = [...(input.files ?? [])];
     input.value = ""; // the same file can be chosen again
-    if (!list.length || working) return;
+    if (!list.length || working) return pickingOver();
     setWorking(true);
     try {
-      await actions.attach(c, list);
+      const done = actions.attach(c, list);
+      pickingOver(); // from now on, files are being added
+      await done;
     } finally {
       setWorking(false);
     }
@@ -78,8 +97,8 @@ function Body({ id, c, actions }: { id: string; c: Claim; actions: DocActions })
         </ul>
       )}
       <div class="row">
-        <button type="button" class="btn small" disabled={working} onClick={() => picker.current?.click()}>{S.attach}</button>
-        <button type="button" class="btn small touch-only" disabled={working} onClick={() => camera.current?.click()}>{S.takePhoto}</button>
+        <button type="button" class="btn small" aria-disabled={working} onClick={() => choose(picker.current)}>{S.attach}</button>
+        <button type="button" class="btn small touch-only" aria-disabled={working} onClick={() => choose(camera.current)}>{S.takePhoto}</button>
         <span class="hint" role="status">{working ? S.working : ""}</span>
       </div>
       <input ref={picker} type="file" class="docs-picker" accept="image/*,application/pdf" multiple hidden onChange={(e) => void chosen(e.currentTarget)} />

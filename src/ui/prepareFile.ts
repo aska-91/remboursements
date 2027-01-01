@@ -1,11 +1,14 @@
 import type { Attachment } from "../domain/types";
-import { cleanFileName, MAX_FILE_BYTES } from "../domain/documents";
+import { cleanFileName, MAX_FILE_BYTES, MAX_PHOTO_BYTES } from "../domain/documents";
 import { looksLike } from "../domain/fileTypes";
 
 /** The longest side of a picture, once kept. */
 export const MAX_SIDE = 2000;
 
-export type Refusal = "type" | "size" | "unreadable";
+/** A few kilobytes can describe a picture of a gigabyte. This is more than the largest usual photo (108 megapixels). */
+export const MAX_PIXELS = 120_000_000;
+
+export type Refusal = "type" | "size" | "photoSize" | "pixels" | "unreadable";
 export class FileRefused extends Error {
   override name = "FileRefused";
   constructor(readonly why: Refusal) { super(why); }
@@ -20,11 +23,28 @@ function typeOf(f: File): "pdf" | "picture" | null {
   return null;
 }
 
+/** The size of a picture, which the browser knows from its first bytes, before it takes the memory to open it. */
+async function dimensions(f: File): Promise<{ width: number; height: number }> {
+  const url = URL.createObjectURL(f);
+  try {
+    return await new Promise((ok, no) => {
+      const i = new Image();
+      i.onload = () => ok({ width: i.naturalWidth, height: i.naturalHeight });
+      i.onerror = () => no(new FileRefused("unreadable"));
+      i.src = url;
+    });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /**
  * A picture is drawn again: smaller, and without anything written in it besides the picture (place, date, camera). Whatever
  * the browser cannot read as a picture is refused, so nothing is ever kept as it came except PDFs.
  */
 async function redraw(f: File): Promise<Blob> {
+  const { width, height } = await dimensions(f);
+  if (width * height > MAX_PIXELS) throw new FileRefused("pixels");
   let picture: ImageBitmap;
   try {
     picture = await createImageBitmap(f, { imageOrientation: "from-image" });
@@ -54,7 +74,7 @@ async function redraw(f: File): Promise<Blob> {
 export async function prepareFile(f: File): Promise<Prepared> {
   const type = typeOf(f);
   if (!type) throw new FileRefused("type");
-  if (f.size > MAX_FILE_BYTES) throw new FileRefused("size");
+  if (type === "pdf" ? f.size > MAX_FILE_BYTES : f.size > MAX_PHOTO_BYTES) throw new FileRefused(type === "pdf" ? "size" : "photoSize");
   const read = (b: Blob) => b.arrayBuffer().catch(() => { throw new FileRefused("unreadable"); });
   if (type === "pdf") {
     const bytes = await read(f);
@@ -62,5 +82,6 @@ export async function prepareFile(f: File): Promise<Prepared> {
     return { name: cleanFileName(f.name), mime: "application/pdf", size: bytes.byteLength, bytes };
   }
   const made = await redraw(f);
+  if (made.size > MAX_FILE_BYTES) throw new FileRefused("unreadable"); // never at this size, whatever the picture
   return { name: cleanFileName(`${f.name.replace(/\.[^.]*$/, "") || "photo"}.jpg`), mime: "image/jpeg", size: made.size, bytes: await read(made) };
 }

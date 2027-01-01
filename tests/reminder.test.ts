@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { OLD_AFTER_DAYS, NEVER_AFTER_DAYS, SNOOZE_DAYS, backupReminder, type BackupState } from "../src/domain/reminder";
-import { clearBackupState, markBackedUp, readBackupState, snoozeReminder } from "../src/storage/backupState";
+import { clearBackupState, markBackedUp, markFilesBackedUp, readBackupState, snoozeReminder } from "../src/storage/backupState";
 import { claim } from "./fixtures";
 import type { Claim } from "../src/domain/types";
 
@@ -62,6 +62,28 @@ describe("backup reminder", () => {
   });
 });
 
+describe("attached files in no backup", () => {
+  const f = (days: number) => ({ addedAt: ago(days) });
+  const safe: BackupState = { lastBackupAt: NOW, snoozeUntil: null };
+  it("says nothing without files, nor about files in a backup", () => {
+    expect(run({ files: [], backup: safe })).toBeNull();
+    expect(run({ files: [f(40)], backup: { ...safe, filesAt: ago(30) } })).toBeNull();
+  });
+  it("after a week when they were never in one, even when everything else is exported or copied automatically", () => {
+    expect(run({ files: [f(6)], backup: safe })).toBeNull();
+    for (const autosaveActive of [false, true]) expect(run({ files: [f(1), f(9)], backup: safe, autosaveActive })).toEqual({ kind: "files", days: 9, count: 2 });
+  });
+  it("two weeks after the last backup that held files, when others were added since", () => {
+    expect(run({ files: [f(40), f(3)], backup: { ...safe, filesAt: ago(13) } })).toBeNull();
+    expect(run({ files: [f(40), f(3)], backup: { ...safe, filesAt: ago(14) } })).toEqual({ kind: "files", days: 3, count: 1 });
+  });
+  it("after the reminder about the expenses, and never in the demo or when put off", () => {
+    expect(run({ files: [f(9)] })).toMatchObject({ kind: "never" });
+    expect(run({ files: [f(9)], backup: safe, demo: true })).toBeNull();
+    expect(run({ files: [f(9)], backup: { ...safe, snoozeUntil: NOW + DAY } })).toBeNull();
+  });
+});
+
 describe("where the reminder keeps its dates", () => {
   const memory = () => {
     const m = new Map<string, string>();
@@ -76,6 +98,17 @@ describe("where the reminder keeps its dates", () => {
     expect(readBackupState(s)).toEqual({ lastBackupAt: NOW, snoozeUntil: NOW + SNOOZE_DAYS * DAY });
     markBackedUp(NOW + 1, s); // a new backup ends the snooze
     expect(readBackupState(s)).toEqual({ lastBackupAt: NOW + 1, snoozeUntil: null });
+    clearBackupState(s);
+    expect(readBackupState(s)).toEqual(none);
+  });
+  it("a backup without the files does not count for them, and the date goes when everything is erased", () => {
+    const s = memory();
+    markFilesBackedUp(NOW, s);
+    markBackedUp(NOW + 5, s);
+    snoozeReminder(NOW, s);
+    expect(readBackupState(s).filesAt).toBe(NOW);
+    markFilesBackedUp(NOW - 9, s); // an older backup imported again
+    expect(readBackupState(s).filesAt).toBe(NOW);
     clearBackupState(s);
     expect(readBackupState(s)).toEqual(none);
   });

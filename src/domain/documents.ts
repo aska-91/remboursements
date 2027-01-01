@@ -10,8 +10,12 @@ import { groupOf, SHOP_CATEGORY } from "./types";
 import { journal } from "./messages";
 import { commit } from "./stamps";
 
-/** A file as chosen, and as kept: 10 MB. */
+/** A file as kept (and a PDF as chosen): 10 MB. */
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
+/** A photo as chosen: it is made much smaller before it is kept. */
+export const MAX_PHOTO_BYTES = 40 * 1024 * 1024;
+/** Always left free on the device for the expenses themselves: a file must never be what prevents one from being saved. */
+export const FREE_RESERVE = 5 * 1024 * 1024;
 /** Checklist entries of one expense; the same number of files. */
 export const MAX_DOCS = 50;
 /** Entries read from a file or from the device: more than two merged copies could hold. */

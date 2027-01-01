@@ -6,6 +6,7 @@ import { getMeta, indexedDbStorage, NewerDatabaseError, openDatabase, seedOnce, 
 import { memoryStorage } from "./memory";
 import { FileMirror, type FileHandleLike, type HandleStore } from "./fileMirror";
 import { buildBackup, isDemoBackup, parseBackup } from "../export/json";
+import { holdsFiles } from "../export/attachments";
 import { buildDemoDoc } from "../demo/demoData";
 import { demoFiles } from "../demo/demoFiles";
 import { clockProblem } from "../domain/clock";
@@ -84,6 +85,7 @@ const FILE_WAIT_MS = 3000;
 /** Merges the text of a linked file into the stored data; refuses what is not a backup of this app's own data. */
 export async function absorbFile(storage: Storage, text: string): Promise<Doc> {
   if (isDemoBackup(text)) throw new Error("demo file");
+  if (holdsFiles(text)) throw new Error("the copy has no files: it must not replace a backup that holds some");
   return storage.save(parseBackup(text, today()));
 }
 

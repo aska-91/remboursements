@@ -6,6 +6,7 @@ import { clockProblem, mayBeRight, trustClock, type ClockProblem } from "../doma
 import type { FileStore, Storage } from "../storage/Storage";
 import { OpenDoc } from "../storage/openDoc";
 import type { OpenedStorage } from "../storage/startup";
+import { addingFiles, addingStopped } from "./dirty";
 
 export interface AppData {
   doc: Doc;
@@ -55,7 +56,8 @@ function markSaving() {
 }
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", (e) => {
-    if (savesInProgress > 0) e.preventDefault();
+    // Files being attached count too, unless the app locks and has waited long enough: nothing of the expenses is at stake.
+    if (savesInProgress > 0 || (addingFiles() && !addingStopped())) e.preventDefault();
   });
 }
 

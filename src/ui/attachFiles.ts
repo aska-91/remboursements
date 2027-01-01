@@ -1,12 +1,13 @@
 import { newId } from "../domain/actions";
-import { addAttachment, MAX_DOCS } from "../domain/documents";
+import { addAttachment, FREE_RESERVE, MAX_DOCS } from "../domain/documents";
 import type { AppData } from "./useAppData";
-import { whileSaving } from "./useAppData";
 import { FileRefused, prepareFile, type Refusal } from "./prepareFile";
+import { addingStopped, whileAdding } from "./dirty";
+import { noteAdding } from "./notice";
 import { strings } from "./strings";
 
-/** Always left free on the device for the expenses themselves: a file must never be what prevents one from being saved. */
-const RESERVE = 5 * 1024 * 1024;
+/** All the files being added, should two cards add some at the same time. */
+let progress = { added: 0, of: 0, groups: 0 };
 
 /** Space the browser still gives the app, when it says so. */
 export async function spaceLeft(): Promise<number | undefined> {
@@ -19,7 +20,24 @@ export async function spaceLeft(): Promise<number | undefined> {
 }
 
 /** Attaches files to an expense, one after the other. Returns what to say: how many were added, and why the others were not. */
-export async function attachFiles(data: AppData, claimId: string, docId: string, chosen: File[]): Promise<string> {
+export function attachFiles(data: AppData, claimId: string, docId: string, chosen: File[]): Promise<string> {
+  return whileAdding(async () => {
+    progress.groups++;
+    progress.of += chosen.length;
+    noteAdding(progress);
+    try {
+      return await addAll(data, claimId, docId, chosen);
+    } finally {
+      // Stopped by the lock: what was noted stays, to be said after the reload.
+      if (!--progress.groups && !addingStopped()) {
+        progress = { added: 0, of: 0, groups: 0 };
+        noteAdding(null);
+      }
+    }
+  });
+}
+
+async function addAll(data: AppData, claimId: string, docId: string, chosen: File[]): Promise<string> {
   const S = strings.docs;
   let added = 0;
   const refused: string[] = [];
@@ -35,7 +53,7 @@ export async function attachFiles(data: AppData, claimId: string, docId: string,
       return e instanceof FileRefused ? e.why : "unreadable";
     }
     const left = await spaceLeft();
-    if (left !== undefined && left < p.size + RESERVE) return "full";
+    if (left !== undefined && left < p.size + FREE_RESERVE) return "full";
     const id = newId();
     try {
       // The content first: an expense never names a file that could not be kept.
@@ -51,8 +69,13 @@ export async function attachFiles(data: AppData, claimId: string, docId: string,
     return null;
   };
   for (const f of chosen) {
-    const why = await whileSaving(one(f));
-    if (!why) added++;
+    if (addingStopped()) return S.interrupted(added, chosen.length);
+    const why = await one(f);
+    if (!why) {
+      added++;
+      progress.added++;
+      noteAdding(progress);
+    }
     else if (why === "clock") return strings.clock.refused;
     else if (why === "gone") return strings.toast.gone;
     else refused.push(S.refused[why](f.name));

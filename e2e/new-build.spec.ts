@@ -135,3 +135,33 @@ test("while the app is locked nothing is said nor reloaded; it is said once the 
   await expect(banner(page)).toBeVisible();
   expect(loads).toBe(0);
 });
+
+test("Reload waits for the files being attached", async ({ page }) => {
+  await installed(page);
+  await page.getByRole("button", { name: "+ New expense" }).click();
+  await page.getByRole("dialog").getByLabel("Description (who, what)").fill("With a photo");
+  await page.getByRole("dialog").getByLabel("Amount paid (€)").fill("5");
+  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
+  await saved(page);
+  app.dir = next;
+  await page.reload();
+  await expect(banner(page)).toBeVisible();
+  const picture = await page.screenshot();
+  await page.evaluate(() => {
+    const w = window as unknown as { go: () => void };
+    const wait = new Promise<void>((r) => { w.go = r; });
+    const real = window.createImageBitmap;
+    window.createImageBitmap = (async (...a: unknown[]) => { await wait; return (real as (...x: unknown[]) => unknown)(...a); }) as typeof real;
+  });
+  await page.locator(".docs-toggle").click();
+  await page.locator(".docs-picker").setInputFiles({ name: "p.png", mimeType: "image/png", buffer: picture });
+  await expect(page.getByText("Adding the file…")).toBeVisible();
+  await reload(page).click();
+  await expect(page.locator(".toast")).toHaveText("Files are being attached. Reload once it is done.");
+  await page.evaluate(() => (window as unknown as { go: () => void }).go());
+  await expect(page.locator(".docs-toggle")).toHaveText("Documents (1 file)");
+  await saved(page);
+  await reload(page).click();
+  await expect.poll(() => versionShown(page)).toContain("next123");
+  await expect(page.locator(".docs-toggle")).toHaveText("Documents (1 file)");
+});

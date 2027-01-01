@@ -3,6 +3,7 @@ import { readAttempts, readLock, recordFailure, recordSuccess, removeLock, secon
 import { indexedDbStorage, openDatabase } from "../storage/indexedDb";
 import { clearBackupState } from "../storage/backupState";
 import { clearReminderSettings } from "../storage/reminderState";
+import { noteAdding } from "./notice";
 import { Dialog } from "./components/Dialog";
 import { forgetLang, strings } from "./strings";
 
@@ -17,6 +18,7 @@ async function eraseEverything(): Promise<boolean> {
   clearReminderSettings();
   removeLock();
   forgetLang();
+  noteAdding(null);
   return true;
 }
 

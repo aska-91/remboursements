@@ -84,13 +84,17 @@ test("the checklist: add, tick, rename, remove, with the keyboard, kept after a 
   await expect(page.locator("article")).toHaveCount(1);
 });
 
-test("a photo is made smaller, without its place, shown, and deleted; a PDF is kept as it is and opens", async ({ page }) => {
+test("a photo, even larger than 10 MB, is made smaller, without its place, shown, and deleted; a PDF is kept as it is and opens", async ({ page }) => {
   await start(page, { demo: true });
   const docs = await open(page);
   await docs.getByRole("button", { name: "+ Invoice" }).click();
-  await attach(docs, [await photo(page), pdf()]);
+  await expect(docs.getByRole("checkbox", { name: "Invoice" })).toBeFocused(); // its suggestion is gone
+  const big = await photo(page);
+  await docs.getByRole("button", { name: "Attach a photo or a PDF" }).focus();
+  await attach(docs, [{ ...big, buffer: Buffer.concat([big.buffer, Buffer.alloc(12 * 1024 * 1024)]) }, pdf()]);
   await expect(toast(page)).toHaveText("2 files attached.");
   await expect(docs.locator(".docs-toggle")).toHaveText("Documents (0 of 1 sent, 2 files)");
+  await expect(docs.getByRole("button", { name: "Attach a photo or a PDF" })).toBeFocused();
   await saved(page);
   const files = (await stored(page)).sort((a, b) => a.mime.localeCompare(b.mime));
   expect(files.map((f) => f.mime)).toEqual(["application/pdf", "image/jpeg"]);
@@ -143,6 +147,9 @@ test("the address of a picture stops working when it is closed", async ({ page }
   });
   const docs = await open(page);
   await attach(docs, await photo(page, 40, 20));
+  await expect(toast(page)).toHaveText("File attached.");
+  // Those used to read the photo are given back already.
+  expect(await page.evaluate(() => { const w = window as unknown as { given: string[]; back: string[] }; const all = w.given.every((u) => w.back.includes(u)); w.given = []; return all; })).toBe(true);
   await docs.getByRole("button", { name: "View: IMG_1.jpg" }).click();
   await expect(page.getByRole("dialog").getByRole("img")).toBeVisible();
   await page.keyboard.press("Escape");
@@ -159,7 +166,25 @@ test("what cannot be kept is refused with the reason, and nothing changes", asyn
   await attach(docs, { name: "fake.pdf", mimeType: "application/pdf", buffer: Buffer.from("<html>") });
   await expect(toast(page)).toContainText("cannot read it");
   await attach(docs, { name: "big.pdf", mimeType: "application/pdf", buffer: Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]) });
-  await expect(toast(page)).toContainText("larger than 10 MB");
+  await expect(toast(page)).toContainText("a PDF can be 10 MB at most");
+  await attach(docs, { name: "big.jpg", mimeType: "image/jpeg", buffer: Buffer.alloc(40 * 1024 * 1024 + 1) });
+  await expect(toast(page)).toContainText("a photo can be 40 MB at most");
+  // A few bytes that announce 12,000 by 12,000 pixels: refused before the picture is opened.
+  const bomb = Buffer.from(await page.evaluate(async () => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 1;
+    const b = new Uint8Array(await (await new Promise<Blob>((r) => c.toBlob((x) => r(x!), "image/png"))).arrayBuffer());
+    const v = new DataView(b.buffer);
+    v.setUint32(16, 12_000); v.setUint32(20, 12_000);
+    let crc = ~0;
+    for (let k = 12; k < 29; k++) { crc ^= b[k]!; for (let i = 0; i < 8; i++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1; }
+    v.setUint32(29, ~crc >>> 0);
+    return [...b];
+  }));
+  await page.evaluate(() => { const w = window as unknown as { opened: number }; w.opened = 0; const real = window.createImageBitmap; window.createImageBitmap = ((...a: unknown[]) => { w.opened++; return (real as (...x: unknown[]) => unknown)(...a); }) as typeof real; });
+  await attach(docs, { name: "bomb.png", mimeType: "image/png", buffer: bomb });
+  await expect(toast(page)).toContainText("“bomb.png” was not added: this picture is too large");
+  expect(await page.evaluate(() => (window as unknown as { opened: number }).opened)).toBe(0);
   // The device is full: as the browser says it beforehand, then only when writing.
   await page.evaluate(() => { navigator.storage.estimate = async () => ({ quota: 1_000_000, usage: 999_000 }); });
   await attach(docs, pdf("full.pdf"));
@@ -204,23 +229,27 @@ test("a backup holds the files only when asked, and brings them back after every
   await start(page, { demo: true });
   const menu = async () => { if (!(await page.locator(".menu-pop").first().isVisible())) await page.locator("summary", { hasText: "Backup" }).click(); };
   await menu();
-  await expect(page.getByLabel(/Include the attached files/)).toHaveCount(0); // nothing to include
+  await expect(page.locator(".menu-pop").getByLabel(/Include the attached files/)).toHaveCount(0); // nothing to include
   await page.keyboard.press("Escape");
   await attach(await open(page), pdf());
   await expect(toast(page)).toHaveText("File attached.");
   const save = async (withFiles: boolean) => {
     await menu();
-    await page.getByLabel(/Include the attached files/).setChecked(withFiles);
+    await page.locator(".menu-pop").getByLabel(/Include the attached files/).setChecked(withFiles);
     const d = page.waitForEvent("download");
     await page.getByRole("button", { name: "Export a full backup" }).click();
     return readFile(await (await d).path());
   };
+  await menu();
+  await expect(page.locator("#unsaved-files")).toHaveText("1 attached file is in no backup.");
+  await expect(page.locator(".menu-pop").getByLabel(/Include the attached files/)).toBeChecked();
   const light = await save(false);
   await expect(toast(page)).toHaveText("File saved, without the attached files");
   expect(light.toString()).not.toContain("attachmentsBlobs");
   const full = await save(true);
   await expect(toast(page)).toHaveText("File saved with 1 attached file");
   await menu();
+  await expect(page.locator("#unsaved-files")).toHaveCount(0);
   await axe(page);
 
   const bring = async (buffer: Buffer) => {
@@ -235,6 +264,11 @@ test("a backup holds the files only when asked, and brings them back after every
   await expect(docs.getByRole("button", { name: "View: invoice.pdf" })).toHaveCount(0);
   await bring(full); // nothing new but the file
   await expect(toast(page)).toContainText("1 attached file added.");
+  await expect(docs.getByRole("button", { name: "View: invoice.pdf" })).toBeVisible(); // shown at once in the open section
+  await expect(docs.getByText("Not on this device")).toHaveCount(0);
+  await menu();
+  await expect(page.locator("#unsaved-files")).toHaveCount(0); // the file imported is a copy of it
+  await page.keyboard.press("Escape");
   await saved(page);
   expect((await stored(page))[0]!.text).toBe(PDF.toString("latin1"));
   await page.reload();
@@ -276,9 +310,150 @@ test("the content of the files is read only to show one: not with the list, nor 
   expect(await seen()).toEqual([]);
   // Forgotten code: everything goes, the files too.
   await page.getByRole("button", { name: /Forgot/ }).click();
+  await expect(page.getByRole("dialog")).toContainText("The photos and PDFs you attached are erased too");
   await page.locator(".danger-fill").click();
   await page.locator(".empty").first().waitFor();
   expect(await stored(page)).toEqual([]);
+});
+
+const withCode = async (page: Page) => {
+  await page.locator("summary", { hasText: "Backup" }).click();
+  await page.getByRole("button", { name: "Set a code…" }).click();
+  await page.getByLabel("New code", { exact: true }).fill("1234");
+  await page.getByLabel("Repeat the new code").fill("1234");
+  await page.locator("label.f", { hasText: "Lock again" }).locator("select").selectOption({ label: "After 1 minute without use" });
+  await page.getByRole("button", { name: "Set the code" }).click();
+  await expect(toast(page)).toHaveText("Code set");
+};
+const unlock = async (page: Page) => {
+  await page.getByLabel("Code", { exact: true }).fill("1234");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(page.locator("article").first()).toBeVisible();
+};
+
+test("the app does not lock over the window to choose a file, but not forever, and as usual once nothing is chosen", async ({ page }) => {
+  await page.clock.install();
+  await start(page, { demo: true });
+  await withCode(page);
+  let docs = await open(page);
+  const choose = async () => {
+    const asked = page.waitForEvent("filechooser");
+    await docs.getByRole("button", { name: "Attach a photo or a PDF" }).click();
+    return asked;
+  };
+  const chooser = await choose();
+  await page.clock.fastForward(100_000);
+  await chooser.setFiles(pdf());
+  await expect(docs.getByRole("button", { name: "View: invoice.pdf" })).toBeVisible();
+
+  await choose();
+  await docs.locator(".docs-picker").dispatchEvent("cancel");
+  await page.clock.fastForward(75_000);
+  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await unlock(page);
+
+  docs = await open(page);
+  await choose();
+  await page.clock.fastForward(100_000);
+  await expect(docs).toBeVisible();
+  await page.clock.fastForward(120_000);
+  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+});
+
+test("locked while several photos are being added: it waits a little, then says how many were added", async ({ page }) => {
+  await page.clock.install();
+  await start(page, { demo: true });
+  await withCode(page);
+  const docs = await open(page);
+  const one = await photo(page, 40, 20);
+  const slow = (ms: number) => page.evaluate((ms) => {
+    const real = window.createImageBitmap;
+    window.createImageBitmap = (async (...a: unknown[]) => { await new Promise((r) => setTimeout(r, ms)); return (real as (...x: unknown[]) => unknown)(...a); }) as typeof real;
+  }, ms);
+  await slow(7000);
+  await attach(docs, Array.from({ length: 5 }, (_, k) => ({ ...one, name: `p${k}.jpg` })));
+  await expect(docs.getByText("Adding the file…")).toBeVisible();
+  await page.getByRole("button", { name: "Lock now" }).click();
+  for (let t = 0; t < 19; t++) await page.clock.runFor(1000);
+  await expect(page.getByRole("button", { name: "Unlock" })).toBeVisible();
+  await unlock(page);
+  const said = page.getByRole("status").filter({ hasText: "were being attached" });
+  await expect(said).toContainText("2 of 5 were added, the others were not");
+  await expect((await open(page)).locator(".docs-toggle")).toHaveText("Documents (2 files)");
+  expect(await stored(page)).toHaveLength(2);
+  await axe(page);
+  await said.getByRole("button", { name: "OK" }).click();
+  await page.reload();
+  await unlock(page);
+  await expect(said).toHaveCount(0); // said once
+
+  // Quick enough: all of them are added before it locks.
+  await slow(1000);
+  await attach(await open(page), Array.from({ length: 5 }, (_, k) => ({ ...one, name: `q${k}.jpg` })));
+  await page.getByRole("button", { name: "Lock now" }).click();
+  for (let t = 0; t < 9; t++) await page.clock.runFor(1000);
+  await unlock(page);
+  await expect((await open(page)).locator(".docs-toggle")).toHaveText("Documents (7 files)");
+  await expect(said).toHaveCount(0);
+});
+
+/** Puts a file on the device as if it had been attached `days` ago; `size` is only what its description says. */
+const putFiles = (page: Page, days: number, sizes: number[]) => page.evaluate(async ([days, sizes]) => {
+  const d = await new Promise<IDBDatabase>((ok) => { const q = indexedDB.open("refund-tracker"); q.onsuccess = () => ok(q.result); });
+  const tx = d.transaction(["claims", "blobs"], "readwrite");
+  const all = tx.objectStore("claims").getAll();
+  all.onsuccess = () => {
+    const at = Date.now() - days * 86_400_000;
+    const attachments = sizes.map((size, k) => ({ id: `big${k}`, name: `big${k}.pdf`, mime: "application/pdf", size, addedAt: at, docId: "", mod: at }));
+    tx.objectStore("claims").put({ ...all.result.find((c) => c.label === "Blood test"), attachments });
+    for (const f of attachments) tx.objectStore("blobs").put({ id: f.id, mime: f.mime, bytes: new TextEncoder().encode("%PDF-").buffer, at });
+  };
+  await new Promise((r) => { tx.oncomplete = r; });
+  d.close();
+}, [days, sizes] as const);
+const banner = (page: Page) => page.locator(".banner.warn", { hasText: "backup" });
+
+test("the reminder: files in no backup are said, even when the rest was exported, and its button exports them", async ({ page }) => {
+  await start(page, { demo: true });
+  await expect(page.getByText(/attached file/)).toHaveCount(0); // nothing about files when there are none
+  await putFiles(page, 10, [5]);
+  await page.reload();
+  await expect(banner(page)).toContainText("One attached file is in no backup either");
+  await expect(banner(page).getByLabel(/Include the attached files/)).toBeChecked();
+  const press = async () => { const d = page.waitForEvent("download"); await banner(page).getByRole("button", { name: "Export a backup now" }).click(); return (await d).suggestedFilename(); };
+  await banner(page).getByLabel(/Include the attached files/).uncheck();
+  expect(await press()).not.toContain("with-files");
+  // The expenses are safe, the file is not.
+  await expect(banner(page)).toContainText("An attached file has been in no backup for 10 days");
+  await axe(page);
+  expect(await press()).toContain("with-files");
+  await expect(banner(page)).toHaveCount(0);
+  await page.reload();
+  await page.locator("article").first().waitFor();
+  await expect(banner(page)).toHaveCount(0);
+});
+
+test("files too heavy for one backup: several, each one complete, and the reminder stays until the last", async ({ page }) => {
+  await start(page, { demo: true });
+  await putFiles(page, 10, Array.from({ length: 16 }, () => 10 * 1024 * 1024));
+  await page.reload();
+  await expect(banner(page)).toContainText("in several parts");
+  await expect(banner(page).getByLabel(/Include the attached files/)).toHaveCount(0);
+  await page.locator("summary", { hasText: "Backup" }).click();
+  await expect(page.locator(".menu-pop")).toContainText("import them one after the other");
+  let files = 0;
+  for (const k of [1, 2]) {
+    await expect(page.locator("#unsaved-files")).toBeVisible();
+    const d = page.waitForEvent("download");
+    await page.getByRole("button", { name: `Export with files, part ${k} of 2` }).click();
+    const got = await d;
+    expect(got.suggestedFilename()).toContain(`${k}-of-2`);
+    const made = JSON.parse(await readFile(await got.path(), "utf8"));
+    expect([made.version, made.claims.length]).toEqual([4, 8]);
+    files += Object.keys(made.attachmentsBlobs).length;
+  }
+  expect(files).toBe(16);
+  await expect(page.locator("#unsaved-files")).toHaveCount(0);
 });
 
 test("a new expense can start with a checklist, and never has to", async ({ page }) => {

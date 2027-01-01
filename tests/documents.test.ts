@@ -10,10 +10,12 @@ import { entryTouches } from "../src/domain/messages";
 import { claimStatus, isClosed } from "../src/domain/status";
 import { matchesSearch } from "../src/domain/list";
 import { buildBackup, parseBackup } from "../src/export/json";
-import { addFiles, restoreFiles, readFile, splitFiles } from "../src/export/attachments";
+import { addFiles, holdsFiles, restoreFiles, readFile, splitFiles, splitInParts } from "../src/export/attachments";
 import { buildCsv } from "../src/export/csv";
 import { indexedDbStorage, openDatabase } from "../src/storage/indexedDb";
 import { memoryStorage } from "../src/storage/memory";
+import { absorbFile } from "../src/storage/startup";
+import { FileMirror } from "../src/storage/fileMirror";
 import type { Storage } from "../src/storage/Storage";
 import type { Claim, Doc } from "../src/domain/types";
 import { applyLang } from "../src/ui/strings";
@@ -282,6 +284,119 @@ describe("the files in a backup", () => {
     expect(new Uint8Array(fromBase64(toBase64(big)))).toEqual(big);
     const text = (s: string) => new TextEncoder().encode(s);
     expect([looksLike("application/pdf", text("\n\n%PDF-1")), looksLike("application/pdf", text("<html>")), looksLike("text/html", text("<html>")), looksLike("image/png", text("%PDF-"))]).toEqual([true, false, false, false]);
+  });
+});
+
+describe("a device whose app is older and does not know documents", () => {
+  const LISTS = ["docs", "attachments"];
+  const hide = (d: Doc, as: (k: string) => string): Doc => ({ ...d, claims: d.claims.map((c) => Object.fromEntries(Object.entries(c).map(([k, v]) => [as(k), v])) as unknown as Claim) });
+  /** What the app did before documents: refuses a version above 3; else joins the journals, and carries the lists along without reading them. */
+  const oldImport = (mine: Doc, text: string): Doc => {
+    const raw = JSON.parse(text) as Doc & { version: number };
+    if (raw.version > 3) throw new Error("newer version");
+    const away = (k: string) => (LISTS.includes(k) ? `old_${k}` : k);
+    return hide(importBackup(hide(mine, away), hide(raw, away)).doc, (k) => k.replace(/^old_/, ""));
+  };
+  const oldExport = (d: Doc) => JSON.stringify({ ...d, version: 3 });
+  const phoneHas = (c: Claim) => doc([c]);
+
+  const first = D.addAttachment(D.addDoc(claim({ id: "c", mod: NOW, log: [{ t: NOW, text: "Expense created" }] }), "Invoice", NOW + 1), file("f1"), NOW + 2);
+  const phone = D.addDoc(D.addAttachment(first, file("f2"), NOW + 10), "Letter", NOW + 11);
+  const pc = doc([A.addNote(first, TODAY, "later, on the computer", NOW + 20)]);
+
+  it("would have made this one delete a file and a document for good, had it been given the backup", () => {
+    const back = parseBackup(oldExport(oldImport(pc, JSON.stringify({ ...phoneHas(phone), version: 3 }))), TODAY);
+    const lost = importBackup(phoneHas(phone), back);
+    expect([names(lost.doc.claims[0]!), labels(lost.doc.claims[0]!)]).toEqual([["f1.pdf"], ["Invoice"]]);
+    expect(lost.toCheck).toEqual([]);
+  });
+  it("so it refuses the backup, and what it exports itself takes nothing away", async () => {
+    const s = memoryStorage();
+    for (const id of ["f1", "f2"]) await s.files.put({ id, mime: "application/pdf", bytes: PDF, at: NOW });
+    await s.save(phoneHas(phone), NOW + 50);
+    expect(() => oldImport(pc, buildBackup(phoneHas(phone), NOW + 15))).toThrow("newer");
+    const m = importBackup(phoneHas(phone), parseBackup(oldExport(pc), TODAY)).doc;
+    await s.save(m, NOW + 50);
+    const c = (await s.load()).claims[0]!;
+    expect([names(c), labels(c)]).toEqual([["f1.pdf", "f2.pdf"], ["Invoice", "Letter"]]);
+    expect(c.log.at(-1)!.text).toContain("later, on the computer");
+    expect((await s.files.present(["f1", "f2"])).size).toBe(2);
+  });
+  it("still reads everything as long as no expense has documents, and the version stays 4 once one had", () => {
+    const plain = doc([claim({ id: "a", mod: NOW })]);
+    expect(JSON.parse(buildBackup(plain, NOW)).version).toBe(3);
+    expect(oldImport(doc([]), buildBackup(plain, NOW)).claims).toHaveLength(1);
+    const emptied = D.removeDoc(D.addDoc(plain.claims[0]!, "x", NOW + 1), "none", NOW + 2);
+    for (const c of [phone, D.removeDoc(emptied, emptied.docs![0]!.id, NOW + 3)]) expect(JSON.parse(buildBackup(doc([c]), NOW)).version).toBe(4);
+  });
+  it("this version reads 3 and 4 alike, and refuses 5", () => {
+    const text = buildBackup(phoneHas(phone), NOW);
+    expect(parseBackup(text, TODAY).claims).toEqual([phone]);
+    expect(readDoc({ ...JSON.parse(text), version: 3 }, TODAY).claims).toEqual([phone]);
+    expect(() => readDoc({ ...JSON.parse(text), version: 5 }, TODAY)).toThrow(/newer/);
+  });
+});
+
+describe("the automatic copy and the attached files", () => {
+  const linked = (content: string) => {
+    const f = { content, writes: 0 };
+    const handle = { name: "copy.json", getFile: async () => ({ text: async () => f.content }), createWritable: async () => { let t = ""; return { write: async (x: string) => { t += x; }, close: async () => { f.content = t; f.writes++; } }; } };
+    return { f, handle };
+  };
+  const mirror = (s: Storage, handle: ReturnType<typeof linked>["handle"]) => new FileMirror({ get: async () => handle, set: async () => undefined }, (d) => buildBackup(d, NOW), 0, undefined, (t) => absorbFile(s, t));
+  const mine = D.addAttachment(claim({ id: "c", mod: NOW }), file("f"), NOW + 1);
+  it("two computers share it in version 4; a version it does not know is left as it is", async () => {
+    const s = memoryStorage(doc([mine]));
+    const { f, handle } = linked(buildBackup(doc([D.addDoc(mine, "Invoice", NOW + 5)]), NOW));
+    const m = mirror(s, handle);
+    await m.init(await s.load());
+    expect(m.status.state).toBe("active");
+    const written = JSON.parse(f.content);
+    expect([written.version, written.claims[0].docs[0].label, "attachmentsBlobs" in written]).toEqual([4, "Invoice", false]);
+    const later = linked(f.content.replace('"version": 4', '"version": 5'));
+    const n = mirror(s, later.handle);
+    await n.init(await s.load());
+    expect([n.status, later.f.writes]).toEqual([{ state: "error", fileName: "copy.json", newer: true }, 0]);
+  });
+  it("never replaces a backup that holds files, whose copy would have none", async () => {
+    const s = memoryStorage(doc([mine]));
+    await s.files.put({ id: "f", mime: "application/pdf", bytes: PDF, at: NOW });
+    const { parts } = await addFiles(buildBackup(doc([mine]), NOW), [mine], s.files);
+    const { f, handle } = linked(await new Blob(parts).text());
+    expect(holdsFiles(f.content)).toBe(true);
+    const m = mirror(s, handle);
+    await m.init(await s.load());
+    expect([m.status.state, f.writes]).toEqual(["error", 0]);
+  });
+});
+
+describe("files too heavy for one backup, or for the device", () => {
+  it("are split in as few parts as their order allows, none lost", () => {
+    const f = (id: string, size: number) => ({ id, size });
+    expect(splitInParts([], 10)).toEqual([[]]);
+    expect(splitInParts([f("a", 4), f("b", 6)], 10)).toEqual([["a", "b"]]);
+    expect(splitInParts([f("a", 4), f("b", 7), f("c", 3), f("d", 1), f("e", 99)], 10)).toEqual([["a"], ["b", "c"], ["d"], ["e"]]);
+  });
+  it("each part is a complete backup, and importing them all brings every file back", async () => {
+    const c = ["f", "g"].reduce((x, id, k) => D.addAttachment(x, file(id), NOW + 1 + k), claim({ id: "c", mod: NOW }));
+    const [from, to] = [memoryStorage(), memoryStorage()];
+    for (const id of ["f", "g"]) await from.files.put({ id, mime: "application/pdf", bytes: PDF, at: NOW });
+    for (const [k, ids] of splitInParts(c.attachments!, 5).entries()) {
+      const { parts, included } = await addFiles(buildBackup(doc([c]), NOW), [c], from.files, ids);
+      expect(included).toBe(1);
+      const { text, files } = splitFiles(await new Blob(parts).text());
+      const got = await to.save(parseBackup(text, TODAY), NOW + 50);
+      expect(got.claims).toEqual([c]);
+      await restoreFiles(files!, got.claims, to.files, NOW);
+      expect((await to.files.present(["f", "g"])).size).toBe(k + 1);
+    }
+  });
+  it("an import leaves the same free space for the expenses as attaching does", async () => {
+    const c = D.addAttachment(claim({ id: "c", mod: NOW }), file("f"), NOW + 1);
+    const data = { f: { mime: "application/pdf", data: toBase64(new Uint8Array(PDF)) } };
+    const s = memoryStorage();
+    expect(await restoreFiles(data, [c], s.files, NOW, async () => D.FREE_RESERVE + 4)).toEqual({ added: 0, refused: 0, full: 1 });
+    expect(await restoreFiles(data, [c], s.files, NOW, async () => D.FREE_RESERVE + 5)).toEqual({ added: 1, refused: 0, full: 0 });
   });
 });
 

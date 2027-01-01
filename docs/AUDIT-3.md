@@ -194,3 +194,11 @@ Préalables : D5 (montée de base), monter `version` avant toute nouvelle catég
 
 ## Ordre de correction proposé
 1. U1 (montants) · 2. D1 + D2 + D3 (fichier et fusion) · 3. U2 (menu mobile) + S1/S2 (verrou) · 4. R1-R4 + U3 (règles et totaux, une seule fonction de reste à charge) · 5. D5 (montée de base) + bornes D6/D8 · 6. P1 (liste 50 par 50) · 7. finitions (CSP, Guide, contrastes, CI).
+
+## Documents et fichiers joints (PR 25), relecture indépendante
+- **M1 [V], corrigé** : une application plus ancienne acceptait les sauvegardes avec documents ; au retour, un fichier joint était effacé pour de bon sans avertissement. Les fichiers portent maintenant la version 4 dès qu'il y a des documents. Scénario exact rejoué dans `tests/documents.test.ts`.
+- **M2 [V], corrigé** : une photo était perdue sans un mot si l'application se verrouillait ou se rechargeait pendant le choix ou l'ajout des fichiers.
+- **M3, corrigé** : une sauvegarde sans les fichiers éteignait le rappel, et la copie automatique le masquait.
+- **Aussi corrigé** : choisir une sauvegarde avec fichiers comme copie automatique l'aurait remplacée par une copie sans fichiers.
+- **Faibles, corrigés** : position du clavier après une suggestion ou un ajout (F1) ; affichage après un import (F2) ; 5 Mo laissés libres à l'import (F3) ; plusieurs sauvegardes au-delà de 150 Mo (F4) ; photos jusqu'à 40 Mo (F5) ; message de « Code oublié ? » (F6) ; « Télécharger » d'abord pour un PDF (F7).
+- **Limites** : un téléphone qui ferme lui-même l'application pendant une photo la perd encore (l'application n'en sait rien) ; un fichier importé dans une autre fenêtre ne s'affiche ici qu'à la réouverture de la section. Non vérifié : vrais appareils photo, Safari, Firefox.
