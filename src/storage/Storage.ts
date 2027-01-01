@@ -1,5 +1,29 @@
 import type { Doc, Timestamp } from "../domain/types";
 
+/** The content of a file attached to an expense, kept apart from the expense (which only has its description, see `Attachment`). */
+export interface StoredFile {
+  /** The id of its `Attachment`. */
+  id: string;
+  mime: string;
+  bytes: ArrayBuffer;
+  /** When it was stored: a file is stored just before the expense that names it, and must not look abandoned meanwhile. */
+  at: Timestamp;
+}
+
+/** Nothing here is read with the expenses: only when a file is shown or exported. */
+export interface FileStore {
+  /** Fails (with a QuotaExceededError when the device is full) without leaving anything behind. */
+  put(f: StoredFile): Promise<void>;
+  get(id: string): Promise<StoredFile | undefined>;
+  delete(id: string): Promise<void>;
+  /** Which of these files are on this device (their content is not read). */
+  present(ids: string[]): Promise<Set<string>>;
+  /** Removes the files that no expense names any more and that are more than a day old. */
+  sweep(now: Timestamp): Promise<number>;
+}
+/** A file without an expense is left alone for this long: another window may be about to save the expense. */
+export const ORPHAN_AGE = 86_400_000;
+
 /**
  * Where the data lives. The app only talks to this interface, so the
  * IndexedDB implementation can later be replaced or wrapped (e.g. sync
@@ -16,7 +40,12 @@ export interface Storage {
    */
   save(doc: Doc, now?: Timestamp): Promise<Doc>;
   /**
-   * Deletes every expense and the deletion records. Settings kept by the app
+   * The content of the attached files. `save` also deletes, in the same step, the content of every file that no expense
+   * names any more (removed, or its expense deleted, here or by a merge), and `erase` deletes them all.
+   */
+  files: FileStore;
+  /**
+   * Deletes every expense, every attached file and the deletion records. Settings kept by the app
    * (such as the flag that the prototype's data was already taken over) stay.
    */
   erase(): Promise<void>;

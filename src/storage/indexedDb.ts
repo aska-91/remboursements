@@ -1,13 +1,16 @@
 import { openDB, unwrap, type DBSchema, type IDBPDatabase } from "idb";
 import type { Budget, Claim, Doc, Recurring } from "../domain/types";
 import { mergeDocs, normalizeBudgets, normalizeDeleted, normalizeRecurring, upgradeClaim } from "../domain/data";
-import type { Storage } from "./Storage";
+import { attachmentIds } from "../domain/documents";
+import { ORPHAN_AGE, type FileStore, type Storage, type StoredFile } from "./Storage";
 
 interface Schema extends DBSchema {
   /** One record per expense, keyed by id. */
   claims: { key: string; value: Claim };
   /** Small key/value records: deletions, migration flags. */
   meta: { key: string; value: unknown };
+  /** The content of the attached files, by id of the attachment. Never read with the expenses. */
+  blobs: { key: string; value: StoredFile };
 }
 
 export type Db = IDBPDatabase<Schema>;
@@ -30,6 +33,7 @@ export const UPGRADE_STEPS: readonly UpgradeStep[] = [
     ensureStore(db, "claims", { keyPath: "id" });
     ensureStore(db, "meta");
   },
+  (db) => ensureStore(db, "blobs", { keyPath: "id" }),
 ];
 
 /** The database was written by a newer version of the app: this one must not touch it. */
@@ -93,9 +97,45 @@ async function readAll(db: Db): Promise<{ doc: Doc; repair: boolean }> {
   return { doc, repair: timesBroughtBack(claims, budgets, recurring, deleted, doc) };
 }
 
+function fileStore(db: Db): FileStore {
+  return {
+    async put(f) {
+      const tx = db.transaction("blobs", "readwrite");
+      // Both are waited for: when the device is full, either can be the one that fails.
+      await Promise.all([tx.store.put(f), tx.done]);
+    },
+    get: (id) => db.get("blobs", id),
+    delete: (id) => db.delete("blobs", id),
+    async present(ids) {
+      const tx = db.transaction("blobs");
+      const keys = await Promise.all(ids.map((id) => tx.store.getKey(id)));
+      return new Set(keys.filter((k) => k !== undefined));
+    },
+    async sweep(now) {
+      // One step over both stores: an expense saved by another window in between cannot be missed.
+      const tx = db.transaction(["claims", "blobs"], "readwrite");
+      const blobs = tx.objectStore("blobs");
+      let removed = 0;
+      const keys = await blobs.getAllKeys();
+      if (keys.length) {
+        const named = attachmentIds(await tx.objectStore("claims").getAll());
+        for (const id of keys) {
+          if (named.has(id)) continue;
+          const f = await blobs.get(id);
+          if (f && now - f.at > ORPHAN_AGE) { await blobs.delete(id); removed++; }
+        }
+      }
+      await tx.done;
+      return removed;
+    },
+  };
+}
+
 export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): Storage {
   const channel = typeof BroadcastChannel === "undefined" ? null : new BroadcastChannel(channelName);
   const storage: Storage = {
+    files: fileStore(db),
+
     async load() {
       const { doc, repair } = await readAll(db);
       if (!repair) return doc;
@@ -106,7 +146,7 @@ export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): St
 
     async save(doc, now = Date.now()) {
       // Read, merge and write in a single transaction so concurrent saves cannot interleave.
-      const tx = db.transaction(["claims", "meta"], "readwrite");
+      const tx = db.transaction(["claims", "meta", "blobs"], "readwrite");
       const claims = tx.objectStore("claims");
       const meta = tx.objectStore("meta");
       const raw = await claims.getAll();
@@ -127,6 +167,9 @@ export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): St
         const prev = byId.get(c.id);
         if (!prev || !sameClaim(prev, c)) writes.push(claims.put(c));
       }
+      // The content of a file goes with the last expense that names it. Read from what is on disk, whatever its shape.
+      const named = attachmentIds(merged.claims);
+      for (const id of attachmentIds(raw)) if (!named.has(id)) writes.push(tx.objectStore("blobs").delete(id));
       writes.push(meta.put(merged.deleted, "deleted"));
       // Budgets live under their own key: a window running an older version never rewrites them.
       writes.push(meta.put(merged.budgets ?? [], "budgets"));
@@ -137,8 +180,8 @@ export function indexedDbStorage(db: Db, channelName = `${db.name}-changes`): St
     },
 
     async erase() {
-      const tx = db.transaction(["claims", "meta"], "readwrite");
-      await Promise.all([tx.objectStore("claims").clear(), tx.objectStore("meta").delete("deleted"), tx.objectStore("meta").delete("budgets"), tx.objectStore("meta").delete("recurring"), tx.objectStore("meta").delete("autoSaveFile"), tx.done]);
+      const tx = db.transaction(["claims", "meta", "blobs"], "readwrite");
+      await Promise.all([tx.objectStore("claims").clear(), tx.objectStore("blobs").clear(), tx.objectStore("meta").delete("deleted"), tx.objectStore("meta").delete("budgets"), tx.objectStore("meta").delete("recurring"), tx.objectStore("meta").delete("autoSaveFile"), tx.done]);
       // The prototype's copy (readable health data) goes too: "erase everything" must mean everything.
       try {
         for (const k of ["remboursements-v1", "remboursements-v2"]) globalThis.localStorage?.removeItem(k);
@@ -176,14 +219,14 @@ function sameClaim(a: Claim, b: Claim): boolean {
  * the check, the writes and the flag are one transaction, and transactions on the same
  * stores run one after the other, so the second tab finds the flag and does nothing.
  */
-export async function seedOnce(db: Db, flag: string, claims: Claim[], budgets: Budget[] = [], recurring: Recurring[] = []): Promise<boolean> {
-  const tx = db.transaction(["claims", "meta"], "readwrite");
+export async function seedOnce(db: Db, flag: string, claims: Claim[], budgets: Budget[] = [], recurring: Recurring[] = [], files: StoredFile[] = []): Promise<boolean> {
+  const tx = db.transaction(["claims", "meta", "blobs"], "readwrite");
   const meta = tx.objectStore("meta");
   if (await meta.get(flag)) {
     await tx.done;
     return false;
   }
-  await Promise.all([...claims.map((c) => tx.objectStore("claims").put(c)), ...(budgets.length ? [meta.put(budgets, "budgets")] : []), ...(recurring.length ? [meta.put(recurring, "recurring")] : []), meta.put(Date.now(), flag), tx.done]);
+  await Promise.all([...claims.map((c) => tx.objectStore("claims").put(c)), ...files.map((f) => tx.objectStore("blobs").put(f)), ...(budgets.length ? [meta.put(budgets, "budgets")] : []), ...(recurring.length ? [meta.put(recurring, "recurring")] : []), meta.put(Date.now(), flag), tx.done]);
   return true;
 }
 

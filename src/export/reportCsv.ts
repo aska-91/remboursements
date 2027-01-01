@@ -6,6 +6,7 @@ import { formatDate } from "../domain/dates";
 import { claimReceived, claimRemaining, outOfPocket } from "../domain/status";
 import { strings } from "../ui/strings";
 import { typeOrStore } from "../ui/labels";
+import { documentCells } from "./csv";
 import { cell, num, SEP } from "./cells";
 
 /** Same rules as the full export (cells.ts). One row per expense of the report, in the order shown on screen. */
@@ -27,7 +28,7 @@ export function buildReportCsv(report: Report, today: Ymd): string {
       cell(c.ref, true),
       num(advanced), num(received), num(remaining), num(outOfPocket(c, today)),
       cell(strings.status[statusOf(c, today)]),
-      cell(c.project, true), // last: added later, the other columns keep their place
+      cell(c.project, true), ...documentCells(c), // last: added later, the other columns keep their place
     ].join(SEP));
   }
   return "﻿" + lines.join("\r\n") + "\r\n";

@@ -3,9 +3,10 @@ import type { Claim, Doc, Timestamp, Ymd } from "../domain/types";
 import { lastChange } from "../domain/recurring";
 import { today as computeToday } from "../domain/dates";
 import { clockProblem, mayBeRight, trustClock, type ClockProblem } from "../domain/clock";
-import type { Storage } from "../storage/Storage";
+import type { FileStore, Storage } from "../storage/Storage";
 import { OpenDoc } from "../storage/openDoc";
 import type { OpenedStorage } from "../storage/startup";
+import { addingFiles, addingStopped } from "./dirty";
 
 export interface AppData {
   doc: Doc;
@@ -33,6 +34,10 @@ export interface AppData {
    * of the clock; times that this correction showed to be impossible are first put right on the device, as in the file.
    */
   atThisMoment: () => { doc: Doc; today: Ymd };
+  /** The data at this moment, only to read it. */
+  peek: () => Doc;
+  /** The content of the attached files. */
+  files: FileStore;
   /** Deletes every expense on this device, then reloads the app. `last` is called in between, only if everything was deleted. */
   erase: (last: () => void) => Promise<void>;
   /** Applies a change to the whole data set (add, delete, import). False as for `updateClaim`. */
@@ -51,7 +56,8 @@ function markSaving() {
 }
 if (typeof window !== "undefined") {
   window.addEventListener("beforeunload", (e) => {
-    if (savesInProgress > 0) e.preventDefault();
+    // Files being attached count too, unless the app locks and has waited long enough: nothing of the expenses is at stake.
+    if (savesInProgress > 0 || (addingFiles() && !addingStopped())) e.preventDefault();
   });
 }
 
@@ -59,6 +65,18 @@ if (typeof window !== "undefined") {
 export async function flushSaves(maxMs = 3000): Promise<void> {
   const until = Date.now() + maxMs;
   while (savesInProgress > 0 && Date.now() < until) await new Promise((r) => setTimeout(r, 40));
+}
+
+/** Counts a write to the device as one of them until it is over, whether it succeeds or not. */
+export async function whileSaving<T>(work: Promise<T>): Promise<T> {
+  savesInProgress++;
+  markSaving();
+  try {
+    return await work;
+  } finally {
+    savesInProgress--;
+    markSaving();
+  }
 }
 
 /** `onRefused`: something could not be recorded because the clock is wrong. */
@@ -95,13 +113,7 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
 
   const persist = useCallback(
     (change: (d: Doc, now: Timestamp) => Doc) => {
-      const saved = open.change(change);
-      savesInProgress++;
-      markSaving();
-      saved.finally(() => {
-        savesInProgress--;
-        markSaving();
-      }).then(
+      whileSaving(open.change(change)).then(
         (stored) => {
           setSaveError(false);
           opened.mirror?.schedule(stored);
@@ -155,11 +167,13 @@ export function useAppData(opened: OpenedStorage, onRefused: () => void): AppDat
     return { doc: open.shown, today: computeToday() };
   }, [persist]);
 
+  const peek = useCallback(() => open.shown, [open]);
+
   const erase = useCallback(async (last: () => void) => {
     await storage.erase();
     last();
     window.location.reload();
   }, [storage]);
 
-  return { doc, today, clock, clockWrong, clockWrongNow, canTrustClock: clock === "future" && mayBeRight(Date.now()), trustClock: trust, erase, persistent: opened.persistent, migrated: opened.migrated, saveError, updateClaim, updateDoc, atThisMoment };
+  return { doc, today, clock, clockWrong, clockWrongNow, canTrustClock: clock === "future" && mayBeRight(Date.now()), trustClock: trust, erase, persistent: opened.persistent, migrated: opened.migrated, saveError, updateClaim, updateDoc, atThisMoment, peek, files: storage.files };
 }

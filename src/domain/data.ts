@@ -2,12 +2,13 @@
  * Reading untrusted data (stored, imported or from the prototype) into clean
  * objects, and merging two data sets without losing anything.
  */
-import type { Budget, Category, Claim, Doc, Frequency, Item, JournalEntry, Recurring, RefundMode, Source } from "./types";
+import type { Attachment, Budget, Category, Claim, Doc, DocEntry, Frequency, Item, JournalEntry, Recurring, RefundMode, Source } from "./types";
 import { CATEGORIES, FREQUENCIES, GROUPS, REFUND_MODES, SHOP_CATEGORY, SOURCES } from "./types";
 import { cleanDate, isSupportedDate, isValidYmd, MAX_DATE, MIN_DATE, today } from "./dates";
 import { settleClaimTimes, settleTime } from "./clock";
 import { toCents } from "./money";
 import { newId } from "./actions";
+import { cleanFileName, cleanLabel, MAX_FILE_BYTES, MAX_LIST } from "./documents";
 import { recurringIdOf } from "./recurring";
 import { firstByContent, mergeClaims, needsCheck, sameContent } from "./mergeClaims";
 import { normKey } from "./normKey";
@@ -57,9 +58,11 @@ function amount(v: unknown, legacy: boolean): number {
 }
 
 const KNOWN_ITEM_FIELDS = new Set(["id", "source", "expected", "due", "received", "receivedDate", "writeOff", "refused", "refusedReason", "lastChase", "mod", "at"]);
-function unknownItemFields(r: Raw): Raw {
+const KNOWN_DOC_FIELDS = new Set(["id", "label", "sent", "sentDate", "mod", "at"]);
+const KNOWN_FILE_FIELDS = new Set(["id", "name", "mime", "size", "addedAt", "docId", "mod"]);
+function unknownOf(r: Raw, known: Set<string>): Raw {
   const extra: Raw = {};
-  for (const [k, v] of Object.entries(r)) if (!KNOWN_ITEM_FIELDS.has(k) && !UNSAFE_KEYS.has(k)) extra[k] = v;
+  for (const [k, v] of Object.entries(r)) if (!known.has(k) && !UNSAFE_KEYS.has(k)) extra[k] = v;
   return extra;
 }
 
@@ -74,7 +77,7 @@ export function normalizeItem(raw: unknown, legacy: boolean): Item {
   const r = obj(raw);
   const received = r.received == null || r.received === "" ? null : amount(r.received, legacy);
   return {
-    ...(legacy ? {} : unknownItemFields(r)),
+    ...(legacy ? {} : unknownOf(r, KNOWN_ITEM_FIELDS)),
     id: str(r.id) || newId(),
     source: pick(r.source, SOURCES, LEGACY_SOURCES, "other"),
     expected: amount(r.expected, legacy),
@@ -90,10 +93,39 @@ export function normalizeItem(raw: unknown, legacy: boolean): Item {
   };
 }
 
+/** Entries with an id, each id once, as many as the app itself could have made and more. */
+function entries(raw: unknown[]): Raw[] {
+  const seen = new Set<string>();
+  return raw.map(obj).filter((r) => {
+    const id = typeof r.id === "string" ? r.id : "";
+    if (!id || id.length > 100 || UNSAFE_KEYS.has(id) || seen.has(id)) return false;
+    seen.add(id);
+    return true;
+  }).slice(0, MAX_LIST);
+}
+
+function normalizeDocs(raw: unknown[]): DocEntry[] {
+  return entries(raw).map((r) => ({
+    ...unknownOf(r, KNOWN_DOC_FIELDS),
+    id: str(r.id), label: cleanLabel(str(r.label)) || "?", sent: r.sent === true, sentDate: r.sent === true ? date(r.sentDate) : "",
+    ...(stamp(r.mod) ? { mod: stamp(r.mod) } : {}),
+    ...(r.at ? { at: times(r.at) } : {}),
+  }));
+}
+
+function normalizeAttachments(raw: unknown[]): Attachment[] {
+  return entries(raw).map((r) => ({
+    ...unknownOf(r, KNOWN_FILE_FIELDS),
+    id: str(r.id), name: cleanFileName(str(r.name)), mime: /^[a-z]+\/[a-z0-9.+-]{1,60}$/.test(str(r.mime)) ? str(r.mime) : "application/octet-stream",
+    size: Math.max(0, Math.min(MAX_FILE_BYTES, Math.round(num(r.size)))), addedAt: stamp(r.addedAt), docId: str(r.docId),
+    ...(stamp(r.mod) ? { mod: stamp(r.mod) } : {}),
+  }));
+}
+
 /** Every field this version of the app knows on an expense (the rest is kept as it is, see `normalizeClaim`). */
 const KNOWN_CLAIM_FIELDS = new Set([
   "id", "date", "label", "category", "store", "practitioner", "subcategory", "beneficiary", "project", "amount", "ref", "notes",
-  "archived", "cancelled", "returnBy", "returnedDate", "tracking", "refundMode", "needsRequest", "claimBy", "sentDate", "log", "mod", "at", "items",
+  "archived", "cancelled", "returnBy", "returnedDate", "tracking", "refundMode", "needsRequest", "claimBy", "sentDate", "log", "mod", "at", "items", "docs", "attachments",
 ]);
 const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -101,11 +133,7 @@ const UNSAFE_KEYS = new Set(["__proto__", "constructor", "prototype"]);
  * Fields written by a NEWER version of the app (a window left open on an old version, a file from a newer one)
  * are carried along untouched, so saving here never wipes what this version does not understand.
  */
-function unknownFields(r: Raw): Raw {
-  const extra: Raw = {};
-  for (const [k, v] of Object.entries(r)) if (!KNOWN_CLAIM_FIELDS.has(k) && !UNSAFE_KEYS.has(k)) extra[k] = v;
-  return extra;
-}
+const unknownFields = (r: Raw): Raw => unknownOf(r, KNOWN_CLAIM_FIELDS);
 
 export function normalizeClaim(raw: unknown, legacy: boolean, fallbackDate: string, now = Date.now()): Claim {
   const r = obj(raw);
@@ -137,6 +165,9 @@ export function normalizeClaim(raw: unknown, legacy: boolean, fallbackDate: stri
     mod: stamp(r.mod),
     ...(!legacy && r.at ? { at: { ...times(r.at), seen: stamp(obj(r.at).seen) } } : {}),
     items: (Array.isArray(r.items) ? r.items : []).map((i) => normalizeItem(i, legacy)),
+    // Absent when there never was any: such an expense is stored and compared exactly as before these fields existed.
+    ...(!legacy && Array.isArray(r.docs) ? { docs: normalizeDocs(r.docs) } : {}),
+    ...(!legacy && Array.isArray(r.attachments) ? { attachments: normalizeAttachments(r.attachments) } : {}),
   };
   return settleClaimTimes(c, now);
 }
@@ -169,16 +200,27 @@ export function oddDates(raw: unknown): string[] {
   const claims = obj(raw).claims;
   return (Array.isArray(claims) ? claims : []).map(obj).filter((c) =>
     [c.date, c.returnBy, c.returnedDate, c.claimBy, c.sentDate].some(odd) ||
-    (Array.isArray(c.items) ? c.items : []).map(obj).some((i) => [i.due, i.receivedDate, i.lastChase].some(odd)),
+    (Array.isArray(c.items) ? c.items : []).map(obj).some((i) => [i.due, i.receivedDate, i.lastChase].some(odd)) ||
+    (Array.isArray(c.docs) ? c.docs : []).map(obj).some((d) => odd(d.sentDate)),
   ).map((c) => str(c.label));
 }
 
-/** Accepts the current format (version 3) and the prototype's (v1/v2). Throws if it is not a backup. */
+/**
+ * The version written in every file (backup, automatic copy, emergency copy). 3, or 4 as soon as an expense has documents or
+ * files, even all removed: a version of the app that does not know them would join the journals of two copies but keep its own
+ * lists, and the next merge would take what it left out for something removed, and delete it. It refuses a version 4 instead,
+ * without touching anything. Without any document the files stay readable by every version.
+ */
+export function formatVersion(claims: readonly object[]): 3 | 4 {
+  return claims.some((c) => c && ("docs" in c || "attachments" in c)) ? 4 : 3;
+}
+
+/** Accepts the current formats (versions 3 and 4, read alike) and the prototype's (v1/v2). Throws if it is not a backup. */
 export function readDoc(raw: unknown, fallbackDate: string, now = Date.now()): Doc {
   const r = obj(raw);
   if (!Array.isArray(r.claims)) throw new Error("Not a backup file: no expense list found");
-  if (typeof r.version === "number" && r.version > 3) throw new NewerFileError("This file comes from a newer version of the app");
-  const legacy = r.version !== 3;
+  if (typeof r.version === "number" && r.version > 4) throw new NewerFileError("This file comes from a newer version of the app");
+  const legacy = r.version !== 3 && r.version !== 4;
   // Entries that are not expenses with an id are skipped: without an id they could not be
   // matched on a later import and would come back as duplicates.
   const valid = r.claims.filter((c) => c && typeof c === "object" && str((c as Raw).id).trim());

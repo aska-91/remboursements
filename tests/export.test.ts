@@ -28,11 +28,11 @@ describe("CSV export", () => {
     expect(csv.startsWith("﻿")).toBe(true);
     const r = rows(csv);
     expect(r).toHaveLength(3);
-    expect(r[0]!.split(";")).toHaveLength(28);
+    expect(r[0]!.split(";")).toHaveLength(31);
     const line2 = r[2]!.split(";");
     expect(line2.slice(0, 12)).toEqual(["01/06/2026", "Dr Martin", "General practitioner", "Health", "", "", "", "", "FS-1", "30,00", "Gap to chase", "no"]);
     expect(line2.slice(12, 19)).toEqual(["Mutuelle", "9,50", "30/06/2026", "5,00", "4,50", "", "Gap"]);
-    expect(line2.at(-2)).toBe("15/06/2026 12:00 Expense created");
+    expect(line2.at(-5)).toBe("15/06/2026 12:00 Expense created");
   });
   it("keeps an expense without lines", () => {
     expect(rows(buildCsv([claim({ items: [] })], TODAY))).toHaveLength(2);

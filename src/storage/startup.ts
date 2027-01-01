@@ -6,7 +6,10 @@ import { getMeta, indexedDbStorage, NewerDatabaseError, openDatabase, seedOnce, 
 import { memoryStorage } from "./memory";
 import { FileMirror, type FileHandleLike, type HandleStore } from "./fileMirror";
 import { buildBackup, isDemoBackup, parseBackup } from "../export/json";
+import { holdsFiles } from "../export/attachments";
 import { buildDemoDoc } from "../demo/demoData";
+import { demoFiles } from "../demo/demoFiles";
+import { clockProblem } from "../domain/clock";
 import { DEMO_DB } from "../demo/mode";
 
 /** Keys the single-file prototype used in localStorage. */
@@ -65,11 +68,13 @@ async function openDemo(): Promise<OpenedStorage> {
     const db = await openDatabase(DEMO_DB, { onBlocking: (conn) => { conn.close(); window.location.reload(); } });
     const storage = indexedDbStorage(db);
     const sample = buildDemoDoc(today());
-    await seedOnce(db, DEMO_SEEDED, sample.claims, sample.budgets ?? [], sample.recurring ?? []);
+    await seedOnce(db, DEMO_SEEDED, sample.claims, sample.budgets ?? [], sample.recurring ?? [], demoFiles(sample.claims, Date.now()));
     return { storage, doc: await storage.load(), persistent: true, migrated: 0, demo: true };
   } catch {
     const storage = memoryStorage();
-    await storage.save(buildDemoDoc(today()));
+    const sample = buildDemoDoc(today());
+    await storage.save(sample);
+    for (const f of demoFiles(sample.claims, Date.now())) await storage.files.put(f);
     return { storage, doc: await storage.load(), persistent: false, migrated: 0, demo: true };
   }
 }
@@ -80,6 +85,7 @@ const FILE_WAIT_MS = 3000;
 /** Merges the text of a linked file into the stored data; refuses what is not a backup of this app's own data. */
 export async function absorbFile(storage: Storage, text: string): Promise<Doc> {
   if (isDemoBackup(text)) throw new Error("demo file");
+  if (holdsFiles(text)) throw new Error("the copy has no files: it must not replace a backup that holds some");
   return storage.save(parseBackup(text, today()));
 }
 
@@ -123,6 +129,8 @@ export async function openStorage(opts: StartOptions = {}): Promise<OpenedStorag
   // Ask the browser not to clear our data when space runs low (granted silently or not at all).
   void navigator.storage?.persist?.().catch(() => false);
   const doc = await storage.load();
+  // Files left behind by something interrupted half-way. Only now: nothing is read before the code is typed.
+  if (!clockProblem(Date.now())) void storage.files.sweep(Date.now()).catch(() => 0);
   const mirror = mirrorOf(storage, {
     get: async () => (await getMeta(db, AUTOSAVE_HANDLE)) as FileHandleLike | undefined,
     set: (h) => setMeta(db, AUTOSAVE_HANDLE, h),

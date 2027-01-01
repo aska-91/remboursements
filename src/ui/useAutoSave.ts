@@ -3,6 +3,7 @@ import { fileSaveSupported, withTimeout, type FileHandleLike, type FileMirror, t
 import { importBackup } from "../domain/data";
 import { today } from "../domain/dates";
 import type { Claim } from "../domain/types";
+import { holdsFiles } from "../export/attachments";
 import { backupOddDates, isDemoBackup, parseBackup } from "../export/json";
 import type { AppData } from "./useAppData";
 import { strings } from "./strings";
@@ -75,6 +76,7 @@ export function useAutoSave(data: AppData, mirror: FileMirror | undefined, toast
       }
       if (text.trim()) {
         if (isDemoBackup(text)) return void toast(strings.backup.demoFile);
+        if (holdsFiles(text)) return void toast(strings.autosave.hasFiles);
         try {
           parseBackup(text, today()); // refused here if it cannot be used
           incoming = text;

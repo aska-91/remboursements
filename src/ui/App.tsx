@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from "preact/hooks";
 import * as A from "../domain/actions";
 import { openStorage, type OpenedStorage } from "../storage/startup";
 import { NewerDatabaseError } from "../storage/indexedDb";
-import { formInProgress } from "./dirty";
+import { addingFiles, formInProgress } from "./dirty";
 import { ClockRefused } from "./clockRefused";
 import { bringIntoView } from "./focusNext";
-import { leaveNotice, takeNotice } from "./notice";
+import { leaveNotice, takeInterrupted, takeNotice } from "./notice";
 import { isDemo, leaveDemo, startDemo } from "../demo/mode";
 import { makeClaimActions, type DialogSpec } from "./claimActions";
 import { BackupMenu } from "./BackupMenu";
@@ -28,6 +28,7 @@ import { Sources, Tiles, ToDo, YearTotals } from "./Overview";
 import { ActionDialog } from "./dialogs/ActionDialog";
 import { ClaimForm } from "./dialogs/ClaimForm";
 import { ConfirmDialog } from "./dialogs/ConfirmDialog";
+import { FileDialog } from "./dialogs/FileDialog";
 import { ReceiptDialog } from "./dialogs/ReceiptDialog";
 import { Toast, useToast } from "./components/Toast";
 import { flushSaves, useAppData } from "./useAppData";
@@ -42,7 +43,8 @@ import { LockScreen } from "./LockScreen";
 import { LockDialog } from "./dialogs/LockDialog";
 import { useLock } from "./useLock";
 import { readLock } from "../lock/lock";
-import { exportFullBackup } from "./exportBackup";
+import { BackupBanner } from "./BackupBanner";
+import { useFilesHere } from "./useFilesHere";
 import { applyLang, getLang, LANGS, strings, type Lang } from "./strings";
 
 export function App() {
@@ -101,6 +103,7 @@ function stillThere(d: DialogSpec, doc: Doc): boolean {
     case "action": return !!claim(d.claimId);
     case "confirm": return !d.claimId || !!claim(d.claimId);
     case "receipt": return !!claim(d.claimId)?.items.some((i) => i.id === d.itemId);
+    case "file": return !!claim(d.claimId)?.attachments?.some((f) => f.id === d.fileId);
     case "form": return (!d.claimId || !!claim(d.claimId)) && (!d.copyOfId || !!claim(d.copyOfId));
     case "budget": return !d.budgetId || !!doc.budgets?.some((b) => b.id === d.budgetId);
     case "recurring": return !d.recurringId || !!doc.recurring?.some((r) => r.id === d.recurringId);
@@ -111,6 +114,7 @@ function stillThere(d: DialogSpec, doc: Doc): boolean {
 function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) {
   useStepAside(opened, letGo);
   const [notice, setNotice] = useState(takeNotice);
+  const [interrupted, setInterrupted] = useState(takeInterrupted);
   const update = useUpdate();
   const [toastMsg, toast] = useToast();
   const data = useAppData(opened, () => toast(strings.clock.refused));
@@ -127,16 +131,17 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
   const [dialog, showDialog] = useState<DialogSpec | null>(null);
   // Said before anything is typed, not when it is too late.
   const setDialog = (d: DialogSpec | null) => {
-    if (d && d.kind !== "guide" && d.kind !== "lock" && !(d.kind === "confirm" && d.anyClock) && data.clockWrong()) return toast(strings.clock.refused);
+    if (d && d.kind !== "guide" && d.kind !== "lock" && d.kind !== "file" && !(d.kind === "confirm" && d.anyClock) && data.clockWrong()) return toast(strings.clock.refused);
     showDialog(d);
   };
   const [view, setView] = useState<"tracking" | "live" | "insights" | "history" | "budgets" | "recurring">("tracking");
   const autosave = useAutoSave(data, opened.mirror, toast);
-  const backup = useBackupReminder(data.doc, { autosaveActive: autosave.status.state === "active" || !autosave.ready, demo: !!opened.demo, today: data.today });
+  const files = useFilesHere(data);
+  const backup = useBackupReminder(data.doc, files.list, { autosaveActive: autosave.status.state === "active" || !autosave.ready, demo: !!opened.demo, today: data.today });
   const reminders = useReminders(data.doc, { demo: !!opened.demo, today: data.today });
   const lock = useLock(opened);
   // Made again only when they would do or say something else, so that the cards are not all drawn again at each change.
-  const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data.updateClaim, data.updateDoc, data.today, lang]);
+  const actions = useMemo(() => makeClaimActions(data, setDialog, toast), [data.updateClaim, data.updateDoc, data.today, lang, files.version]);
   const addExpense = useCallback(() => setDialog({ kind: "form" }), []);
   const seeDemo = useCallback(() => void startDemo().then((ok) => { if (!ok) toast(strings.demo.unavailable); }), []);
   const sayCleared = useCallback(() => toast(strings.toast.addedCleared), []);
@@ -196,6 +201,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
   // The new version reloads the page: what is typed in the quick entry would be lost, so this is asked first.
   const switchVersion = () => {
     if (!update) return;
+    if (addingFiles()) return toast(strings.docs.wait);
     if (!formInProgress()) return void update();
     const U = strings.update;
     showDialog({ kind: "confirm", anyClock: true, cfg: { title: U.typedTitle, message: U.typedMessage, okLabel: U.typedOk, danger: true, onOk: () => void update(true) } });
@@ -232,7 +238,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
               </select>
             </label>
             <button type="button" class="btn" onClick={() => setDialog({ kind: "guide" })}>{strings.guide.button}</button>
-            <BackupMenu backup={backup} reminders={reminders} demo={!!opened.demo} data={data} toast={toast} confirm={(cfg, anyClock) => setDialog({ kind: "confirm", cfg, anyClock })} autosave={autosave} lock={lock} openLock={(mode) => setDialog({ kind: "lock", mode })} />
+            <BackupMenu backup={backup} reminders={reminders} demo={!!opened.demo} data={data} toast={toast} confirm={(cfg, anyClock) => setDialog({ kind: "confirm", cfg, anyClock })} autosave={autosave} lock={lock} files={files} openLock={(mode) => setDialog({ kind: "lock", mode })} />
             {lock.config && <button type="button" class="btn" onClick={() => void lock.lockNow()}>{strings.lock.lockNow}</button>}
             <button type="button" class="btn primary" onClick={() => setDialog({ kind: "form" })}>{strings.newExpense}</button>
           </div>
@@ -263,6 +269,12 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
             <button type="button" class="btn small" onClick={() => setNotice(null)}>{strings.notice.close}</button>
           </div>
         )}
+        {interrupted && (
+          <div class="banner warn no-print" role="status">
+            <span>{strings.docs.interrupted(interrupted.added, interrupted.of)}</span>
+            <button type="button" class="btn small" onClick={() => setInterrupted(null)}>{strings.notice.close}</button>
+          </div>
+        )}
         {data.clock && (
           <div class="banner bad no-print" role="alert">
             <span>{strings.clock[data.clock](formatDate(data.today))} {strings.clock.fix}</span>
@@ -283,15 +295,7 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
             <button type="button" class="btn small" onClick={() => void autosave.choose("existing")}>{strings.autosave.chooseAgain}</button>
           </div>
         )}
-        {backup.reminder && (
-          <div class="banner warn no-print" role="status">
-            <span>{backup.reminder.kind === "never" ? strings.reminder.never(backup.reminder.days) : strings.reminder.old(backup.reminder.days)}</span>
-            <span class="row">
-              <button type="button" class="btn small primary" onClick={() => { exportFullBackup(data.atThisMoment(), !!opened.demo); backup.backedUp(); toast(strings.backup.exported); }}>{strings.reminder.exportNow}</button>
-              <button type="button" class="btn small" onClick={backup.snooze}>{strings.reminder.later}</button>
-            </span>
-          </div>
-        )}
+        <BackupBanner data={data} demo={!!opened.demo} backup={backup} toast={toast} files={files} />
         {data.migrated > 0 && <p class="banner" role="status">{strings.migrated(data.migrated)}</p>}
         {/* Phone: overview above the list. Desktop: overview in a side column. */}
         {view === "insights" ? (
@@ -348,6 +352,10 @@ function Main({ opened, letGo }: { opened: OpenedStorage; letGo?: () => void }) 
               return true;
             }} />
         );
+      })()}
+      {dialog?.kind === "file" && (() => {
+        const f = data.doc.claims.find((x) => x.id === dialog.claimId)?.attachments?.find((x) => x.id === dialog.fileId);
+        return f ? <FileDialog key={f.id} file={f} files={data.files} onClose={close} /> : null;
       })()}
       {dialog?.kind === "form" && (() => {
         const editing = dialog.claimId ? data.doc.claims.find((x) => x.id === dialog.claimId) : undefined;

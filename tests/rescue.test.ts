@@ -19,4 +19,13 @@ describe("the raw copy offered by the crash screen", () => {
     expect(back.budgets).toHaveLength(1);
     expect(back.deleted).toEqual({ gone: 9 });
   });
+  it("says that it needs this version of the app when an expense has documents", async () => {
+    const db = await openDatabase();
+    await indexedDbStorage(db).erase();
+    const version = async (c: ReturnType<typeof claim>) => { await indexedDbStorage(db).save({ version: 3, claims: [c], budgets: [], recurring: [], deleted: {} }); return JSON.parse(await rawDump()).version; };
+    expect(await version(claim({ id: "a" }))).toBe(3);
+    expect(await version(claim({ id: "b", docs: [] }))).toBe(4);
+    db.close();
+    expect(parseBackup(await rawDump(), TODAY).claims).toHaveLength(2);
+  });
 });

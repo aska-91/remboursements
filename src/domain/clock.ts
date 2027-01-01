@@ -13,7 +13,7 @@
  * Below a year nothing is touched: the clock that is wrong could just as well be the one of this device, a few months late,
  * and bringing back the date of a deletion would then bring back the expense deleted.
  */
-import type { Claim, Item, Timestamp } from "./types";
+import type { Claim, DocEntry, Item, Timestamp } from "./types";
 
 const DAY = 86_400_000;
 const YEAR = 365 * DAY;
@@ -75,7 +75,8 @@ export function settleTime(t: Timestamp, now: Timestamp): Timestamp {
 export function settleClaimTimes(c: Claim, now: Timestamp): Claim {
   const limit = latestPossible(now);
   if (!(c.mod > limit) && !c.log.some((l) => l.t > limit) && !c.items.some((i) => (i.mod ?? 0) > limit)) return c; // the usual case, kept fast: every action marks one of them
-  const times = [c.mod, ...Object.values(c.at ?? {}), ...c.log.map((l) => l.t), ...c.items.flatMap((i) => [i.mod ?? 0, ...Object.values(i.at ?? {})])] as Timestamp[];
+  const times = [c.mod, ...Object.values(c.at ?? {}), ...c.log.map((l) => l.t), ...c.items.flatMap((i) => [i.mod ?? 0, ...Object.values(i.at ?? {})]),
+    ...(c.docs ?? []).flatMap((d) => [d.mod ?? 0, ...Object.values(d.at ?? {})]), ...(c.attachments ?? []).flatMap((f) => [f.mod ?? 0, f.addedAt])] as Timestamp[];
   const wrong = [...new Set(times.filter((t) => t > limit))].sort((a, b) => a - b);
   let last = times.reduce((m, t) => (t <= limit && t > m ? t : m), 0);
   // Nothing to go by: the same day and time in a year that can be, always the same one (before any deletion made since).
@@ -83,6 +84,8 @@ export function settleClaimTimes(c: Claim, now: Timestamp): Claim {
   const settled = new Map(wrong.map((t, k) => [t, last + k + 1]));
   const fix = (t: Timestamp) => settled.get(t) ?? t;
   const fixAll = <T extends object>(at: T): T => Object.fromEntries(Object.entries(at).map(([k, t]) => [k, fix(t as Timestamp)])) as T;
-  const line = (i: Item): Item => ({ ...i, ...(i.mod ? { mod: fix(i.mod) } : {}), ...(i.at ? { at: fixAll(i.at) } : {}) });
-  return { ...c, mod: fix(c.mod), ...(c.at ? { at: fixAll(c.at) } : {}), log: c.log.map((l) => ({ ...l, t: fix(l.t) })), items: c.items.map(line) };
+  const line = <T extends Item | DocEntry>(i: T): T => ({ ...i, ...(i.mod ? { mod: fix(i.mod) } : {}), ...(i.at ? { at: fixAll(i.at) } : {}) });
+  return { ...c, mod: fix(c.mod), ...(c.at ? { at: fixAll(c.at) } : {}), log: c.log.map((l) => ({ ...l, t: fix(l.t) })), items: c.items.map((i) => line(i)),
+    ...(c.docs ? { docs: c.docs.map((d) => line(d)) } : {}),
+    ...(c.attachments ? { attachments: c.attachments.map((f) => ({ ...f, addedAt: fix(f.addedAt), ...(f.mod ? { mod: fix(f.mod) } : {}) })) } : {}) };
 }

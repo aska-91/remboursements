@@ -281,13 +281,13 @@ describe("journals written by earlier versions", () => {
   });
 });
 
-describe("what a newer version adds (attachments…)", () => {
+describe("what a newer version adds (receipts…)", () => {
   type Any = Claim & Record<string, unknown>;
-  const plus = (c: Claim, files: string[], proofs?: number) => ({ ...c, attachments: files, items: c.items.map((i, k) => (k || proofs == null ? i : { ...i, proofs })) }) as Any;
+  const plus = (c: Claim, files: string[], proofs?: number) => ({ ...c, receipts: files, items: c.items.map((i, k) => (k || proofs == null ? i : { ...i, proofs })) }) as Any;
   it("is not lost when only one copy has it, whichever is later, nor by an action done here", () => {
     const s = base();
     const withFiles = plus(s, ["a.pdf"], 2);
-    const kept = (m: Claim) => { expect(m).toMatchObject({ attachments: ["a.pdf"] }); expect(m.items[0]).toMatchObject({ proofs: 2 }); };
+    const kept = (m: Claim) => { expect(m).toMatchObject({ receipts: ["a.pdf"] }); expect(m.items[0]).toMatchObject({ proofs: 2 }); };
     kept(one(withFiles, A.addNote(s, TODAY, "x", NOW + 9))); // the other copy is simply later
     kept(one(A.addNote(withFiles, TODAY, "x", NOW + 9), A.recordReceipt(s, "ss", 5, TODAY, false, NOW + 20))); // both changed
     kept(one(A.recordReceipt(withFiles, "ss", 5, TODAY, false, NOW + 20), A.addNote(s, TODAY, "x", NOW + 9)));
@@ -297,13 +297,13 @@ describe("what a newer version adds (attachments…)", () => {
   });
   it("comes from the later copy when both have it", () => {
     const s = base();
-    expect(one(A.addNote(plus(s, ["a.pdf"]), TODAY, "x", NOW + 9), A.addNote(plus(s, ["b.pdf"]), TODAY, "y", NOW + 20))).toMatchObject({ attachments: ["b.pdf"] });
+    expect(one(A.addNote(plus(s, ["a.pdf"]), TODAY, "x", NOW + 9), A.addNote(plus(s, ["b.pdf"]), TODAY, "y", NOW + 20))).toMatchObject({ receipts: ["b.pdf"] });
   });
   it("keeps its times too, through an action, a merge and a file", () => {
     const s = A.recordReceipt(base(), "ss", 5, TODAY, false, NOW + 1);
-    const t = { ...s, at: { ...s.at!, attachments: NOW + 1 }, items: s.items.map((i, k) => (k ? i : { ...i, at: { ...i.at, proofs: NOW + 1 } })) } as Claim;
+    const t = { ...s, at: { ...s.at!, receipts: NOW + 1 }, items: s.items.map((i, k) => (k ? i : { ...i, at: { ...i.at, proofs: NOW + 1 } })) } as Claim;
     for (const c of [A.recordReceipt(t, "ss", 5, TODAY, false, NOW + 9), one(A.addNote(t, TODAY, "x", NOW + 9), A.recordReceipt(s, "ss", 5, TODAY, false, NOW + 20)), readDoc(JSON.parse(JSON.stringify(doc([t]))), TODAY).claims[0]!]) {
-      expect(c.at).toMatchObject({ attachments: NOW + 1 });
+      expect(c.at).toMatchObject({ receipts: NOW + 1 });
       expect(c.items[0]!.at).toMatchObject({ proofs: NOW + 1 });
     }
   });

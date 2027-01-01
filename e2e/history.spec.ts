@@ -165,7 +165,7 @@ test.describe("history", () => {
   });
 
   test("period presets follow today's date", async ({ page }) => {
-    const oneYearAgo = ymd(-366);
+    const oneYearAgo = `${Number(ymd(0).slice(0, 4)) - 1}-01-15`; // in last year whatever today is (366 days before 1 January is two years back)
     await start(page, {
       data: { version: 3, deleted: {}, claims: [
         { ...historyData.claims[0]!, id: "now", date: ymd(0), label: "Today's visit" },
@@ -213,7 +213,7 @@ test.describe("history", () => {
     expect(dl.suggestedFilename()).toMatch(/^history-shopping-\d{4}-\d{2}-\d{2}\.csv$/);
     const text = (await readFile(await dl.path(), "utf8")).replace(/^﻿/, "").trimEnd();
     const rows = text.split("\r\n");
-    expect(rows[0]).toBe("Date;Family;Category;Type / Store;Practitioner;Sub-category;For;Description;Reference;Paid;Refunded;To receive;Out-of-pocket;Status;Campaign or trip");
+    expect(rows[0]).toBe("Date;Family;Category;Type / Store;Practitioner;Sub-category;For;Description;Reference;Paid;Refunded;To receive;Out-of-pocket;Status;Campaign or trip;Documents;Documents sent;Attached files");
     expect(rows).toHaveLength(1 + 5); // 5 shopping expenses in 2026
     expect(rows[1]!.startsWith("05/08/2026;Shopping;Purchase to return;DECATHLON;;Sport;;Backpack;;49,00;0,00;49,00;0,00;")).toBe(true);
   });

@@ -1,4 +1,6 @@
-import type { Claim, Item } from "../domain/types";
+import type { Attachment, Claim, DocEntry, Item } from "../domain/types";
+import * as D from "../domain/documents";
+import { attachFiles, spaceLeft } from "./attachFiles";
 import * as A from "../domain/actions";
 import { today } from "../domain/dates";
 import { itemRemaining } from "../domain/status";
@@ -17,7 +19,28 @@ export type DialogSpec =
   | { kind: "lock"; mode: "set" | "change" | "remove" }
   | { kind: "budget"; budgetId?: string }
   | { kind: "recurring"; recurringId?: string }
+  /** An attached file, shown. */
+  | { kind: "file"; claimId: string; fileId: string }
   | { kind: "guide" };
+
+/** What the "Documents" section of a card can do. */
+export interface DocActions {
+  add(c: Claim, label: string): void;
+  addOther(c: Claim): void;
+  rename(c: Claim, d: DocEntry): void;
+  remove(c: Claim, d: DocEntry): void;
+  /** False when nothing was recorded because the clock is wrong. */
+  setSent(c: Claim, d: DocEntry, sent: boolean): boolean;
+  /** Resolves once every file is added or refused (said on screen). */
+  attach(c: Claim, files: File[]): Promise<void>;
+  /** False as for `setSent`. */
+  link(c: Claim, f: Attachment, docId: string): boolean;
+  view(c: Claim, f: Attachment): void;
+  deleteFile(c: Claim, f: Attachment, here: boolean): void;
+  /** Which files of this expense are on this device, and how much room the files take. Their content is not read. */
+  state(c: Claim): Promise<FilesState>;
+}
+export interface FilesState { present: Set<string>; count: number; bytes: number; left: number | undefined }
 
 /** Everything a card (or the to-do list) can do. */
 export interface ClaimActions {
@@ -38,6 +61,7 @@ export interface ClaimActions {
   delete(c: Claim): void;
   edit?(c: Claim): void;
   duplicate?(c: Claim): void;
+  docs: DocActions;
 }
 
 export function makeClaimActions(
@@ -48,7 +72,43 @@ export function makeClaimActions(
   const d = strings.dialog;
   const src = (i: Item) => strings.sources[i.source];
   const upd = data.updateClaim;
+  const S = strings.docs;
+  const docs: DocActions = {
+    add: (c, label) => {
+      if ((c.docs?.length ?? 0) >= D.MAX_DOCS) return toast(S.tooMany(D.MAX_DOCS));
+      upd(c.id, (x, now) => D.addDoc(x, label, now));
+    },
+    addOther: (c) => {
+      if ((c.docs?.length ?? 0) >= D.MAX_DOCS) return toast(S.tooMany(D.MAX_DOCS));
+      open({ kind: "action", claimId: c.id, cfg: { title: S.otherTitle, info: c.label, text: { label: S.name, required: true, short: D.MAX_LABEL }, okLabel: S.add, onOk: (v) => upd(c.id, (x, now) => D.addDoc(x, v.text, now)) } });
+    },
+    rename: (c, e) =>
+      open({ kind: "action", claimId: c.id, cfg: { title: S.renameTitle, info: c.label, text: { label: S.name, required: true, short: D.MAX_LABEL, value: e.label }, okLabel: S.rename, onOk: (v) => upd(c.id, (x, now) => D.renameDoc(x, e.id, v.text, now)) } }),
+    remove: (c, e) => {
+      if (upd(c.id, (x, now) => D.removeDoc(x, e.id, now))) toast(S.removed);
+    },
+    setSent: (c, e, sent) => upd(c.id, (x, now) => D.setDocSent(x, e.id, sent, today(), now)),
+    attach: async (c, files) => toast(await attachFiles(data, c.id, "", files)),
+    link: (c, f, docId) => upd(c.id, (x, now) => D.linkAttachment(x, f.id, docId, now)),
+    view: (c, f) => open({ kind: "file", claimId: c.id, fileId: f.id }),
+    deleteFile: (c, f, here) =>
+      open({
+        kind: "confirm",
+        claimId: c.id,
+        cfg: {
+          title: S.deleteTitle, message: S.deleteMessage(f.name) + (here ? "" : S.deleteElsewhere), okLabel: S.deleteOk, danger: true,
+          onOk: () => {
+            if (upd(c.id, (x, now) => D.removeAttachment(x, f.id, now))) toast(S.fileDeleted);
+          },
+        },
+      }),
+    state: async (c) => {
+      const [present, left] = await Promise.all([data.files.present((c.attachments ?? []).map((f) => f.id)).catch(() => new Set<string>()), spaceLeft()]);
+      return { present, left, ...D.filesTotal(data.peek().claims) };
+    },
+  };
   return {
+    docs,
     receive: (c, i) => open({ kind: "receipt", claimId: c.id, itemId: i.id }),
     chase: (c, i) =>
       open({
@@ -146,7 +206,7 @@ export function makeClaimActions(
         claimId: c.id,
         cfg: {
           title: d.deleteTitle,
-          message: c.cancelled ? d.deleteCancelledMessage(c.label) : d.deleteMessage(c.label),
+          message: (c.cancelled ? d.deleteCancelledMessage(c.label) : d.deleteMessage(c.label)) + (c.attachments?.length ? S.goneWithExpense(c.attachments.length) : ""),
           okLabel: d.deleteOk,
           danger: true,
           onOk: () => {

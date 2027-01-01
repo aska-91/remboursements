@@ -6,6 +6,7 @@ import type { Category, Claim, Cents, Doc, Item, RefundMode, Source, Timestamp, 
 import { CLAIM_DEADLINE_YEARS, DEFAULT_DELAY_DAYS, REFUND_DAYS_AFTER_RETURN, SHOP_CATEGORY, groupOf } from "./types";
 import { addDays, addYears, isSupportedDate } from "./dates";
 import { commit } from "./stamps";
+import { cleanLabel, MAX_DOCS } from "./documents";
 import { gap, isClosed, itemReceived } from "./status";
 import { CANCEL_PREFIXES, journal } from "./messages";
 
@@ -102,6 +103,8 @@ export interface ClaimInput {
   sentDate: Ymd;
   /** Edited lines; existing ones keep their receipt/refusal data (matched by id). */
   items: Pick<Item, "id" | "source" | "expected" | "due">[];
+  /** New expense only: the checklist of documents asked for in the form (optional). Later it is changed on the card (documents.ts). */
+  docLabels?: string[];
 }
 
 function applyInput(base: Claim, input: ClaimInput): Claim {
@@ -153,8 +156,10 @@ export function createClaim(input: ClaimInput, now: Timestamp): Claim {
     needsRequest: false, claimBy: "", sentDate: "", log: [], mod: now, items: [],
   };
   const c = applyInput(empty, input);
+  const labels = (input.docLabels ?? []).map(cleanLabel).filter(Boolean).slice(0, MAX_DOCS);
+  const docs = labels.length ? { docs: labels.map((label) => ({ id: newId(), label, sent: false, sentDate: "" })) } : {};
   // Every copy starts from this one: nothing has changed yet.
-  return { ...c, log: [{ t: now, text: journal.created(c.amount) }], at: { seen: now } };
+  return { ...c, ...docs, log: [{ t: now, text: journal.created(c.amount) }], at: { seen: now } };
 }
 
 /** A line that received money or was refused is part of the history: it cannot be removed. */

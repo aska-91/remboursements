@@ -24,3 +24,25 @@ export function takeNotice(): Notice | null {
     return null;
   }
 }
+
+const FILES_KEY = "refund-tracker-adding";
+/** How many files were chosen, and how many are added so far. Kept until the last one: what is found after a reload was interrupted. */
+export function noteAdding(p: { added: number; of: number } | null): void {
+  try {
+    if (p) sessionStorage.setItem(FILES_KEY, JSON.stringify(p));
+    else sessionStorage.removeItem(FILES_KEY);
+  } catch {
+    // not kept: an interruption is not said
+  }
+}
+
+/** Files whose addition was cut short by the last reload, given once. Null when all of them had been added. */
+export function takeInterrupted(): { added: number; of: number } | null {
+  try {
+    const p = JSON.parse(sessionStorage.getItem(FILES_KEY) ?? "null") as { added?: unknown; of?: unknown } | null;
+    sessionStorage.removeItem(FILES_KEY);
+    return p && Number.isInteger(p.added) && Number.isInteger(p.of) && Number(p.added) < Number(p.of) ? (p as { added: number; of: number }) : null;
+  } catch {
+    return null;
+  }
+}

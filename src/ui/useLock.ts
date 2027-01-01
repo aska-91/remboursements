@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import { readLock, shouldLock, type LockConfig } from "../lock/lock";
 import type { OpenedStorage } from "../storage/startup";
-import { formInProgress } from "./dirty";
+import { addingFiles, formInProgress, resumeAdding, stopAdding } from "./dirty";
 import { flushSaves } from "./useAppData";
 
 export interface LockState {
@@ -12,6 +12,9 @@ export interface LockState {
   /** Writes pending changes, then reloads: the app starts again behind its code, with nothing of the data in memory. */
   lockNow(): Promise<void>;
 }
+
+/** How long the app stays open, once it should lock, for files being attached. The others are not added, and it is said after the reload. */
+export const ADDING_MS = 15_000;
 
 /**
  * Locking = reload. After a reload the app is locked again and nothing of the data is loaded
@@ -29,6 +32,13 @@ export function useLock(opened: OpenedStorage): LockState {
     if (locking.current) return;
     locking.current = true;
     // Both give up after a few seconds: a drive that does not answer must not keep the data on screen.
+    const added = async (ms: number) => {
+      const until = Date.now() + ms;
+      while (addingFiles() && Date.now() < until) await new Promise((r) => setTimeout(r, 40));
+    };
+    await added(ADDING_MS);
+    stopAdding();
+    await added(3000); // the one being added now can still end
     await flushSaves();
     try {
       await opened.mirror?.flush();
@@ -37,7 +47,7 @@ export function useLock(opened: OpenedStorage): LockState {
     }
     window.location.reload();
     // If the reload was refused ("leave the page?" answered Stay), allow another try.
-    setTimeout(() => { locking.current = false; }, 3000);
+    setTimeout(() => { locking.current = false; resumeAdding(); }, 3000);
   }, [opened.mirror]);
 
   // Other windows: locking one locks them all; a change of the code is picked up everywhere.

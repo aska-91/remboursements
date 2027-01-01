@@ -15,7 +15,8 @@ export interface ActionConfig {
   title: string;
   info?: string;
   date?: { label: string; value: string };
-  text?: { label: string; required?: boolean };
+  /** `short`: a name on one line, already filled in when it is being changed. */
+  text?: { label: string; required?: boolean; value?: string; short?: number };
   /** `follows`: recompute this date from the first one until the user edits it. */
   date2?: { label: string; value: string; follows?: (date: string) => string };
   okLabel: string;
@@ -24,7 +25,7 @@ export interface ActionConfig {
 }
 
 export function ActionDialog({ cfg, onClose }: { cfg: ActionConfig; onClose: () => void }) {
-  const [v, setV] = useState<ActionValues>({ date: cfg.date?.value ?? "", text: "", date2: cfg.date2?.value ?? "" });
+  const [v, setV] = useState<ActionValues>({ date: cfg.date?.value ?? "", text: cfg.text?.value ?? "", date2: cfg.date2?.value ?? "" });
   const [date2Touched, setDate2Touched] = useState(false);
   const [error, setError, tries] = useFormError();
   const set = (k: keyof ActionValues) => (e: Event) => {
@@ -60,7 +61,9 @@ export function ActionDialog({ cfg, onClose }: { cfg: ActionConfig; onClose: () 
         {cfg.text && (
           <label class="f">
             {cfg.text.label}
-            <textarea rows={2} maxLength={400} required={cfg.text.required} data-autofocus={focusText || undefined} value={v.text} onInput={set("text")} />
+            {cfg.text.short
+              ? <input type="text" maxLength={cfg.text.short} required={cfg.text.required} data-autofocus={focusText || undefined} autoComplete="off" value={v.text} onInput={set("text")} />
+              : <textarea rows={2} maxLength={400} required={cfg.text.required} data-autofocus={focusText || undefined} value={v.text} onInput={set("text")} />}
           </label>
         )}
         {cfg.date2 && (

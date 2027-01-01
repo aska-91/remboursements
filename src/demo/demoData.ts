@@ -9,6 +9,8 @@ import type { Budget, Category, Claim, Doc, Recurring, RefundMode, Source, Ymd }
 import { generateDue } from "../domain/recurring";
 import type { ClaimInput } from "../domain/actions";
 import * as A from "../domain/actions";
+import * as D from "../domain/documents";
+import { sampleFile } from "./demoFiles";
 import { addDays, addMonths } from "../domain/dates";
 import { plainMoney, toCents } from "../domain/money";
 import { getLang } from "../domain/locale";
@@ -36,6 +38,14 @@ export function buildDemoDoc(today: Ymd): Doc {
   const receive = (c: Claim, line: number, euros: number, day: Ymd, writeOff = false) =>
     A.recordReceipt(c, c.items[line]!.id, toCents(euros), day, writeOff, at(day, 11));
   const archive = (c: Claim, day: Ymd) => A.archiveClaim(c, today, at(day, 12));
+  /** An optional checklist: each name, with the day it was sent or "" when it was not. */
+  const withDocs = (c: Claim, docs: [label: string, sent: Ymd][], added: Ymd) =>
+    docs.reduce((x, [label, sent], k) => {
+      const y = D.addDoc(x, label, at(added, 18) + k);
+      return sent ? D.setDocSent(y, y.docs!.at(-1)!.id, true, sent, at(sent, 19) + k) : y;
+    }, c);
+  const withFile = (c: Claim, kind: "picture" | "pdf", name: string, doc: number, added: Ymd) =>
+    D.addAttachment(c, { ...sampleFile(kind, name), docId: c.docs![doc]!.id }, at(added, 20));
   const SS: Source = "social_security";
   const MU: Source = "mutuelle";
   const RT: Source = "retailer";
@@ -57,7 +67,9 @@ export function buildDemoDoc(today: Ymd): Doc {
     }), 0, 20, d(-27));
     c = A.recordChase(c, c.items[1]!.id, d(-5), L("Phoned the mutuelle: payment in progress", "Appel à la mutuelle : paiement en cours"), "", at(d(-5), 14));
     c = A.addNote(c, d(-3), L("They asked for the care form again", "Ils ont redemandé la feuille de soins"), at(d(-3), 10));
-    claims.push(c);
+    // Its documents: the care form was sent again, the statement is still to be found. Nothing is flagged because of that.
+    c = withDocs(c, [[L("Care sheet", "Feuille de soins"), d(-2)], [L("Reimbursement statement", "Relevé de remboursement"), ""]], d(-3));
+    claims.push(withFile(c, "picture", L("example-care-sheet.png", "exemple-feuille-de-soins.png"), 0, d(-2)));
   }
 
   // 3. Partial: Sécurité sociale paid, Mutuelle still expected (not late).
@@ -160,6 +172,8 @@ export function buildDemoDoc(today: Ymd): Doc {
       amount: 49, returnBy: d(-10), lines: [[RT, 49, ""]],
     });
     c = A.markReturned(c, d(-12), "FR-519044", d(-5), at(d(-12), 16));
+    c = withDocs(c, [[L("Invoice", "Facture"), d(-12)], [L("Return proof", "Preuve de retour"), d(-12)], [L("Return slip", "Bordereau de retour"), ""]], d(-12));
+    c = withFile(c, "pdf", L("example-return-proof.pdf", "exemple-preuve-de-retour.pdf"), 1, d(-12));
     claims.push(A.recordChase(c, c.items[0]!.id, d(-2), L("E-mailed customer service", "E-mail au service client"), "", at(d(-2), 9)));
   }
   // 17. Refunded as store credit.
@@ -224,10 +238,10 @@ export function buildDemoDoc(today: Ymd): Doc {
   // ---------------- Travel, family, groceries, kept purchases, other care ----------------
   const GR: Source = "grant";
   // A trip: some expenses with a grant expected (late, then received), others only tracked.
-  claims.push(create({
+  claims.push(withFile(withDocs(create({
     date: d(-50), label: L("Train to the conference", "Train pour le congrès"), category: "travel", subcategory: L("Transport", "Transport"), project: L("Conference trip", "Congrès"), 
     beneficiary: L("Me", "Moi"), amount: 148, lines: [[GR, 100, d(-10)]],
-  }));
+  }), [[L("Receipt", "Facture"), d(-45)], [L("Certificate of attendance", "Attestation de présence"), ""]], d(-45)), "picture", L("example-ticket.png", "exemple-billet.png"), 0, d(-45)));
   claims.push(receive(create({
     date: d(-48), label: L("Hotel, 2 nights", "Hôtel, 2 nuits"), category: "travel", subcategory: L("Accommodation", "Hébergement"), project: L("Conference trip", "Congrès"), 
     beneficiary: L("Me", "Moi"), amount: 210, lines: [[GR, 150, d(-15)]],

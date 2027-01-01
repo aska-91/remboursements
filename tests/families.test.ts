@@ -141,7 +141,7 @@ describe("history by family and by person", () => {
     const row = csv.find((l) => l.includes("Gift") || l.includes(";Léa;"))!.split(";");
     expect(row[head.indexOf("For")]).toBe("Léa");
     expect(row[1]).toBe("Family");
-    expect(csv.some((l) => l.split(";").at(-2) === "No refund expected")).toBe(true);
+    expect(csv.some((l) => l.split(";").at(-5) === "No refund expected")).toBe(true);
   });
 });
 
@@ -157,6 +157,6 @@ describe("audit fixes", () => {
     expect(matchesSearch(claim({ label: "Vétérinaire" }), "VETERINAIRE")).toBe(true);
   });
   it("refuses a backup written by a newer version instead of misreading it", () => {
-    expect(() => readDoc({ version: 4, claims: [] }, TODAY)).toThrow(/newer/);
+    expect(() => readDoc({ version: 5, claims: [] }, TODAY)).toThrow(/newer/);
   });
 });

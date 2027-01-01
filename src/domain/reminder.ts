@@ -21,11 +21,15 @@ export interface BackupState {
   lastBackupAt: number | null;
   /** The reminder is hidden until then, or null. */
   snoozeUntil: number | null;
+  /** When the user last exported a full backup that holds the attached files. Absent: never. */
+  filesAt?: number;
 }
 
 export type Reminder =
   | { kind: "never"; days: number }
-  | { kind: "old"; days: number };
+  | { kind: "old"; days: number }
+  /** The expenses are safe (or soon will be), but not `count` attached files. */
+  | { kind: "files"; days: number; count: number };
 
 export interface ReminderInput {
   claims: Claim[];
@@ -35,6 +39,8 @@ export interface ReminderInput {
   recurring?: { mod: number }[];
   /** Permanently deleted expenses (id → time): a deletion is a change too. */
   deleted?: Record<string, number>;
+  /** The attached files whose content is on this device. */
+  files?: { addedAt: number }[];
   backup: BackupState;
   /** The automatic file copy is active and healthy: the data is copied after every change. */
   autosaveActive: boolean;
@@ -49,14 +55,34 @@ export function sanitizeBackupState(b: BackupState, now: number): BackupState {
   return {
     lastBackupAt: b.lastBackupAt != null && b.lastBackupAt <= now ? b.lastBackupAt : null,
     snoozeUntil: b.snoozeUntil != null && b.snoozeUntil <= now + SNOOZE_DAYS * DAY ? b.snoozeUntil : null,
+    ...(b.filesAt != null && b.filesAt <= now ? { filesAt: b.filesAt } : {}),
   };
 }
 
-export function backupReminder({ claims, budgets = [], recurring = [], deleted = {}, backup: stored, autosaveActive, demo, now }: ReminderInput): Reminder | null {
-  if (demo || autosaveActive || claims.length === 0) return null;
-  const backup = sanitizeBackupState(stored, now);
-  if (backup.snoozeUntil != null && now < backup.snoozeUntil) return null;
+/** The files added since the last backup that held them. Neither the automatic copy nor a backup without files protects them. */
+export function unsavedFiles<T extends { addedAt: number }>(files: readonly T[], backup: BackupState): T[] {
+  return files.filter((f) => backup.filesAt == null || f.addedAt > backup.filesAt);
+}
 
+/** Same delays as for the expenses: a week when they were never in a backup, two weeks after the last one that held files. */
+function filesReminder(files: readonly { addedAt: number }[], backup: BackupState, now: number): Reminder | null {
+  const unsaved = unsavedFiles(files, backup);
+  let oldest = Infinity;
+  for (const f of unsaved) if (valid(f.addedAt) && f.addedAt < oldest) oldest = f.addedAt;
+  if (oldest === Infinity) return null;
+  const days = Math.floor((now - oldest) / DAY);
+  const due = backup.filesAt == null ? days >= NEVER_AFTER_DAYS : Math.floor((now - backup.filesAt) / DAY) >= OLD_AFTER_DAYS;
+  return due ? { kind: "files", days, count: unsaved.length } : null;
+}
+
+export function backupReminder(input: ReminderInput): Reminder | null {
+  if (input.demo || input.claims.length === 0) return null;
+  const backup = sanitizeBackupState(input.backup, input.now);
+  if (backup.snoozeUntil != null && input.now < backup.snoozeUntil) return null;
+  return (input.autosaveActive ? null : dataReminder(input, backup)) ?? filesReminder(input.files ?? [], backup, input.now);
+}
+
+function dataReminder({ claims, budgets = [], recurring = [], deleted = {}, now }: ReminderInput, backup: BackupState): Reminder | null {
   // Plain loops: spreading a very long list into Math.min / Math.max can overflow the stack.
   let latestChange = 0;
   let oldest = Infinity;
