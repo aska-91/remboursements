@@ -167,7 +167,13 @@ test("what cannot be kept is refused with the reason, and nothing changes", asyn
   await expect(toast(page)).toContainText("cannot read it");
   await attach(docs, { name: "big.pdf", mimeType: "application/pdf", buffer: Buffer.concat([PDF, Buffer.alloc(10 * 1024 * 1024)]) });
   await expect(toast(page)).toContainText("a PDF can be 10 MB at most");
-  await attach(docs, { name: "big.jpg", mimeType: "image/jpeg", buffer: Buffer.alloc(40 * 1024 * 1024 + 1) });
+  // Made in the page: sending 40 MB to it can take longer, when the test is being recorded, than the message stays on screen.
+  await docs.locator(".docs-picker").evaluate((input: HTMLInputElement) => {
+    const chosen = new DataTransfer();
+    chosen.items.add(new File([new Uint8Array(40 * 1024 * 1024 + 1)], "big.jpg", { type: "image/jpeg" }));
+    input.files = chosen.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  });
   await expect(toast(page)).toContainText("a photo can be 40 MB at most");
   // A few bytes that announce 12,000 by 12,000 pixels: refused before the picture is opened.
   const bomb = Buffer.from(await page.evaluate(async () => {
