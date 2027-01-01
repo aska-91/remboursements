@@ -165,7 +165,7 @@ test.describe("history", () => {
   });
 
   test("period presets follow today's date", async ({ page }) => {
-    const oneYearAgo = ymd(-366);
+    const oneYearAgo = `${Number(ymd(0).slice(0, 4)) - 1}-01-15`; // in last year whatever today is (366 days before 1 January is two years back)
     await start(page, {
       data: { version: 3, deleted: {}, claims: [
         { ...historyData.claims[0]!, id: "now", date: ymd(0), label: "Today's visit" },
