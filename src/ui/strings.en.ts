@@ -1,5 +1,5 @@
 /** English UI text. The French version (strings.fr.ts) must have exactly the same keys. */
-import type { Category, ClaimStatus, Frequency, Group, ItemState, RefundMode, Source } from "../domain/types";
+import type { Category, ClaimStatus, FreeGroup, Frequency, Group, ItemState, RefundMode, Source } from "../domain/types";
 import type { ListFilter } from "../domain/list";
 import { sourceNames } from "../domain/messages";
 import { formatDate, formatDateTime } from "../domain/dates";
@@ -67,9 +67,11 @@ export const en = {
     travel: "Travel",
     family: "Family",
     groceries: "Groceries",
+    dining: "Restaurants & cafés",
+    leisure: "Leisure",
     other: "Other",
   } satisfies Record<Category, string>,
-  groups: { health: "Health", shopping: "Shopping", travel: "Travel", family: "Family", groceries: "Groceries", other: "Other" } satisfies Record<Group, string>,
+  groups: { health: "Health", shopping: "Shopping", travel: "Travel", family: "Family", groceries: "Groceries", dining: "Restaurants & cafés", leisure: "Leisure", other: "Other" } satisfies Record<Group, string>,
   noStore: "No store",
   noBeneficiary: "Not specified",
   noSubcategory: "No sub-category",
@@ -661,16 +663,18 @@ export const en = {
     subcategory: "Sub-category (optional)",
     subcategoryPlaceholders: {
       shopping: "E.g. Clothes, Electronics…", travel: "E.g. Transport, Accommodation…", family: "E.g. Gift, Invitation…",
-      groceries: "E.g. Food, Household…", other: "E.g. Pets…",
-    },
+      groceries: "E.g. Food, Household…", dining: "E.g. Café, Restaurant…", leisure: "E.g. Cinema, Museum…", other: "E.g. Pets…",
+    } satisfies Record<FreeGroup, string>,
     /** Ready-made sub-categories offered in the field (together with those already used). */
     suggestions: {
       shopping: ["Clothes", "Electronics", "Furniture", "Decoration", "Books", "Gifts"],
       travel: ["Transport", "Accommodation", "Meals on site", "Moving costs", "Vehicle rental", "Fuel", "Tolls"],
       family: ["Financial help", "Gift", "Invitation", "Family event"],
       groceries: ["Food", "Drinks", "Hygiene", "Household products", "Home maintenance"],
+      dining: ["Restaurant", "Café", "Snack / bakery", "Fast food", "Delivery", "Bar"],
+      leisure: ["Cinema", "Museum", "Concert / show", "Sport", "Games", "Park / outing"],
       other: [],
-    },
+    } satisfies Record<FreeGroup, string[]>,
     category: "Category",
     label: "Description (who, what)",
     labelPlaceholder: "E.g. Dr Martin, consultation",
@@ -802,16 +806,17 @@ export const en = {
     close: "Close",
     sections: [
       { id: "start", title: "1. Add your first expense", go: "new", goLabel: "Add an expense", lead: "Press + New expense. Only the date, the family, a description and the amount are needed; the rest can wait.", points: [
-        "Choose the family: Health, Shopping, Travel, Family, Groceries or Other. For Health, choose the type of care (doctor, pharmacy, dentist, tests…).",
+        "Choose the family: Health, Shopping, Travel, Family, Groceries, Restaurants & cafés, Leisure or Other. For Health, choose the type of care (doctor, pharmacy, dentist, tests…).",
         "Type the amount you paid. For care and returns, the refund lines (Sécurité sociale + Mutuelle, or the store) are filled in for you: set the amounts you expect and the dates.",
-        "Everyday expenses (groceries, family…) need no refund line: they are simply tracked.",
+        "Everyday expenses (groceries, a coffee, the cinema, family…) need no refund line: they are simply tracked.",
         "Typing the exact description of an earlier expense reuses its type, store, amount and lines (if nothing else is entered yet). The Duplicate button on a card does the same.",
       ] },
-      { id: "families", title: "2. The six families", lead: "The family sets what the form asks and what the statistics group by.", points: [
+      { id: "families", title: "2. The eight families", lead: "The family sets what the form asks and what the statistics group by.", points: [
         "Health: type of care, optional practitioner, optional claim to send yourself with a deadline (proposed at two years).",
         "Shopping: kept purchase, or purchase to return with the return steps. The store is required only for a return.",
         "Travel: expenses of a trip. Put the trip in the “Campaign or trip” field to follow its budget; a grant you expect is a refund line.",
         "Family, Groceries, Other: a free sub-category (ready suggestions), and “For” to say who the expense is for.",
+        "Restaurants & cafés: a restaurant, a coffee, a snack, a delivery, a drink in a bar. Leisure: the cinema, a museum, a concert, sport, games, an outing. Two families, because small daily purchases and occasional outings do not add up in the same way. During a trip, fill in “Campaign or trip” too: the budget of the trip counts them.",
       ] },
       { id: "refunds", title: "3. Follow a refund", go: "tracking", goLabel: "Open the tracking", lead: "Each expense can have refund lines: who should pay back, how much, and when.", points: [
         "Press Mark received on a line when money arrives. If the rest comes later, press Top-up received: payments add up.",
@@ -840,6 +845,7 @@ export const en = {
       { id: "live", title: "7. Live view and quick entry", go: "live", goLabel: "Open the live view", lead: "For everyday expenses: what you spend this month, as it happens.", points: [
         "Choose a family (Groceries by default). You see what was paid this month, what stays out of pocket, the same days of last month with the change in percent, and last month as a whole.",
         "Quick entry: type the amount, touch a sub-category, press Add expense. The field is ready for the next one. Description and “For” are optional.",
+        "For example, a coffee: choose Restaurants & cafés, type 2.50, touch Café, press Add expense.",
         "The monthly budget of the family is shown with its progress, and a chart compares the running total with last month.",
       ] },
       { id: "insights", title: "8. Insights: charts and statistics", go: "insights", goLabel: "Open the insights", lead: "Understand where the money goes and how refunds perform.", points: [
@@ -856,6 +862,7 @@ export const en = {
       { id: "budgets", title: "10. Budgets and alerts", go: "budgets", goLabel: "Open the budgets", lead: "Set a limit and be warned before you pass it.", points: [
         "A monthly budget per family (or for everything), or a budget for a trip or campaign (the field “Campaign or trip” on the expense).",
         "What counts is what stays out of pocket. You are warned near the limit (80%) and over it; alerts appear in the tracking and in the Budgets tab.",
+        "To keep an eye on outings, set one budget for Restaurants & cafés and another for Leisure: you see which of the two goes too fast. The many small amounts of the first are the ones that are easily underestimated.",
       ] },
       { id: "recurring", title: "11. Recurring expenses", go: "recurring", goLabel: "Open the recurring expenses", lead: "Record automatically what comes back every week, month, quarter or year (insurance premium, subscriptions…).", points: [
         "Give a description, an amount, the frequency and the first date. The expenses are created on their dates, when the app opens, even if you were away.",

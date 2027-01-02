@@ -122,7 +122,7 @@ test.describe("demo mode", () => {
     }
     const countA = await a.locator(".card").count();
     expect(countA).toBeGreaterThanOrEqual(24);
-    expect(countA).toBeLessThan(400); // the sample is about 275 expenses; a doubled one would be about twice that
+    expect(countA).toBeLessThan(700); // the sample is about 470 expenses; a doubled one would be about twice that
     await a.reload();
     await allView(a);
     expect(await a.locator(".card").count()).toBe(countA);
@@ -167,6 +167,7 @@ test.describe("demo mode", () => {
 
   for (const scheme of ["light", "dark"] as const) {
   test(`the demo has no accessibility violations (${scheme})`, async ({ page }) => {
+    test.slow(); // every card of the sample is checked, about 470: more than 30 s on the machines of GitHub
     const { default: AxeBuilder } = await import("@axe-core/playwright");
     await page.emulateMedia({ colorScheme: scheme });
     await start(page);

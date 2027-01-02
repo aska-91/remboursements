@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "preact/hooks";
 import type { Category, Claim, Group, RefundMode, Source, Ymd } from "../../domain/types";
-import { DEFAULT_DELAY_DAYS, GROUPS, HEALTH_CATEGORIES, REFUND_MODES, SHOP_CATEGORY, SOURCES, categoriesOf, groupOf } from "../../domain/types";
+import { DEFAULT_DELAY_DAYS, FAMILIES, GROUPS, HEALTH_CATEGORIES, REFUND_MODES, SHOP_CATEGORY, SOURCES, categoriesOf, groupOf } from "../../domain/types";
 import { beneficiaryChoices, practitionerChoices, projectChoices, storeChoices, subcategoryChoices } from "../../domain/report";
 import { blankItem, copyInput, defaultClaimBy, defaultDue, defaultItems, defaultSource, isLocked, newId, type ClaimInput } from "../../domain/actions";
 import { labelChoices, latestByLabel } from "../../domain/list";
@@ -106,7 +106,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
   const projectSuggestions = useMemo(() => projectChoices(claims).filter((c) => c.key), [claims]);
   const beneficiarySuggestions = useMemo(() => beneficiaryChoices(claims).filter((c) => c.key), [claims]);
   /** Where a claim to send by hand makes sense: care, a trip (grant) and the free family. */
-  const showRequest = !shop && (group === "health" || group === "travel" || group === "other");
+  const showRequest = FAMILIES[group].request;
 
   const val = (f: (v: string) => void) => (e: Event) => f((e.target as HTMLInputElement).value);
   const setRow = (id: string, patch: Partial<Row>) => setRows(rows.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -142,7 +142,7 @@ export function ClaimForm({ claim, copyOf, claims, today, onSave, onClose }: Pro
       next = same ? rows : fresh;
     }
     // A claim to send is a refund to follow: keep one line for it, or drop the box where it no longer applies.
-    const requestApplies = c !== SHOP_CATEGORY && ["health", "travel", "other"].includes(groupOf(c));
+    const requestApplies = FAMILIES[groupOf(c)].request;
     if (needsRequest && !requestApplies) setNeedsRequest(false);
     else if (needsRequest && next.length === 0) {
       const source = defaultSource(c);

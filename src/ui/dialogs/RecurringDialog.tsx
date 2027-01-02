@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { parseAmount, toEuros, MAX_BUDGET } from "../../domain/money";
 import type { RecurringInput } from "../../domain/recurring";
-import { SHOP_CATEGORY, FREQUENCIES, GROUPS, categoriesOf, groupOf, type Frequency, type Group, type Recurring, type Ymd } from "../../domain/types";
+import { SHOP_CATEGORY, FREQUENCIES, GROUPS, categoriesOf, groupOf, type FreeGroup, type Frequency, type Group, type Recurring, type Ymd } from "../../domain/types";
 import { isValidYmd, MAX_DATE, MIN_DATE } from "../../domain/dates";
 import { Dialog } from "../components/Dialog";
 import { ClockRefused } from "../clockRefused";
@@ -121,7 +121,7 @@ export function RecurringDialog({ recurring, today, onSave, preview, onClose }: 
           <label class="f">
             {strings.form.subcategory}
             <input type="text" maxLength={60} list="rec-subcategories" placeholder={strings.form.subcategoryPlaceholders[group]} autoComplete="off" value={subcategory} onInput={val(setSubcategory)} />
-            <datalist id="rec-subcategories">{strings.form.suggestions[group as Exclude<Group, "health">].map((s) => <option key={s} value={s} />)}</datalist>
+            <datalist id="rec-subcategories">{strings.form.suggestions[group as FreeGroup].map((s) => <option key={s} value={s} />)}</datalist>
           </label>
         )}
         <label class="f">

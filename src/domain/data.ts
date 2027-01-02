@@ -3,7 +3,7 @@
  * objects, and merging two data sets without losing anything.
  */
 import type { Attachment, Budget, Category, Claim, Doc, DocEntry, Frequency, Item, JournalEntry, Recurring, RefundMode, Source } from "./types";
-import { CATEGORIES, FREQUENCIES, GROUPS, REFUND_MODES, SHOP_CATEGORY, SOURCES } from "./types";
+import { CATEGORIES, categoriesOf, FAMILIES, FREQUENCIES, GROUPS, REFUND_MODES, SHOP_CATEGORY, SOURCES } from "./types";
 import { cleanDate, isSupportedDate, isValidYmd, MAX_DATE, MIN_DATE, today } from "./dates";
 import { settleClaimTimes, settleTime } from "./clock";
 import { toCents } from "./money";
@@ -205,22 +205,35 @@ export function oddDates(raw: unknown): string[] {
   ).map((c) => str(c.label));
 }
 
+/** The latest version of the files, the highest this app reads. */
+const LATEST_VERSION = 5;
+
 /**
- * The version written in every file (backup, automatic copy, emergency copy). 3, or 4 as soon as an expense has documents or
- * files, even all removed: a version of the app that does not know them would join the journals of two copies but keep its own
- * lists, and the next merge would take what it left out for something removed, and delete it. It refuses a version 4 instead,
- * without touching anything. Without any document the files stay readable by every version.
+ * The version written in every file (backup, automatic copy, emergency copy), which is the oldest that can hold what is in it
+ * without losing anything:
+ * - 5 as soon as an expense, a recurring expense or a monthly budget is in a family added later (`fileVersion`, types.ts). An
+ *   app that does not know the family would file the expense under "other" and drop the budget and the recurring expense, then
+ *   give that back in its own exports.
+ * - 4 as soon as an expense has documents or files, even all removed: an app that does not know them would join the journals of
+ *   two copies but keep its own lists, and the next merge would take what it left out for something removed, and delete it.
+ * - 3 otherwise: such files stay readable by every version.
+ * An older app refuses a version it does not know, without touching anything. Given records as they are stored, whatever their shape.
  */
-export function formatVersion(claims: readonly object[]): 3 | 4 {
-  return claims.some((c) => c && ("docs" in c || "attachments" in c)) ? 4 : 3;
+export function formatVersion(d: { claims: readonly object[]; budgets?: unknown; recurring?: unknown }): 3 | 4 | 5 {
+  const list = (v: unknown) => (Array.isArray(v) ? v.map(obj) : []);
+  const later = GROUPS.filter((g) => FAMILIES[g].fileVersion === 5);
+  const names: ReadonlySet<unknown> = new Set(later.flatMap(categoriesOf));
+  if ([...list(d.claims), ...list(d.recurring)].some((x) => names.has(x.category))) return 5;
+  if (list(d.budgets).some((b) => b.kind === "monthly" && (later as unknown[]).includes(b.scope))) return 5;
+  return list(d.claims).some((c) => "docs" in c || "attachments" in c) ? 4 : 3;
 }
 
-/** Accepts the current formats (versions 3 and 4, read alike) and the prototype's (v1/v2). Throws if it is not a backup. */
+/** Accepts the current formats (versions 3 to 5, read alike) and the prototype's (v1/v2). Throws if it is not a backup. */
 export function readDoc(raw: unknown, fallbackDate: string, now = Date.now()): Doc {
   const r = obj(raw);
   if (!Array.isArray(r.claims)) throw new Error("Not a backup file: no expense list found");
-  if (typeof r.version === "number" && r.version > 4) throw new NewerFileError("This file comes from a newer version of the app");
-  const legacy = r.version !== 3 && r.version !== 4;
+  if (typeof r.version === "number" && r.version > LATEST_VERSION) throw new NewerFileError("This file comes from a newer version of the app");
+  const legacy = !(typeof r.version === "number" && r.version >= 3);
   // Entries that are not expenses with an id are skipped: without an id they could not be
   // matched on a later import and would come back as duplicates.
   const valid = r.claims.filter((c) => c && typeof c === "object" && str((c as Raw).id).trim());

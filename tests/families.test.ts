@@ -15,8 +15,8 @@ const input = (p: Partial<A.ClaimInput> = {}): A.ClaimInput => ({
 });
 
 describe("families and categories", () => {
-  it("every category belongs to one of the six families, and every family has at least one category", () => {
-    expect(GROUPS).toEqual(["health", "shopping", "travel", "family", "groceries", "other"]);
+  it("every category belongs to one of the eight families, and every family has at least one category", () => {
+    expect(GROUPS).toEqual(["health", "shopping", "travel", "family", "groceries", "dining", "leisure", "other"]);
     for (const c of CATEGORIES) expect(GROUPS).toContain(groupOf(c));
     for (const g of GROUPS) expect(categoriesOf(g).length).toBeGreaterThan(0);
     for (const g of GROUPS) for (const c of categoriesOf(g)) expect(groupOf(c)).toBe(g);
@@ -37,7 +37,7 @@ describe("refund lines are optional", () => {
     expect(lines("gp")).toEqual(["social_security", "mutuelle"]);
     expect(lines("physio")).toEqual(["social_security", "mutuelle"]);
     expect(lines("item_return")).toEqual(["retailer"]);
-    for (const c of ["insurance", "purchase", "travel", "family", "groceries", "other"] as const) expect(lines(c), c).toEqual([]);
+    for (const c of ["insurance", "purchase", "travel", "family", "groceries", "dining", "leisure", "other"] as const) expect(lines(c), c).toEqual([]);
   });
   it("a line added by hand starts with the source that fits the family", () => {
     expect(A.defaultSource("travel")).toBe("grant");
@@ -70,13 +70,13 @@ describe("what an expense keeps, by family", () => {
     expect(() => A.createClaim(input({ category: "item_return", store: " " }), NOW)).toThrow("Store");
   });
   it("travel, family and groceries keep their sub-category; health never does", () => {
-    for (const category of ["travel", "family", "groceries", "other", "purchase"] as const) {
+    for (const category of ["travel", "family", "groceries", "dining", "leisure", "other", "purchase"] as const) {
       expect(A.createClaim(input({ category, subcategory: " Fuel " }), NOW).subcategory, category).toBe("Fuel");
     }
     expect(A.createClaim(input({ category: "gp", subcategory: "Fuel", items: A.defaultItems("gp", TODAY, 1) }), NOW).subcategory).toBe("");
   });
   it("the beneficiary is kept for every family, trimmed, and copied with the expense", () => {
-    for (const category of ["gp", "purchase", "travel", "family", "groceries", "other"] as const) {
+    for (const category of ["gp", "purchase", "travel", "family", "groceries", "dining", "leisure", "other"] as const) {
       expect(A.createClaim(input({ category, beneficiary: "  Léa " }), NOW).beneficiary, category).toBe("Léa");
     }
     const c = A.createClaim(input({ category: "family", beneficiary: "Léa" }), NOW);
@@ -115,10 +115,10 @@ describe("history by family and by person", () => {
     expect(beneficiaryChoices(claims).map((b) => b.key).sort()).toEqual(["", "dad", "lea"]);
   });
   it("travel, family and groceries each have their own breakdowns", () => {
-    const dims = (g: "travel" | "family" | "groceries") => buildReport(claims, { ...ALL_FILTER, group: g }, TODAY).breakdowns.map((b) => b.dimension);
+    const dims = (g: "travel" | "family" | "groceries" | "dining" | "leisure") => buildReport(claims, { ...ALL_FILTER, group: g }, TODAY).breakdowns.map((b) => b.dimension);
     expect(dims("travel")).toEqual(["subcategory", "beneficiary"]);
     expect(dims("family")).toEqual(["beneficiary", "subcategory"]);
-    expect(dims("groceries")).toEqual(["subcategory", "beneficiary"]);
+    for (const g of ["groceries", "dining", "leisure"] as const) expect(dims(g)).toEqual(["subcategory", "beneficiary"]);
   });
   it("a sub-category filter works in the new families", () => {
     const f = { ...ALL_FILTER, group: "travel" as const, subcategory: "hotel" };
@@ -157,6 +157,6 @@ describe("audit fixes", () => {
     expect(matchesSearch(claim({ label: "Vétérinaire" }), "VETERINAIRE")).toBe(true);
   });
   it("refuses a backup written by a newer version instead of misreading it", () => {
-    expect(() => readDoc({ version: 5, claims: [] }, TODAY)).toThrow(/newer/);
+    expect(() => readDoc({ version: 6, claims: [] }, TODAY)).toThrow(/newer/);
   });
 });

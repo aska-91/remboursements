@@ -59,7 +59,7 @@ test("importing: budgets alone are counted, impossible dates named, and a newer 
   await pick({ claims: [{ id: "x", label: "Odd one", category: "other", amount: 100, date: "0026-03-01", items: [], log: [], mod: 5 }] });
   await page.getByRole("dialog").getByRole("button", { name: "Import" }).click();
   await expect(page.locator(".toast")).toHaveText("Backup imported: 1 expense added. 1 expense of the file had an impossible date, corrected or left out, please check: Odd one");
-  await pick({ version: 5 });
+  await pick({ version: 6 });
   await expect(page.locator(".toast")).toContainText("made by a newer version of the app. Reload the app to update it");
 });
 

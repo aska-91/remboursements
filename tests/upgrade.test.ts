@@ -85,7 +85,7 @@ describe("upgrading the database", () => {
     await write(claim({ id: "typed", mod: 7 }));
     letGo!();
     const next = await upgrading;
-    expect([next.version, stores(next)]).toEqual([2, ["blobs", "claims", "meta"]]);
+    expect([next.version, stores(next)]).toEqual([UPGRADE_STEPS.length, ["blobs", "claims", "meta"]]);
     const s = indexedDbStorage(next);
     const back = await s.load();
     expect(back.claims.slice(0, 2)).toEqual(doc.claims);

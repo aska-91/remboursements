@@ -68,9 +68,11 @@ export const fr: Strings = {
     travel: "Voyage",
     family: "Famille",
     groceries: "Courses",
+    dining: "Restaurants & cafés",
+    leisure: "Loisirs",
     other: "Autre",
   },
-  groups: { health: "Santé", shopping: "Achats", travel: "Voyages", family: "Famille", groceries: "Courses", other: "Autre" },
+  groups: { health: "Santé", shopping: "Achats", travel: "Voyages", family: "Famille", groceries: "Courses", dining: "Restaurants & cafés", leisure: "Loisirs", other: "Autre" },
   noStore: "Sans enseigne",
   noBeneficiary: "Non précisé",
   noSubcategory: "Sans sous-catégorie",
@@ -651,13 +653,15 @@ export const fr: Strings = {
     subcategory: "Sous-catégorie (facultatif)",
     subcategoryPlaceholders: {
       shopping: "Ex. Vêtements, Électronique…", travel: "Ex. Transport, Hébergement…", family: "Ex. Cadeau, Invitation…",
-      groceries: "Ex. Alimentation, Ménage…", other: "Ex. Animaux…",
+      groceries: "Ex. Alimentation, Ménage…", dining: "Ex. Café, Restaurant…", leisure: "Ex. Cinéma, Musée…", other: "Ex. Animaux…",
     },
     suggestions: {
       shopping: ["Vêtements", "Électronique", "Mobilier", "Décoration", "Livres", "Cadeaux"],
       travel: ["Transport", "Hébergement", "Restauration sur place", "Frais de déménagement", "Location de véhicule", "Carburant", "Péages"],
       family: ["Aide financière", "Cadeau", "Invitation", "Événement familial"],
       groceries: ["Alimentation", "Boissons", "Hygiène", "Produits ménagers", "Entretien de la maison"],
+      dining: ["Restaurant", "Café", "Snack / boulangerie", "Fast-food", "Livraison", "Bar"],
+      leisure: ["Cinéma", "Musée", "Concert / spectacle", "Sport", "Jeux", "Parc / sortie"],
       other: [],
     },
     category: "Catégorie",
@@ -791,16 +795,17 @@ export const fr: Strings = {
     close: "Fermer",
     sections: [
       { id: "start", title: "1. Ajouter votre première dépense", go: "new", goLabel: "Ajouter une dépense", lead: "Appuyez sur + Nouvelle dépense. Seuls la date, la famille, un libellé et le montant sont nécessaires\u00a0; le reste peut attendre.", points: [
-        "Choisissez la famille\u00a0: Santé, Achats, Voyages, Famille, Courses ou Autre. Pour la Santé, choisissez le type de soin (médecin, pharmacie, dentiste, examens…).",
+        "Choisissez la famille\u00a0: Santé, Achats, Voyages, Famille, Courses, Restaurants & cafés, Loisirs ou Autre. Pour la Santé, choisissez le type de soin (médecin, pharmacie, dentiste, examens…).",
         "Saisissez le montant payé. Pour les soins et les retours, les lignes de remboursement (Sécurité sociale + Mutuelle, ou l'enseigne) sont préremplies\u00a0: indiquez les montants attendus et les dates.",
-        "Les dépenses courantes (courses, famille…) n'ont pas besoin de ligne de remboursement\u00a0: elles sont simplement suivies.",
+        "Les dépenses courantes (courses, café, cinéma, famille…) n'ont pas besoin de ligne de remboursement\u00a0: elles sont simplement suivies.",
         "Saisir exactement le libellé d'une dépense précédente reprend son type, son enseigne, son montant et ses lignes (si rien d'autre n'est déjà saisi). Le bouton Dupliquer d'une carte fait de même.",
       ] },
-      { id: "families", title: "2. Les six familles", lead: "La famille détermine ce que demande le formulaire et ce que regroupent les statistiques.", points: [
+      { id: "families", title: "2. Les huit familles", lead: "La famille détermine ce que demande le formulaire et ce que regroupent les statistiques.", points: [
         "Santé\u00a0: type de soin, praticien facultatif, demande à envoyer soi-même facultative avec une date limite (proposée à deux ans).",
         "Achats\u00a0: achat gardé, ou achat à retourner avec les étapes du retour. L'enseigne n'est obligatoire que pour un retour.",
         "Voyages\u00a0: dépenses d'un voyage. Indiquez le voyage dans le champ «\u00a0Campagne ou voyage\u00a0» pour suivre son budget\u00a0; une subvention attendue est une ligne de remboursement.",
         "Famille, Courses, Autre\u00a0: une sous-catégorie libre (suggestions prêtes) et «\u00a0Pour\u00a0», pour dire à qui est destinée la dépense.",
+        "Restaurants & cafés\u00a0: un restaurant, un café, un encas, une livraison, un verre au bar. Loisirs\u00a0: le cinéma, un musée, un concert, le sport, les jeux, une sortie. Deux familles, parce que les petits achats de tous les jours et les sorties occasionnelles ne s'additionnent pas de la même façon. Pendant un voyage, remplissez aussi «\u00a0Campagne ou voyage\u00a0»\u00a0: le budget du voyage les compte.",
       ] },
       { id: "refunds", title: "3. Suivre un remboursement", go: "tracking", goLabel: "Ouvrir le suivi", lead: "Chaque dépense peut avoir des lignes de remboursement\u00a0: qui doit rembourser, combien et quand.", points: [
         "Appuyez sur Marquer reçu sur une ligne quand l'argent arrive. Si le reste arrive plus tard, appuyez sur Complément reçu\u00a0: les versements s'additionnent.",
@@ -829,6 +834,7 @@ export const fr: Strings = {
       { id: "live", title: "7. Vue en direct et saisie rapide", go: "live", goLabel: "Ouvrir la vue en direct", lead: "Pour les dépenses courantes\u00a0: ce que vous dépensez ce mois-ci, au fur et à mesure.", points: [
         "Choisissez une famille (Courses par défaut). Vous voyez ce qui a été payé ce mois-ci, ce qui reste à votre charge, les mêmes jours du mois dernier avec l'évolution en pourcentage, et le mois dernier en entier.",
         "Saisie rapide\u00a0: tapez le montant, touchez une sous-catégorie, appuyez sur Ajouter la dépense. Le champ est prêt pour la suivante. La description et «\u00a0Pour\u00a0» sont facultatifs.",
+        "Par exemple, un café\u00a0: choisissez Restaurants & cafés, tapez 2,50, touchez Café, appuyez sur Ajouter la dépense.",
         "Le budget mensuel de la famille est affiché avec sa progression, et un graphique compare le cumul avec le mois dernier.",
       ] },
       { id: "insights", title: "8. Analyses\u00a0: graphiques et statistiques", go: "insights", goLabel: "Ouvrir les analyses", lead: "Comprendre où va l'argent et comment se comportent les remboursements.", points: [
@@ -845,6 +851,7 @@ export const fr: Strings = {
       { id: "budgets", title: "10. Budgets et alertes", go: "budgets", goLabel: "Ouvrir les budgets", lead: "Fixez une limite et soyez prévenu avant de la dépasser.", points: [
         "Un budget mensuel par famille (ou pour tout), ou un budget pour un voyage ou une campagne (le champ «\u00a0Campagne ou voyage\u00a0» de la dépense).",
         "Ce qui compte est le reste à charge. Vous êtes prévenu près de la limite (80 %) et au-delà\u00a0; les alertes apparaissent dans le suivi et dans l'onglet Budgets.",
+        "Pour surveiller vos sorties, fixez un budget pour Restaurants & cafés et un autre pour Loisirs\u00a0: vous voyez lequel des deux part trop vite. Les nombreux petits montants du premier sont ceux que l'on sous-estime facilement.",
       ] },
       { id: "recurring", title: "11. Dépenses récurrentes", go: "recurring", goLabel: "Ouvrir les dépenses récurrentes", lead: "Enregistrez automatiquement ce qui revient chaque semaine, mois, trimestre ou année (cotisation de mutuelle, abonnements…).", points: [
         "Donnez une description, un montant, la fréquence et la première date. Les dépenses sont créées à leurs dates, à l'ouverture de l'application, même si vous étiez absent.",
