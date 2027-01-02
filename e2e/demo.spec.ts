@@ -167,6 +167,7 @@ test.describe("demo mode", () => {
 
   for (const scheme of ["light", "dark"] as const) {
   test(`the demo has no accessibility violations (${scheme})`, async ({ page }) => {
+    test.slow(); // every card of the sample is checked, about 470: more than 30 s on the machines of GitHub
     const { default: AxeBuilder } = await import("@axe-core/playwright");
     await page.emulateMedia({ colorScheme: scheme });
     await start(page);
