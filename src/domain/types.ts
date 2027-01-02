@@ -5,38 +5,59 @@ export type Cents = number;
 /** Milliseconds since epoch. */
 export type Timestamp = number;
 
-export const CATEGORIES = [
-  "gp", "specialist", "pharmacy", "dental_optical", "lab_tests", "physio", "insurance",
-  "purchase", "item_return", "travel", "family", "groceries", "other",
-] as const;
-export type Category = (typeof CATEGORIES)[number];
-/** The only "shopping" category (an item bought, then returned). */
+/** What the history can split a family by (see report.ts). */
+export type Dimension = "group" | "category" | "store" | "practitioner" | "subcategory" | "beneficiary";
+
+interface Family {
+  /** What is stored on the expense (`Claim.category`), the usual one first. A family without types of its own has one, named like it. */
+  categories: readonly string[];
+  /** The breakdowns of its history, the main one first. */
+  breakdowns: readonly Dimension[];
+  /** Who pays back, for a refund line added by hand (a return always starts with the retailer). */
+  lineSource: Source;
+  /** A claim to send by hand makes sense (care, a grant…). */
+  request: boolean;
+  /**
+   * The first version of the files that knows this family (`formatVersion`, data.ts). An older app reads what it does not know
+   * as "other", and drops its budgets and recurring expenses: a family added later needs a NEW version, and a new step of the database.
+   */
+  fileVersion: 3 | 5;
+}
+
+/**
+ * The main families, in the order of every list: the only place where they are defined. Everything else is derived from this
+ * table, or is checked against it: the texts (strings.*.ts) by TypeScript, the colours (`--fam-*`, styles.css) by
+ * tests/family-table.test.ts. Health has fixed types; shopping is classified by store; the others by a free sub-category.
+ */
+export const FAMILIES = {
+  health: {
+    categories: ["gp", "specialist", "pharmacy", "dental_optical", "lab_tests", "physio", "insurance"],
+    breakdowns: ["category", "practitioner", "beneficiary"], lineSource: "mutuelle", request: true, fileVersion: 3,
+  },
+  // A kept purchase, or an item bought to be sent back (with its return steps).
+  shopping: { categories: ["purchase", "item_return"], breakdowns: ["store", "subcategory", "beneficiary"], lineSource: "other", request: false, fileVersion: 3 },
+  travel: { categories: ["travel"], breakdowns: ["subcategory", "beneficiary"], lineSource: "grant", request: true, fileVersion: 3 },
+  family: { categories: ["family"], breakdowns: ["beneficiary", "subcategory"], lineSource: "other", request: false, fileVersion: 3 },
+  groceries: { categories: ["groceries"], breakdowns: ["subcategory", "beneficiary"], lineSource: "other", request: false, fileVersion: 3 },
+  dining: { categories: ["dining"], breakdowns: ["subcategory", "beneficiary"], lineSource: "other", request: false, fileVersion: 5 },
+  leisure: { categories: ["leisure"], breakdowns: ["subcategory", "beneficiary"], lineSource: "other", request: false, fileVersion: 5 },
+  other: { categories: ["other"], breakdowns: ["subcategory", "beneficiary"], lineSource: "other", request: true, fileVersion: 3 },
+} as const satisfies Record<string, Family>;
+export type Group = keyof typeof FAMILIES;
+export type Category = (typeof FAMILIES)[Group]["categories"][number];
+/** Every family but health (which has types, practitioners and refund lines instead of a free sub-category). */
+export type FreeGroup = Exclude<Group, "health">;
+
+export const GROUPS = Object.keys(FAMILIES) as readonly Group[];
+/** The categories to choose from inside a family. */
+export const categoriesOf = (group: Group): readonly Category[] => FAMILIES[group].categories;
+export const CATEGORIES: readonly Category[] = GROUPS.flatMap(categoriesOf);
+export const HEALTH_CATEGORIES = FAMILIES.health.categories;
+/** The only category with return steps (an item bought, then returned). */
 export const SHOP_CATEGORY: Category = "item_return";
 
-/** Main families. Health has fixed types; shopping is classified by store; the others by a free sub-category. */
-export const GROUPS = ["health", "shopping", "travel", "family", "groceries", "other"] as const;
-export type Group = (typeof GROUPS)[number];
-export const HEALTH_CATEGORIES = ["gp", "specialist", "pharmacy", "dental_optical", "lab_tests", "physio", "insurance"] as const;
-export type HealthCategory = (typeof HEALTH_CATEGORIES)[number];
-/** A kept purchase, or an item bought to be sent back (with its return steps). */
-export const SHOPPING_CATEGORIES = ["purchase", "item_return"] as const;
-
-export function groupOf(category: Category): Group {
-  switch (category) {
-    case "purchase": case "item_return": return "shopping";
-    case "travel": case "family": case "groceries": case "other": return category;
-    default: return "health";
-  }
-}
-
-/** The categories to choose from inside a family (a single one for travel, family, groceries and other). */
-export function categoriesOf(group: Group): readonly Category[] {
-  switch (group) {
-    case "health": return HEALTH_CATEGORIES;
-    case "shopping": return SHOPPING_CATEGORIES;
-    default: return [group];
-  }
-}
+const GROUP_OF = Object.fromEntries(GROUPS.flatMap((g) => categoriesOf(g).map((c) => [c, g]))) as Record<Category, Group>;
+export const groupOf = (category: Category): Group => GROUP_OF[category];
 
 export const SOURCES = ["social_security", "mutuelle", "retailer", "grant", "other"] as const;
 export type Source = (typeof SOURCES)[number];

@@ -34,6 +34,10 @@ export const UPGRADE_STEPS: readonly UpgradeStep[] = [
     ensureStore(db, "meta");
   },
   (db) => ensureStore(db, "blobs", { keyPath: "id" }),
+  // Nothing to add: the families dining and leisure came with this version. A window still open on an older one would file
+  // their expenses under "other", and erase their budgets and recurring expenses, at its first save of anything. A new number
+  // makes it let go of the database and reload, and keeps an older app from opening it.
+  () => {},
 ];
 
 /** The database was written by a newer version of the app: this one must not touch it. */

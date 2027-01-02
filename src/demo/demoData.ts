@@ -1,11 +1,12 @@
 /**
- * Sample data for the demo mode: about 275 invented expenses covering every status, alert and family
- * (each status, each alert, all six families, several stores and practitioners, trips, recurring models, a year and a half of history
+ * Sample data for the demo mode: about 470 invented expenses covering every status, alert and family
+ * (each status, each alert, all eight families, several stores and practitioners, trips, recurring models, a year and a half of history
  * so that the statistics have something to show).
  * Built with the real actions, so the journals read exactly like real ones.
  * Dates are relative to `today`, so late items and alerts always make sense.
  */
 import type { Budget, Category, Claim, Doc, Recurring, RefundMode, Source, Ymd } from "../domain/types";
+import { budgetStatus } from "../domain/budget";
 import { generateDue } from "../domain/recurring";
 import type { ClaimInput } from "../domain/actions";
 import * as A from "../domain/actions";
@@ -309,8 +310,8 @@ export function buildDemoDoc(today: Ymd): Doc {
 
   // ---------------- A year and a half of routine, for the statistics ----------------
   // Small deterministic generator: the same demo every day, whatever the language.
-  let seed = 20260101;
-  const rand = () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const generator = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  let rand = generator(20260101);
   const between = (lo: number, hi: number) => Math.round((lo + rand() * (hi - lo)) * 100) / 100;
   const pick = <T,>(list: readonly T[]): T => list[Math.floor(rand() * list.length)]!;
   const shops = [L("Supermarket", "Supermarché"), L("Market", "Marché"), L("Bakery", "Boulangerie"), L("Organic shop", "Magasin bio")];
@@ -342,6 +343,38 @@ export function buildDemoDoc(today: Ymd): Doc {
       claims.push(receive(receive(made, 0, ss, addDays(day, ssDelay)), 1, mu, addDays(day, muDelay)));
     }
   }
+
+  // Restaurants & cafés (many small amounts) and leisure (fewer, larger), up to yesterday. A sequence of their own: the rest stays as it was.
+  rand = generator(20260202);
+  const ME = L("Me", "Moi"), COUPLE = L("Couple", "Couple"), KIDS = L("Children", "Enfants");
+  const everyday = (date: Ymd, category: "dining" | "leisure", label: string, subcategory: string, beneficiary: string, amount: number, project = "") =>
+    claims.push(create({ date, label, category, subcategory, beneficiary, amount, project, lines: [] }));
+  const cafe = L("Café", "Café"), snack = L("Snack / bakery", "Snack / boulangerie"), restaurant = L("Restaurant", "Restaurant");
+  const cinema = L("Cinema", "Cinéma"), museum = L("Museum", "Musée"), concert = L("Concert / show", "Concert / spectacle"), sport = L("Sport", "Sport");
+  for (let back = 560; back > 0; back -= 1) {
+    const day = d(-back);
+    const wd = new Date(`${day}T12:00:00Z`).getUTCDay();
+    if (wd >= 1 && wd <= 5 && rand() < 0.16) {
+      if (rand() < 0.6) everyday(day, "dining", L("Coffee", "Café"), cafe, ME, between(1.5, 4.5));
+      else everyday(day, "dining", pick([L("Sandwich at noon", "Sandwich du midi"), L("Afternoon snack", "Goûter")]), snack, pick([ME, ME, KIDS]), between(3.5, 11));
+    }
+    if (wd === 5 && rand() < 0.15) everyday(day, "dining", L("Drinks with friends", "Verre entre amis"), L("Bar", "Bar"), ME, between(8, 22));
+    if (wd === 6 && rand() < 0.3) everyday(day, "dining", pick([L("Italian restaurant", "Restaurant italien"), L("Brasserie", "Brasserie"), L("Sushi", "Sushis")]), restaurant, COUPLE, between(32, 68));
+    if (wd === 0 && rand() < 0.15) everyday(day, "dining", L("Pizza delivered", "Pizza livrée"), L("Delivery", "Livraison"), COUPLE, between(18, 34));
+    if (wd === 3 && rand() < 0.1) everyday(day, "dining", L("Burgers", "Burgers"), L("Fast food", "Fast-food"), KIDS, between(12, 24));
+    if (back % 31 === 4) everyday(day, "leisure", L("Cinema tickets", "Places de cinéma"), cinema, pick([COUPLE, KIDS]), between(14, 31));
+    if (back % 61 === 10) everyday(day, "leisure", L("Exhibition", "Exposition"), museum, pick([COUPLE, KIDS]), between(12, 34));
+    if (back % 97 === 20) everyday(day, "leisure", pick([L("Concert", "Concert"), L("Theatre", "Théâtre")]), concert, COUPLE, between(42, 96));
+    if (back % 59 === 30) everyday(day, "leisure", pick([L("Climbing session", "Séance d'escalade"), L("Football match", "Match de foot")]), sport, pick([ME, KIDS]), between(11, 38));
+    if (back % 83 === 40) everyday(day, "leisure", pick([L("Zoo", "Zoo"), L("Board game", "Jeu de société")]), pick([L("Park / outing", "Parc / sortie"), L("Games", "Jeux")]), KIDS, between(16, 58));
+  }
+  // Some of them today, so that the live view and the budgets of the month have something to show on the first of the month too.
+  everyday(d(0), "dining", L("Coffee before work", "Café avant le travail"), cafe, ME, 2.6);
+  everyday(d(0), "dining", L("Lunch with a friend", "Déjeuner avec une amie"), restaurant, ME, 24.5);
+  everyday(d(0), "dining", L("Crêpes", "Crêpes"), snack, KIDS, 9.8);
+  everyday(d(0), "leisure", L("Cinema, two tickets", "Cinéma, deux places"), cinema, COUPLE, 23.8);
+  everyday(d(0), "leisure", L("Swimming pool, 10 entries", "Piscine, 10 entrées"), sport, ME, 32);
+
   // Last summer's holiday: a trip over a week with a budget of its own.
   const holiday = L("Summer holidays", "Vacances d'été");
   for (const [off, label, sub, euros] of [
@@ -349,6 +382,10 @@ export function buildDemoDoc(today: Ymd): Doc {
     [-248, L("Restaurant", "Restaurant"), L("Meals on site", "Restauration sur place"), 58.5], [-246, L("Museum", "Musée"), L("Leisure", "Loisirs"), 36], [-245, L("Groceries on site", "Courses sur place"), L("Meals on site", "Restauration sur place"), 74.3],
     [-243, L("Boat trip", "Sortie en bateau"), L("Leisure", "Loisirs"), 90], [-242, L("Train tickets, return", "Billets de train, retour"), L("Transport", "Transport"), 212],
   ] as const) claims.push(create({ date: d(off), label, category: "travel", subcategory: sub, project: holiday, beneficiary: L("Whole family", "Toute la famille"), amount: euros, lines: [] }));
+
+  // A dinner and a concert of the holiday, in their own families: the budget of the trip counts them all the same.
+  everyday(d(-247), "dining", L("Dinner at the harbour", "Dîner sur le port"), restaurant, L("Whole family", "Toute la famille"), 62, holiday);
+  everyday(d(-244), "leisure", L("Open-air concert", "Concert en plein air"), concert, L("Whole family", "Toute la famille"), 30, holiday);
 
   // Spread the "For" field so the by-person breakdown has something to show.
   const WHOLE = L("Whole family", "Toute la famille");
@@ -383,9 +420,16 @@ export function buildDemoDoc(today: Ymd): Doc {
     mkRecurring({ label: L("Car insurance", "Assurance auto"), category: "other", amount: toCents(412), frequency: "yearly", start: d(-30), subcategory: L("Insurance", "Assurances") }),
     mkRecurring({ label: L("Vegetable box", "Panier de légumes"), category: "groceries", amount: toCents(18.5), frequency: "weekly", start: d(-120), subcategory: L("Food", "Alimentation"), beneficiary: L("Whole family", "Toute la famille") }),
     mkRecurring({ label: L("Water bill", "Facture d'eau"), category: "other", amount: toCents(74), frequency: "quarterly", start: d(-280), subcategory: L("Bills", "Factures") }),
+    mkRecurring({ label: L("Cinema pass", "Abonnement cinéma"), category: "leisure", amount: toCents(18.9), frequency: "monthly", start: d(-130), subcategory: cinema, beneficiary: ME }),
     mkRecurring({ label: L("Magazine", "Magazine"), category: "other", amount: toCents(9), frequency: "monthly", start: d(-60), paused: true, subcategory: L("Subscriptions", "Abonnements") }),
   ];
   const doc = generateDue({ version: 3, claims, budgets, recurring, deleted: {} }, today, at(today, 8));
   doc.claims.sort((a, b) => b.date.localeCompare(a.date));
+  // How much was spent since the first of the month depends on the day: these two limits follow it, one passed, one nearly reached.
+  const spent = (scope: "dining" | "leisure") => budgetStatus(mkBudget("monthly", scope, 1), doc.claims, today).spent / 100;
+  doc.budgets!.push(
+    mkBudget("monthly", "dining", Math.floor(spent("dining") / 1.1 / 5) * 5),
+    mkBudget("monthly", "leisure", Math.ceil(spent("leisure") / 0.95 / 5) * 5),
+  );
   return doc;
 }

@@ -3,8 +3,8 @@
  * last month, the monthly budget if there is one, a day-by-day running total, a breakdown and the latest
  * expenses; plus the quick entry of an everyday expense. Pure functions.
  */
-import type { Budget, Cents, Claim, Group, Timestamp, Ymd } from "./types";
-import { groupOf } from "./types";
+import type { Budget, Cents, Claim, FreeGroup, Group, Timestamp, Ymd } from "./types";
+import { categoriesOf, groupOf } from "./types";
 import type { BudgetStatus } from "./budget";
 import { budgetStatus } from "./budget";
 import { isUpcoming, outOfPocket as costOf } from "./status";
@@ -128,7 +128,7 @@ export function liveSummary(claims: Claim[], budgets: Budget[], scope: LiveScope
 
 export interface QuickInput {
   /** Any family but health (care has types, practitioners and refund lines: use the full form). */
-  group: Exclude<Group, "health">;
+  group: FreeGroup;
   amount: Cents;
   subcategory: string;
   /** Shown in the list; the screen offers the sub-category or the family when left empty. */
@@ -142,7 +142,7 @@ export function quickClaim(q: QuickInput, now: Timestamp): Claim {
   if (!Number.isInteger(q.amount) || q.amount <= 0 || q.amount > MAX_BUDGET) throw new Error("The amount must be above zero and reasonable");
   return createClaim(
     {
-      date: q.date, label: q.label, category: q.group === "shopping" ? "purchase" : q.group, store: "", practitioner: "",
+      date: q.date, label: q.label, category: categoriesOf(q.group)[0]!, store: "", practitioner: "",
       subcategory: q.subcategory, beneficiary: q.beneficiary, project: "", amount: q.amount, ref: "", notes: "",
       returnBy: "", returnedDate: "", tracking: "", refundMode: "original_payment", needsRequest: false, claimBy: "", sentDate: "", items: [],
     },

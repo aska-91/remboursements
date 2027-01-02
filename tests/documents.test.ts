@@ -329,11 +329,11 @@ describe("a device whose app is older and does not know documents", () => {
     const emptied = D.removeDoc(D.addDoc(plain.claims[0]!, "x", NOW + 1), "none", NOW + 2);
     for (const c of [phone, D.removeDoc(emptied, emptied.docs![0]!.id, NOW + 3)]) expect(JSON.parse(buildBackup(doc([c]), NOW)).version).toBe(4);
   });
-  it("this version reads 3 and 4 alike, and refuses 5", () => {
+  it("this version reads 3, 4 and 5 alike, and refuses 6", () => {
     const text = buildBackup(phoneHas(phone), NOW);
     expect(parseBackup(text, TODAY).claims).toEqual([phone]);
-    expect(readDoc({ ...JSON.parse(text), version: 3 }, TODAY).claims).toEqual([phone]);
-    expect(() => readDoc({ ...JSON.parse(text), version: 5 }, TODAY)).toThrow(/newer/);
+    for (const version of [3, 5]) expect(readDoc({ ...JSON.parse(text), version }, TODAY).claims).toEqual([phone]);
+    expect(() => readDoc({ ...JSON.parse(text), version: 6 }, TODAY)).toThrow(/newer/);
   });
 });
 
@@ -353,7 +353,7 @@ describe("the automatic copy and the attached files", () => {
     expect(m.status.state).toBe("active");
     const written = JSON.parse(f.content);
     expect([written.version, written.claims[0].docs[0].label, "attachmentsBlobs" in written]).toEqual([4, "Invoice", false]);
-    const later = linked(f.content.replace('"version": 4', '"version": 5'));
+    const later = linked(f.content.replace('"version": 4', '"version": 6'));
     const n = mirror(s, later.handle);
     await n.init(await s.load());
     expect([n.status, later.f.writes]).toEqual([{ state: "error", fileName: "copy.json", newer: true }, 0]);

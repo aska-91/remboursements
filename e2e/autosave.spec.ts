@@ -175,7 +175,7 @@ test("an existing file that cannot be merged is left untouched and not linked", 
     ['{"hello":"world"}', "This file is not a valid backup"],
     ['{"version":3,"claims":[', "This file is not a valid backup"],
     ['{"version":4,"claims":[],"attachmentsBlobs":{"f":{"mime":"application/pdf","data":""}}}', "This backup holds attached files, which the automatic copy would replace without them. Nothing was changed: import it from the Backup menu, then choose another file."],
-    ['{"version":5,"claims":[]}', "This file was made by a newer version of the app. Reload the app to update it, then import the file again. Nothing was changed."],
+    ['{"version":6,"claims":[]}', "This file was made by a newer version of the app. Reload the app to update it, then import the file again. Nothing was changed."],
   ] as const) {
     await writeFile(page, text);
     await openMenu(page);

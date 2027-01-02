@@ -3,7 +3,7 @@
  * bumps `mod` and appends a journal entry. `now` is the action time.
  */
 import type { Category, Claim, Cents, Doc, Item, RefundMode, Source, Timestamp, Ymd } from "./types";
-import { CLAIM_DEADLINE_YEARS, DEFAULT_DELAY_DAYS, REFUND_DAYS_AFTER_RETURN, SHOP_CATEGORY, groupOf } from "./types";
+import { CLAIM_DEADLINE_YEARS, DEFAULT_DELAY_DAYS, FAMILIES, REFUND_DAYS_AFTER_RETURN, SHOP_CATEGORY, groupOf } from "./types";
 import { addDays, addYears, isSupportedDate } from "./dates";
 import { commit } from "./stamps";
 import { cleanLabel, MAX_DOCS } from "./documents";
@@ -55,9 +55,7 @@ export function defaultItems(category: Category, date: Ymd, amount: Cents): Item
 
 /** Source suggested for a line added by hand. */
 export function defaultSource(category: Category): Source {
-  if (category === SHOP_CATEGORY) return "retailer";
-  if (category === "travel") return "grant";
-  return groupOf(category) === "health" ? "mutuelle" : "other";
+  return category === SHOP_CATEGORY ? "retailer" : FAMILIES[groupOf(category)].lineSource;
 }
 
 /** Suggested deadline to send a health claim (to check against the contract). */

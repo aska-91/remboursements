@@ -2,8 +2,8 @@
  * History reports: which expenses of a family / type / store fall in a period,
  * what was paid upfront, what came back and what it really cost.
  */
-import type { Category, Claim, Group, Ymd } from "./types";
-import { GROUPS, HEALTH_CATEGORIES, groupOf } from "./types";
+import type { Category, Claim, Dimension, Group, Ymd } from "./types";
+import { FAMILIES, GROUPS, HEALTH_CATEGORIES, groupOf } from "./types";
 import { addMonths, addYears, endOfMonth, startOfMonth } from "./dates";
 import { claimReceived, claimRemaining, claimStatus, outOfPocketTotals } from "./status";
 import { normKey } from "./normKey";
@@ -136,7 +136,7 @@ export function subcategoryChoices(claims: Claim[], groups: Group[]): Choice[] {
   return choices(claims.filter((c) => groups.includes(groupOf(c.category)) && !c.cancelled).map((c) => ({ text: c.subcategory, mod: c.mod })));
 }
 
-export type Dimension = "group" | "category" | "store" | "practitioner" | "subcategory" | "beneficiary";
+export type { Dimension };
 
 export interface BreakdownRow extends Totals {
   /** Group or category code, or normalised store / sub-category key. */
@@ -168,15 +168,8 @@ export interface Report {
 }
 
 /** What the breakdowns split by, depending on the chosen family (the main one first). */
-export function dimensionsFor(f: ReportFilter): Dimension[] {
-  switch (f.group) {
-    case "health": return ["category", "practitioner", "beneficiary"];
-    case "shopping": return ["store", "subcategory", "beneficiary"];
-    case "travel": return ["subcategory", "beneficiary"];
-    case "family": return ["beneficiary", "subcategory"];
-    case "groceries": case "other": return ["subcategory", "beneficiary"];
-    default: return ["group", "beneficiary"];
-  }
+export function dimensionsFor(f: ReportFilter): readonly Dimension[] {
+  return f.group === "all" ? ["group", "beneficiary"] : FAMILIES[f.group].breakdowns;
 }
 
 export function dimensionFor(f: ReportFilter): Dimension {

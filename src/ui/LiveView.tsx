@@ -3,7 +3,7 @@ import { formatMoney, parseTypedAmount } from "../domain/money";
 import { liveSummary, type LiveScope, type LiveSummary, type QuickInput } from "../domain/live";
 import { normKey, subcategoryChoices } from "../domain/report";
 import { compactMoney, niceMax } from "./chartScale";
-import { GROUPS, type Budget, type Claim, type Group, type Ymd } from "../domain/types";
+import { GROUPS, type Budget, type Claim, type FreeGroup, type Ymd } from "../domain/types";
 import { formatDate } from "../domain/dates";
 import { kindLabel } from "./labels";
 import { whyRefused } from "./clockRefused";
@@ -85,7 +85,7 @@ function LiveChart({ s }: { s: LiveSummary }) {
 }
 
 interface QuickProps {
-  group: Exclude<Group, "health">;
+  group: FreeGroup;
   claims: Claim[];
   /** Paid so far this month, for the confirmation. */
   paid: number;

@@ -5,7 +5,7 @@
   --accent: #0e5a63; --accent-ink: #ffffff; --accent-soft: #e1f0f1;
   --wait: #8a5800; --wait-bg: #fdf1d6; --ok: #1d6b3a; --ok-bg: #dff1e5; --late: #b3261e; --late-bg: #fbe3e1;
   --part: #1f5fa8; --part-bg: #e0ecf9; --gap: #a4400a; --gap-bg: #fde6d6; --off: #56676d; --off-bg: #e8edef;
-  --fam-health: #0e7c86; --fam-shopping: #7a4fc4; --fam-travel: #b05a0a; --fam-family: #b83a76; --fam-groceries: #3f8a21; --fam-other: #5d6f75;
+  --fam-health: #0e7c86; --fam-shopping: #7a4fc4; --fam-travel: #b05a0a; --fam-family: #b83a76; --fam-groceries: #3f8a21; --fam-dining: #7d2418; --fam-leisure: #1a3a9c; --fam-other: #5d6f75;
   --font-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
   --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
   color-scheme: light;
@@ -16,7 +16,7 @@
     --accent: #58b9c3; --accent-ink: #06262b; --accent-soft: #193a40;
     --wait: #f0bd5a; --wait-bg: #3a2e12; --ok: #7fd49b; --ok-bg: #16301f; --late: #ff9a92; --late-bg: #40191a;
     --part: #8cb9ee; --part-bg: #162c47; --gap: #ffb27a; --gap-bg: #41240f; --off: #97aab0; --off-bg: #22343a;
-    --fam-health: #58b9c3; --fam-shopping: #b69af0; --fam-travel: #f0a65a; --fam-family: #ef86b3; --fam-groceries: #8fd16a; --fam-other: #a3b4bb;
+    --fam-health: #58b9c3; --fam-shopping: #b69af0; --fam-travel: #f0a65a; --fam-family: #ef86b3; --fam-groceries: #8fd16a; --fam-dining: #ee4b2b; --fam-leisure: #1a84f0; --fam-other: #a3b4bb;
     color-scheme: dark;
   }
 }
@@ -25,7 +25,7 @@
   --accent: #58b9c3; --accent-ink: #06262b; --accent-soft: #193a40;
   --wait: #f0bd5a; --wait-bg: #3a2e12; --ok: #7fd49b; --ok-bg: #16301f; --late: #ff9a92; --late-bg: #40191a;
   --part: #8cb9ee; --part-bg: #162c47; --gap: #ffb27a; --gap-bg: #41240f; --off: #97aab0; --off-bg: #22343a;
-  --fam-health: #58b9c3; --fam-shopping: #b69af0; --fam-travel: #f0a65a; --fam-family: #ef86b3; --fam-groceries: #8fd16a; --fam-other: #a3b4bb;
+  --fam-health: #58b9c3; --fam-shopping: #b69af0; --fam-travel: #f0a65a; --fam-family: #ef86b3; --fam-groceries: #8fd16a; --fam-dining: #ee4b2b; --fam-leisure: #1a84f0; --fam-other: #a3b4bb;
   color-scheme: dark;
 }
 

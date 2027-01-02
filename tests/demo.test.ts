@@ -48,6 +48,31 @@ describe("demo data", () => {
     }
   });
 
+  it("has both new families everywhere: live view, trip, history, a budget passed and one nearly reached, whatever the day", async () => {
+    const { liveSummary } = await import("../src/domain/live");
+    for (const day of [TODAY, "2028-02-29", "2027-01-01", "2027-03-01", "2026-12-31", "2027-06-15"]) {
+      const d = buildDemoDoc(day);
+      const level = (scope: string) => budgetStatuses(d.claims, d.budgets!, day).find((s) => s.budget.scope === scope)?.level;
+      expect([level("dining"), level("leisure")], day).toEqual(["over", "near"]);
+      for (const scope of ["dining", "leisure"] as const) {
+        const s = liveSummary(d.claims, d.budgets!, scope, day);
+        expect(s.count, day).toBeGreaterThanOrEqual(2);
+        expect(s.previousTotal, day).toBeGreaterThan(0);
+      }
+      const mine = d.claims.filter((c) => c.category === "dining" || c.category === "leisure");
+      expect(mine.every((c) => c.items.length === 0 && c.subcategory && c.beneficiary)).toBe(true);
+      expect(new Set(mine.map((c) => c.project))).toEqual(new Set(["", "Summer holidays"]));
+    }
+    const rows = (group: "dining" | "leisure") => buildReport(doc.claims, { ...ALL_FILTER, group }, TODAY);
+    expect(rows("dining").claims.length).toBeGreaterThan(80);
+    expect(rows("dining").breakdown.length).toBe(6);
+    expect(new Set(rows("dining").claims.map((c) => c.beneficiary))).toEqual(new Set(["Me", "Couple", "Children", "Whole family"]));
+    expect(rows("leisure").breakdown.length).toBeGreaterThanOrEqual(5);
+    expect(doc.recurring!.some((r) => r.category === "leisure")).toBe(true);
+    expect(doc.claims.length).toBeGreaterThan(400);
+    expect(doc.claims.length).toBeLessThan(520);
+  });
+
   it("covers every expense status", () => {
     const statuses = new Set(doc.claims.map((c) => claimStatus(c, TODAY)));
     for (const s of ["pending", "partial", "received", "late", "gap", "to_return", "to_send", "refused", "cancelled", "no_refund"]) expect(statuses.has(s as never), s).toBe(true);
@@ -63,8 +88,8 @@ describe("demo data", () => {
     for (const k of ["return_overdue", "return_soon", "request_overdue", "request_soon", "item_late", "item_gap"]) expect(kinds.has(k as never), k).toBe(true);
   });
 
-  it("covers the six families, archives, two years, and one store written three ways", () => {
-    expect(new Set(doc.claims.map((c) => groupOf(c.category)))).toEqual(new Set(["health", "shopping", "travel", "family", "groceries", "other"]));
+  it("covers the eight families, archives, two years, and one store written three ways", () => {
+    expect(new Set(doc.claims.map((c) => groupOf(c.category)))).toEqual(new Set(["health", "shopping", "travel", "family", "groceries", "dining", "leisure", "other"]));
     expect(doc.claims.some((c) => c.archived)).toBe(true);
     expect(new Set(doc.claims.map((c) => c.date.slice(0, 4))).size).toBeGreaterThanOrEqual(2);
     const decathlon = doc.claims.filter((c) => normKey(c.store) === "decathlon");
